@@ -2,7 +2,8 @@ import type React from 'react';
 import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { HABITS, HABIT_TEMPLATES, activeHabits, habitTitle, type HabitDef, type HabitsConfig } from '@fit/shared/data';
+import { HABITS, HABIT_TEMPLATES, SUPPLEMENT_INFO, activeHabits, habitTitle, type HabitDef, type HabitsConfig } from '@fit/shared/data';
+import { toInformal } from '@fit/domain';
 import { api } from '../api/index.js';
 import type { HabitsState } from '../api/types.js';
 import { useApp } from '../store/app.js';
@@ -83,7 +84,7 @@ export function HabitsCard({ clientId, weightKg, heightCm }: { clientId: string;
           <Button variant="surface" onClick={() => setConfig(true)} style={{ minHeight: 40, padding: '0 12px', flexShrink: 0, fontSize: 14 }}>Выбрать</Button>
         </Card>
         {createPortal(
-          <Sheet local open={config} onClose={() => setConfig(false)} title="Мои привычки">
+          <Sheet local open={config} onClose={() => setConfig(false)} title="Что отмечать каждый день">
             <HabitsConfigEditor clientId={clientId} state={state} weightKg={weightKg} heightCm={heightCm} />
           </Sheet>,
           document.body,
@@ -99,7 +100,7 @@ export function HabitsCard({ clientId, weightKg, heightCm }: { clientId: string;
     const next = new Set(done);
     if (on) next.add(it.id); else next.delete(it.id);
     qc.setQueryData<HabitsState>(['habits', clientId], (prev) => (prev ? { ...prev, days: { ...prev.days, [prev.today]: [...next] } } : prev));
-    if (on) { setPopped(it.id); setTimeout(() => setPopped(null), 600); burstAtPointer({ colors: ['#2e9e5b', '#f0b429', '#ffffff', '#3d7bef'], count: 14, spread: 56 }); }
+    if (on) { setPopped(it.id); setTimeout(() => setPopped(null), 600); burstAtPointer({ count: 14, spread: 56 }); }
     if (on && items.every((i) => next.has(i.id))) { haptics.success(); toast('Все привычки на сегодня выполнены'); }
     try {
       await api.toggleHabit(clientId, it.id, on);
@@ -124,7 +125,7 @@ export function HabitsCard({ clientId, weightKg, heightCm }: { clientId: string;
       <Card style={{ marginTop: 12 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 12 }}>
           <div style={{ minWidth: 0 }}>
-            <h3 style={{ margin: '0 0 2px', fontSize: 17 }}>Режим дня</h3>
+            <h3 style={{ margin: '0 0 2px', fontSize: 17 }}>Добавки и режим</h3>
             <p style={{ margin: 0, fontSize: 14, color: 'var(--text-mute)' }}>Сон, белок и вода ускоряют восстановление</p>
           </div>
           {/* «3/5» — уже в плитке «Привычки» в «Неделе»; здесь — полоса ниже (разбор 08.10.2026) */}
@@ -151,30 +152,18 @@ export function HabitsCard({ clientId, weightKg, heightCm }: { clientId: string;
                 onClick={() => { if (!press.current.fired) void toggle(it); }}
                 style={{ flex: '1 0 48px', maxWidth: 76, border: 0, background: 'transparent', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 7, padding: 0, userSelect: 'none', WebkitUserSelect: 'none' }}
               >
-                {/* не отмечено — светлый круг, отмечено — зелёный круг с белым знаком и галочкой
-                    (макет главной из ChatGPT владельца, 06.10.2026); без градиентов и ореола */}
+                {/* не отмечено — серый круг, отмечено — плоский зелёный круг с белым знаком («сделано»);
+                    без объёма, кольца, свечения и уголка-галочки (Монохром, 04.11.2026) */}
                 <span
                   style={{
                     position: 'relative', width: '100%', maxWidth: 56, aspectRatio: '1', borderRadius: 999, display: 'grid', placeItems: 'center', fontSize: 24,
-                    // отмеченная — объёмный зелёный шар с кольцом и мягким свечением (как в «Роме»)
-                    background: on ? 'radial-gradient(circle at 32% 26%, color-mix(in srgb, var(--plate-green) 55%, #fff), var(--plate-green) 70%)' : 'var(--surface-2)',
-                    boxShadow: on ? '0 0 0 3px var(--surface), 0 0 0 5px var(--plate-green), 0 8px 18px color-mix(in srgb, var(--plate-green) 38%, transparent)' : undefined,
+                    background: on ? 'var(--plate-green)' : 'var(--surface-2)',
                     color: on ? '#fff' : 'var(--text-dim)',
-                    transition: 'transform .35s var(--ease-quick), background .25s, color .25s, box-shadow .3s',
+                    transition: 'transform .35s var(--ease-quick), background .25s, color .25s',
                     animation: popped === it.id ? 'badge-pop .6s var(--ease-quick)' : undefined,
                   }}
                 >
                   <HabitMark id={it.id} emoji={it.emoji} size={24} />
-                  <span
-                    aria-hidden
-                    style={{
-                      position: 'absolute', right: -2, bottom: -2, width: 22, height: 22, borderRadius: 999, background: 'var(--hero-green)', color: '#fff',
-                      display: 'grid', placeItems: 'center', boxShadow: '0 0 0 2.5px var(--surface)',
-                      transform: on ? 'scale(1)' : 'scale(0)', transition: 'transform .35s var(--ease-quick)',
-                    }}
-                  >
-                    <Icon name="check" size={12} strokeWidth={3} />
-                  </span>
                 </span>
                 <span style={{ fontSize: 13, fontWeight: 600, color: on ? 'var(--text)' : 'var(--text-mute)', textAlign: 'center', lineHeight: 1.2 }}>{it.short}</span>
               </button>
@@ -197,7 +186,7 @@ export function HabitsCard({ clientId, weightKg, heightCm }: { clientId: string;
         document.body,
       )}
       {createPortal(
-        <Sheet local open={config} onClose={() => setConfig(false)} title="Мои привычки">
+        <Sheet local open={config} onClose={() => setConfig(false)} title="Что отмечать каждый день">
           <HabitsConfigEditor clientId={clientId} state={state} weightKg={weightKg} heightCm={heightCm} />
         </Sheet>,
         document.body,
@@ -237,10 +226,10 @@ function HabitGuide({ item, state, all, onPick }: { item: Item; state: HabitsSta
         </div>
         <div style={{ display: 'flex', gap: 4, marginTop: 12 }} aria-label="Последние 7 дней">
           {/* отмеченный день — зелёным, как отмеченная привычка на главной; сегодня — кольцом, как в «Неделе»:
-              не отмечено — красным, отмечено — зелёным */}
+              не отмечено — тушью, отмечено — зелёным */}
           {week.map((d) => {
             const done = (state.days[d] ?? []).includes(item.id);
-            return <i key={d} style={{ flex: 1, height: 9, borderRadius: 3, background: done ? 'var(--plate-green)' : 'var(--surface-2)', boxShadow: d === state.today ? `0 0 0 1.5px ${done ? 'var(--plate-green)' : 'var(--plate-red)'}` : undefined }} />;
+            return <i key={d} style={{ flex: 1, height: 9, borderRadius: 3, background: done ? 'var(--plate-green)' : 'var(--surface-2)', boxShadow: d === state.today ? `0 0 0 1.5px ${done ? 'var(--plate-green)' : 'var(--text)'}` : undefined }} />;
           })}
         </div>
         {item.def ? (
@@ -248,6 +237,14 @@ function HabitGuide({ item, state, all, onPick }: { item: Item; state: HabitsSta
             <p style={para}>{item.def.why}</p>
             <p style={{ ...para, color: 'var(--text-dim)' }}><b style={{ color: 'var(--text)' }}>Исследования.</b> {item.def.evidence}</p>
             <p style={para}><b>Как.</b> {item.def.how}</p>
+          </>
+        ) : SUPPLEMENT_INFO[item.id] ? (
+          // справка о добавке (таск 08): зачем, что известно честно и как принимать — без обещаний лечения
+          <>
+            <p style={para}>{toInformal(SUPPLEMENT_INFO[item.id]!.why)}</p>
+            <p style={{ ...para, color: 'var(--text-dim)' }}><b style={{ color: 'var(--text)' }}>Что известно.</b> {toInformal(SUPPLEMENT_INFO[item.id]!.known)}</p>
+            <p style={para}><b>Как.</b> {toInformal(SUPPLEMENT_INFO[item.id]!.how)}</p>
+            <p style={{ ...para, color: 'var(--text-mute)' }}>Это общая справка, не рекомендация врача. При болезнях и приёме лекарств сначала спроси врача.</p>
           </>
         ) : (
           <p style={{ ...para, color: 'var(--text-mute)' }}>Своя привычка — отмечай её каждый день, чтобы держать серию.</p>
@@ -312,7 +309,7 @@ function HabitsConfigEditor({ clientId, state, weightKg, heightCm }: { clientId:
       {/* готовые шаблоны — добавить одним касанием */}
       {HABIT_TEMPLATES.some((t) => !cfg.custom.some((c) => c.id === t.id)) && (
         <>
-          <div style={{ fontSize: 14, color: 'var(--text-mute)', margin: '16px 0 8px 2px' }}>Добавить из готовых</div>
+          <div style={{ fontSize: 14, color: 'var(--text-mute)', margin: '16px 0 8px 2px' }}>Добавки и привычки: добавить</div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
             {HABIT_TEMPLATES.filter((t) => !cfg.custom.some((c) => c.id === t.id)).map((t) => (
               <button

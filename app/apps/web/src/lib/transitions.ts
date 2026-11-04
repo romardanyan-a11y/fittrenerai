@@ -22,6 +22,71 @@ type DocWithVT = Document & { startViewTransition?: (cb: () => void | Promise<vo
 
 let seq = 0;
 
+/**
+ * Гриф летит в тренировку (разбор облика 03.11.2026, приём 2): экран сменился, а гриф не исчез —
+ * долетел с карточки дня на своё место в первом упражнении.
+ *
+ * Имя view-transition-name ставится только отсюда и только на время перехода: два элемента с одним
+ * именем на экране — и браузер отменяет весь переход. Поэтому сначала снимаем его с прошлого.
+ */
+const BAR_NAME = 'setly-bar';
+// рисунок, а не блок с подписью: у подписи своё место, а так снимки «до» и «после» одной формы
+const FEED_BAR = '[data-focus-scroll] .loaded-bar svg';
+const HOME_BAR = '.gym-card .loaded-bar svg';
+/** Тренировка открывается не мгновенно: запрос старта. Дольше держать старый экран нельзя — лучше обычный переход. */
+const BAR_WAIT_MS = 420;
+export type BarFlight = 'to-workout' | 'to-home';
+
+let namedBar: (HTMLElement | SVGElement) | null = null;
+function nameBar(el: HTMLElement | SVGElement | null) {
+  if (namedBar && namedBar !== el) namedBar.style.removeProperty('view-transition-name');
+  namedBar = el;
+  el?.style.setProperty('view-transition-name', BAR_NAME);
+}
+
+/** Первый гриф, который реально виден: спрятанный (display: none) и за краем экрана не летят. */
+function visibleBar(selector: string): SVGElement | null {
+  for (const el of document.querySelectorAll<SVGElement>(selector)) {
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 && r.top + r.height / 2 > 0 && r.top + r.height / 2 < window.innerHeight) return el;
+  }
+  return null;
+}
+
+/**
+ * Откуда летим. Гриф под панелью или другим экраном не летит: вылетел бы из ниоткуда. Шторка не в счёт:
+ * «Начать тренировку» в шторке самочувствия закрывает её тем же нажатием, а это самый частый старт.
+ */
+function flightSource(flight: BarFlight): SVGElement | null {
+  const el = visibleBar(flight === 'to-workout' ? HOME_BAR : FEED_BAR);
+  if (!el) return null;
+  const r = el.getBoundingClientRect();
+  const stack = document.elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+  const top = stack.find((hit) => !hit.closest('.sheet-scrim'));
+  const host = el.closest('.gym-card, [data-focus-scroll]');
+  return top && host?.contains(top) ? el : null;
+}
+
+/** Новый экран готов: имя переходит на гриф-цель. Экрана ещё нет — ждём на таймерах (кадры сейчас не идут). */
+function landBar(flight: BarFlight): void | Promise<void> {
+  nameBar(null);
+  const selector = flight === 'to-workout' ? FEED_BAR : HOME_BAR;
+  const found = visibleBar(selector);
+  if (found) { nameBar(found); return; }
+  if (flight !== 'to-workout') return;
+  const giveUpAt = Date.now() + BAR_WAIT_MS;
+  return new Promise<void>((resolve) => {
+    const look = () => {
+      const bar = visibleBar(selector);
+      if (bar) nameBar(bar);
+      // экран тренировки уже стоит, а грифа нет — первое упражнение без штанги, ждать нечего
+      if (bar || document.querySelector('[data-focus-scroll]') || Date.now() >= giveUpAt) { resolve(); return; }
+      setTimeout(look, 24);
+    };
+    setTimeout(look, 0);
+  });
+}
+
 export function supportsViewTransitions(): boolean {
   try {
     return typeof (document as DocWithVT).startViewTransition === 'function' && !prefersReducedMotion();
@@ -35,7 +100,7 @@ export function supportsViewTransitions(): boolean {
  * Синхронное обновление отрисовывается через flushSync; асинхронное (возврат по
  * истории — popstate приходит не сразу) должно само дождаться новой отрисовки.
  */
-export function withTransition(update: () => void | Promise<void>, kind: TransitionKind = 'forward'): ViewTransitionLike | null {
+export function withTransition(update: () => void | Promise<void>, kind: TransitionKind = 'forward', barFlight?: BarFlight): ViewTransitionLike | null {
   const doc = document as DocWithVT;
   if (!supportsViewTransitions() || document.hidden) {
     update();
@@ -49,17 +114,23 @@ export function withTransition(update: () => void | Promise<void>, kind: Transit
   try {
     root.dataset.vt = kind;
     motionState.viewTransition = true;
+    const source = barFlight ? flightSource(barFlight) : null;
+    nameBar(source);
     const t = doc.startViewTransition!(() => {
       ran = true;
       // flushSync: браузеру нужен готовый новый экран в момент снимка «после»
       let result: void | Promise<void> = undefined;
       flushSync(() => { result = update(); });
-      return result;
+      if (!source || !barFlight) return result;
+      const flight = barFlight;
+      const pending = result as Promise<void> | undefined;
+      return pending ? pending.then(() => landBar(flight)) : landBar(flight);
     });
     const done = () => {
       if (token !== seq) return;
       motionState.viewTransition = false;
       delete root.dataset.vt;
+      nameBar(null);
     };
     t.finished.then(done, done);
     // Пропущенный переход (дубль имени, свёрнутое окно) отклоняет ready, но колбэк
@@ -70,6 +141,7 @@ export function withTransition(update: () => void | Promise<void>, kind: Transit
   } catch {
     motionState.viewTransition = false;
     delete root.dataset.vt;
+    nameBar(null);
     if (!ran) void update();
     return null;
   }
@@ -117,8 +189,8 @@ export function useTransitionNav() {
     (to: string | number, kind?: TransitionKind, opts?: NavigateOptions) => {
       if (navPending) return;
       const t = typeof to === 'number'
-        ? withTransition(backUpdate(() => nav(to)), kind ?? 'back')
-        : withTransition(() => nav(to, opts), kind ?? 'forward');
+        ? withTransition(backUpdate(() => nav(to)), kind ?? 'back', 'to-home')
+        : withTransition(() => nav(to, opts), kind ?? 'forward', /\/workout(\?|$)/.test(to) ? 'to-workout' : undefined);
       if (!t) return; // без анимации переход уже случился синхронно
       navPending = true;
       const release = () => { navPending = false; };

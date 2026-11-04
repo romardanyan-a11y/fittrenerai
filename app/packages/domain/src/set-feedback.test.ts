@@ -16,7 +16,7 @@ describe('подсказка после подхода', () => {
     const f = setFeedback({ ...base, weight: 62.5, best: 200 });
     expect(f).toMatchObject({ kind: 'better' });
     // словами «было → стало», без расчётного максимума («+3,2 кг к максимуму» новичку ни о чём не говорил)
-    expect(f.title).toBe('Лучше прошлого раза!');
+    expect(f.title).toBe('Лучше прошлого раза');
     expect(f.hint).toBe('было 60 × 8, сейчас 62,5 × 8');
   });
   it('меньше прошлого — поддержка, а не упрёк', () => {
@@ -52,7 +52,7 @@ describe('подсказка после подхода', () => {
   it('без веса и на время — повторы и секунды', () => {
     expect(setFeedback({ ...base, weight: 0, reps: 12, prev: { weight: 0, reps: 10 }, best: 11 }).kind).toBe('record');
     expect(setFeedback({ ...base, weight: 0, reps: 11, prev: { weight: 0, reps: 10 }, best: 15 }).kind).toBe('better');
-    expect(setFeedback({ ...base, weight: 0, timed: true, reps: 60, prev: null, best: 45 }).title).toBe('Рекорд: 60 с!');
+    expect(setFeedback({ ...base, weight: 0, timed: true, reps: 60, prev: null, best: 45 }).title).toBe('Рекорд: 60 с');
   });
   it('подсказки по технике — из темпа и запаса плана', () => {
     const c = techniqueCues({ tempo: '3-1-1-0', targetRpe: 8, compound: true });
@@ -68,5 +68,46 @@ describe('подсказка после подхода', () => {
     expect([f.kind, f.title, f.hint]).toEqual(['cue', 'Намного больше, чем в прошлый раз', 'Проверь вес: пишем вес одной гантели, а не пары.']);
     // обычный рост остаётся ростом
     expect(setFeedback({ ...base, weight: 22.5, reps: 10, plannedReps: 10, prev: { weight: 21.5, reps: 10 }, best: null }).kind).toBe('better');
+  });
+  // разбор 03.11.2026, №15: слова по брендбуку (без «!» и «≈») и по ситуации (последний подход)
+  it('рекорд — без восклицания и «≈»: «около» словами', () => {
+    const f = setFeedback({ ...base, weight: 80, reps: 6, best: 90 });
+    expect(f.title).toMatch(/^Новый рекорд: около [\d,]+ кг на раз$/);
+    expect(f.title).not.toMatch(/[!≈]/);
+    expect(f.hint ?? '').not.toMatch(/[!≈]/);
+  });
+  it('в подсказках нет восклицательных знаков и «≈» ни в одной ветке', () => {
+    const cases = [
+      setFeedback({ ...base, weight: 62.5, best: 200 }),
+      setFeedback({ ...base, weight: 0, reps: 12, prev: { weight: 0, reps: 10 }, best: 11 }),
+      setFeedback({ ...base, weight: 0, timed: true, reps: 60, prev: null, best: 45 }),
+      setFeedback({ ...base, rpe: 10, best: 200 }),
+      setFeedback({ ...base, reps: 5, best: 200 }),
+      setFeedback({ ...base, reps: 10, best: 200 }),
+      setFeedback({ ...base, weight: 50, plannedReps: null, best: 200 }),
+    ];
+    for (const f of cases) expect(`${f.title} ${f.hint ?? ''}`).not.toMatch(/[!≈]/);
+  });
+  it('последний подход упражнения — без совета про следующий подход', () => {
+    const short = setFeedback({ ...base, reps: 5, best: 200, last: true });
+    expect(short.kind).toBe('short');
+    expect(short.adjust).toBeUndefined();
+    expect(short.hint ?? '').not.toMatch(/следующ(ий|их) подход/i);
+    const easy = setFeedback({ ...base, reps: 10, best: 200, last: true });
+    expect(easy.adjust).toBeUndefined();
+    expect(easy.hint ?? '').not.toMatch(/следующ(ий|ие|их) подход/i);
+    const fail = setFeedback({ ...base, rpe: 10, best: 200, last: true });
+    expect(fail.kind).toBe('failure');
+    expect(fail.adjust).toBeUndefined();
+    expect(fail.hint ?? '').not.toMatch(/следующ(ий|их) подход/i);
+  });
+  it('планка на последнем подходе не говорит «в следующем подходе»', () => {
+    for (let n = 1; n <= 3; n++) {
+      const f = setFeedback({ ...base, weight: 0, timed: true, reps: 45, prev: null, best: 45, last: true, setIndex: n });
+      expect(f.hint ?? '').not.toMatch(/следующ/i);
+    }
+  });
+  it('не последний подход — совет прежний', () => {
+    expect(setFeedback({ ...base, reps: 5, best: 200, last: false }).adjust).toBe('down');
   });
 });

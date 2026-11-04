@@ -13,17 +13,19 @@ import { Icon } from './Icon.js';
  * тренеру — про клиента, обычными словами: «прошлый ты» — соперник самого человека, не тренера.
  */
 export function duelWords(verdict: Duel | 'first', isRecord: boolean, forClient: boolean, prevText: string | null): { title: string; sub: string } {
+  // прошлый раз бывает неизвестен (в тренировке его нет, а сравнили с историей): не печатаем «null»
+  const was = prevText ? `в прошлый раз ${prevText}` : null;
   if (!forClient) {
-    if (isRecord) return { title: 'Рекорд', sub: prevText ? `лучший результат за всё время · в прошлый раз ${prevText}` : 'лучший результат за всё время' };
-    if (verdict === 'win') return { title: 'Лучше прошлого раза', sub: `в прошлый раз ${prevText}` };
-    if (verdict === 'tie') return { title: 'Как в прошлый раз', sub: `те же ${prevText}` };
-    if (verdict === 'loss') return { title: 'Слабее прошлого раза', sub: `в прошлый раз ${prevText}` };
+    if (isRecord) return { title: 'Рекорд', sub: was ? `лучший результат за всё время · ${was}` : 'лучший результат за всё время' };
+    if (verdict === 'win') return { title: 'Лучше прошлого раза', sub: was ?? 'по истории упражнения' };
+    if (verdict === 'tie') return { title: 'Как в прошлый раз', sub: prevText ? `те же ${prevText}` : 'по истории упражнения' };
+    if (verdict === 'loss') return { title: 'Слабее прошлого раза', sub: was ?? 'по истории упражнения' };
     return { title: 'Первый раз', sub: 'это точка отсчёта' };
   }
-  if (isRecord) return { title: 'Рекорд: сильнее, чем когда-либо', sub: prevText ? `в прошлый раз ${prevText}` : 'лучший результат за всё время' };
-  if (verdict === 'win') return { title: 'Сегодня ты впереди себя прошлого', sub: `в прошлый раз ${prevText}` };
-  if (verdict === 'tie') return { title: 'Вровень с собой прошлым', sub: `как в прошлый раз: ${prevText}` };
-  if (verdict === 'loss') return { title: 'Прошлый раз был сильнее', sub: `в прошлый раз ${prevText} — бывает, догонишь` };
+  if (isRecord) return { title: 'Рекорд: сильнее, чем когда-либо', sub: was ?? 'лучший результат за всё время' };
+  if (verdict === 'win') return { title: 'Сегодня ты впереди себя прошлого', sub: was ?? 'по твоей истории упражнения' };
+  if (verdict === 'tie') return { title: 'Вровень с собой прошлым', sub: prevText ? `как в прошлый раз: ${prevText}` : 'как в прошлый раз' };
+  if (verdict === 'loss') return { title: 'Прошлый раз был сильнее', sub: was ? `${was} — бывает, догонишь` : 'бывает, догонишь' };
   return { title: 'Первый раз — точка отсчёта', sub: 'в следующий раз будет с кем соревноваться — с собой' };
 }
 
@@ -56,7 +58,7 @@ export function PastSelfSummary({ score, forClient }: { score: DuelScore; forCli
     <section className="pk-summary" aria-label={forClient ? 'Ты и ты в прошлый раз' : 'Сегодня и прошлый раз'}>
       {/* исход — значком в круге цвета смысла: впереди — зелёный («сделано»), вровень — тушь,
           позади — синий («отдых», без упрёка), впервые — жёлтый (отметка, как рекорд) */}
-      <span className={`pk-mark ${overall}`} aria-hidden>
+      <span className={`pk-mark ${overall}`} aria-hidden style={overall === 'loss' ? { background: 'var(--surface-2)', color: 'var(--text-dim)' } : undefined}>
         <Icon name={overall === 'win' ? 'up' : overall === 'tie' ? 'check' : overall === 'loss' ? 'moon' : 'sparkles'} size={22} strokeWidth={2.4} />
       </span>
       <div style={{ flex: 1, minWidth: 0 }}>

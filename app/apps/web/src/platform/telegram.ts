@@ -260,8 +260,8 @@ export const mainButton = {
         text,
         is_visible: true,
         is_active: !opts?.disabled,
-        // красный блина — главное действие, как основная кнопка приложения
-        color: '#d92827',
+        // главное действие — чёрная таблетка, как основная кнопка приложения («Монохром»)
+        color: '#15161a',
         text_color: '#ffffff',
       });
       WebApp.MainButton.onClick(onClick);

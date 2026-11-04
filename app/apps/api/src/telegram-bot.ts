@@ -1,12 +1,13 @@
 import crypto from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { makeShortCode, readShortCode, readLegacyCode, makeClientInviteCode, readClientInviteCode } from './deeplink-code.js';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { makeShortCode, readVersionedCode, readLegacyCode, makeClientInviteCode, readClientInviteCode } from './deeplink-code.js';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { prisma } from '@fit/db';
 import { ok, fail, ctx } from './http.js';
-import { afterAttach, countRealClients } from './coach-link.js';
+import { afterAttach, coachSwitchRisk, countRealClients } from './coach-link.js';
 import { billingLive, entitlement } from './entitlements.js';
 import { findOrCreateTelegramUser, validateInitData, type TelegramUser } from './auth.js';
+import { webhookAllowed } from './security.js';
 import { APP_NAME } from '@fit/shared';
 
 /**
@@ -17,6 +18,7 @@ import { APP_NAME } from '@fit/shared';
 // A well-known fallback secret in production would let anyone forge invites — refuse to boot.
 const SECRET = process.env.INVITE_SECRET ?? 'dev-invite-secret';
 const hmacHex = (label: string) => crypto.createHmac('sha256', SECRET).update(label).digest('hex').slice(0, 48);
+const PRODUCTION = process.env.NODE_ENV === 'production';
 
 /**
  * Два бота на время переезда на новый адрес (просьба владельца 01.10.2026: «ссылка на
@@ -87,13 +89,17 @@ export async function markMainBotChat(tgId: string | number | undefined | null):
 // web_app-кнопка запускает приложение напрямую и НЕ зависит от Main Mini App (?startapp=).
 export const APP_URL = process.env.APP_URL ?? 'https://fittrenerai1.romardanyan.workers.dev';
 
+/** Запасной вход: зеркало на Cloudflare, когда сеть человека не пускает к серверу в Москве. */
+const MIRROR_URL = process.env.MIRROR_URL ?? 'https://setly-mirror.romardanyan.workers.dev';
+
 /** Адрес экрана приложения — для web_app-кнопок в сообщениях бота. */
 export function appUrl(path = '/'): string {
   return `${APP_URL.replace(/\/$/, '')}${path}`;
 }
 /** Кнопка «открыть приложение» на нужном экране — для уведомлений бота. */
-export function openAppKeyboard(text: string, path = '/') {
-  return { inline_keyboard: [[{ text, web_app: { url: appUrl(path) } }]] };
+export function openAppKeyboard(text: string, path = '/', base?: string) {
+  const url = base ? `${base.replace(/\/$/, '')}${path}` : appUrl(path);
+  return { inline_keyboard: [[{ text, web_app: { url } }]] };
 }
 
 /* ---- Кнопки под сообщениями бота («Приду», «Я оплатил», «Подтвердить оплату») ----
@@ -197,8 +203,8 @@ export async function closeButtons(q: BotCallbackQuery, suffix: string) {
   }).catch(() => undefined);
 }
 /** Код приглашения клиента — короткий, чтобы Telegram донёс его до бота (см. deeplink-code.ts). */
-export function makeInviteCode(coachId: string): string {
-  return makeShortCode('inv', coachId);
+export function makeInviteCode(coachId: string, version = 0): string {
+  return makeShortCode('inv', coachId, version);
 }
 
 /** Тренер и тенант по коду приглашения — новому короткому или старому длинному. */
@@ -229,27 +235,34 @@ export async function spokenInviteCode(tenantId: string, coachId: string): Promi
   throw new Error('INVITE_CODE_EXHAUSTED');
 }
 
-export type Invite = { tenantId: string; coachId: string; clientId?: string; claimed?: boolean };
+/** claimedBy — кто уже подключился по личной ссылке карточки; cardActive — карточка в счёте мест. */
+export type Invite = { tenantId: string; coachId: string; clientId?: string; claimed?: boolean; claimedBy?: string | null; cardActive?: boolean };
 
 export async function resolveInviteCode(code: string): Promise<Invite | null> {
   // приглашение конкретной карточки: к её тренеру, и привязать именно её
   const cid = readClientInviteCode(code);
   if (cid) {
-    const card = await prisma.client.findUnique({ where: { id: cid }, select: { tenantId: true, coachId: true, userId: true } });
-    return card ? { tenantId: card.tenantId, coachId: card.coachId, clientId: cid, claimed: Boolean(card.userId) } : null;
+    const card = await prisma.client.findUnique({ where: { id: cid }, select: { tenantId: true, coachId: true, userId: true, status: true } });
+    // тренер удалил карточку без Telegram: старая ссылка не должна поднимать её из архива
+    if (card?.status === 'archived' && !card.userId) return null;
+    return card ? { tenantId: card.tenantId, coachId: card.coachId, clientId: cid, claimed: Boolean(card.userId), claimedBy: card.userId, cardActive: card.status === 'active' } : null;
   }
   const spoken = spokenCode(code);
   if (spoken) {
     const row = await prisma.coachInviteCode.findUnique({ where: { code: spoken } });
     return row ? { tenantId: row.tenantId, coachId: row.coachId } : null;
   }
-  const coachId = readShortCode('inv', code);
-  if (coachId) {
-    const coach = await prisma.coachProfile.findUnique({ where: { id: coachId }, select: { tenantId: true } });
-    return coach ? { tenantId: coach.tenantId, coachId } : null;
+  // подпись сверяем с версией приглашения у тренера: «Сменить ссылку» гасит все прежние
+  const short = readVersionedCode('inv', code);
+  if (short) {
+    const coach = await prisma.coachProfile.findUnique({ where: { id: short.id }, select: { tenantId: true, inviteVersion: true } });
+    return coach && short.signedFor(coach.inviteVersion) ? { tenantId: coach.tenantId, coachId: short.id } : null;
   }
   const legacy = readLegacyCode('inv', code);
-  return legacy ? { tenantId: legacy[0], coachId: legacy[1] } : null;
+  if (!legacy) return null;
+  // ссылки старого формата работают, пока тренер не сменил ссылку
+  const owner = await prisma.coachProfile.findFirst({ where: { tenantId: legacy[0] }, select: { inviteVersion: true } });
+  return owner?.inviteVersion ? null : { tenantId: legacy[0], coachId: legacy[1] };
 }
 
 /**
@@ -277,6 +290,151 @@ export async function attachClientByInvite(
 
 const attaching = new Map<string, Promise<{ tenantId: string; clientId: string } | null>>();
 
+/** Что вышло из перехода по приглашению (bot /start, вход со start_param, ввод кода). */
+export type AttachOutcome =
+  | { status: 'attached'; tenantId: string; clientId: string }
+  | { status: 'confirm'; code: string; coachName: string; leaving: string | null }
+  | { status: 'removed' }
+  /** Личная ссылка карточки, по которой уже подключился другой человек. */
+  | { status: 'taken' }
+  | { status: 'failed' };
+
+export const INVITE_TAKEN_TEXT = 'Эта ссылка личная: по ней уже подключился другой человек. Попроси тренера прислать твою ссылку.';
+
+/** Вход со start_param повторяется: один ответ на 10 минут. */
+const takenTold = new Map<string, number>();
+
+/** Сказать в чате бота, что личная ссылка занята. */
+export async function tellInviteTaken(tgId: string) {
+  const now = Date.now();
+  if (now - (takenTold.get(tgId) ?? 0) < 10 * 60_000) return;
+  if (takenTold.size > 5000) takenTold.clear();
+  takenTold.set(tgId, now);
+  await tgCall('sendMessage', { chat_id: tgId, text: INVITE_TAKEN_TEXT });
+}
+
+/** Код для кнопки: callback_data Telegram — до 64 байт, ссылка старого формата длиннее. */
+const CALLBACK_CODE_MAX = 56;
+
+async function coachNameOf(invite: Invite): Promise<string> {
+  const coach = await prisma.coachProfile.findFirst({
+    where: { id: invite.coachId, tenantId: invite.tenantId }, select: { user: { select: { displayName: true } }, tenant: { select: { name: true } } },
+  }).catch(() => null);
+  return coach?.user?.displayName || coach?.tenant?.name || 'новому тренеру';
+}
+
+/**
+ * Переход по приглашению. Чужая ссылка не должна сама уводить человека от тренера и копировать его
+ * анкету (сведения о здоровье, 152-ФЗ): если есть что терять, сначала спрашиваем (status 'confirm').
+ * consented — человек уже согласился: нажал «Перейти» или сам ввёл код в «Сменить тренера».
+ * Удалённого тренером не привязываем: спрашиваем тренера, вернуть ли (status 'removed').
+ * waitForBot — дождаться отправки в Telegram: это про сам чат с ботом, вход её не ждёт.
+ */
+export async function requestAttach(code: string, tgId: string, displayName: string, opts: { consented?: boolean; waitForBot?: boolean } = {}): Promise<AttachOutcome> {
+  const invite = await resolveInviteCode(code);
+  if (!invite) return { status: 'failed' };
+  const user = await prisma.user.findUnique({ where: { telegramUserId: tgId }, select: { id: true } });
+  // занятая личная ссылка: посторонний не становится клиентом и места не занимает, владелец входит как обычно
+  const takenByOther = Boolean(invite.claimedBy) && invite.claimedBy !== user?.id;
+  if (!user && takenByOther) return { status: 'taken' };
+  if (user) {
+    const here = await prisma.tenantMembership.findUnique({
+      where: { tenantId_userId: { tenantId: invite.tenantId, userId: user.id } }, select: { status: true, role: true },
+    });
+    if (here?.status === 'removed') {
+      // при входе ответ Telegram не ждём: таймаут отправки 15 с, а первая попытка входа — 8 с
+      const asking = askCoachToReturn(invite, user.id, tgId, displayName).catch(() => undefined);
+      if (opts.waitForBot) await asking;
+      return { status: 'removed' };
+    }
+    const alreadyHere = here?.status === 'active' && here.role === 'client';
+    if (takenByOther && !alreadyHere) return { status: 'taken' };
+    if (!opts.consented && !alreadyHere) {
+      const risk = await coachSwitchRisk(user.id, invite.tenantId);
+      if (risk.needed) {
+        const coachName = await coachNameOf(invite);
+        // ссылка старого формата не влезает в кнопку; раз она ещё действует, версия у тренера — 0
+        const short = code.length > CALLBACK_CODE_MAX ? makeInviteCode(invite.coachId) : code;
+        return { status: 'confirm', code: short, coachName, leaving: risk.leaving };
+      }
+    }
+  }
+  const attached = await attachClientByInvite(code, tgId, displayName);
+  return attached ? { status: 'attached', ...attached } : { status: 'failed' };
+}
+
+/** Вход со start_param повторяется (перезапуск, повтор при плохой сети): один вопрос на 10 минут. */
+const switchAsked = new Map<string, number>();
+
+/** Спросить в чате бота: «Перейти к тренеру?». До ответа ничего не меняется. */
+export async function promptCoachSwitch(chatId: string | number, tgId: string, o: Extract<AttachOutcome, { status: 'confirm' }>, once = false) {
+  const key = `${tgId}:${o.code}`;
+  const now = Date.now();
+  if (once && now - (switchAsked.get(key) ?? 0) < 10 * 60_000) return;
+  if (switchAsked.size > 5000) switchAsked.clear();
+  switchAsked.set(key, now);
+  await tgCall('sendMessage', {
+    chat_id: chatId,
+    text: [
+      `Перейти к тренеру ${o.coachName}? Анкета будет передана: рост, вес, цель, ограничения.`,
+      o.leaving ? `\nОт нынешнего тренера (${o.leaving}) ты открепишься. История тренировок останется у него.` : null,
+      '\nЕсли ссылку прислал незнакомый человек, нажми «Остаться».',
+    ].filter((x) => x !== null).join('\n'),
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: 'Перейти', callback_data: `cs:${o.code}:y` }],
+        [{ text: 'Остаться', callback_data: `cs:${o.code}:n` }],
+      ],
+    },
+  });
+}
+
+/**
+ * Человек уже у тренера из этого приглашения? null — понять нельзя: код больше ни к кому не ведёт.
+ * Сменённая тренером ссылка всё ещё называет его кабинет, поэтому её читаем отдельно.
+ */
+async function switchDone(code: string, tgId: string): Promise<boolean | null> {
+  const invite = await resolveInviteCode(code);
+  const coachId = invite ? null : readVersionedCode('inv', code)?.id;
+  const tenantId = invite?.tenantId ?? (coachId ? (await prisma.coachProfile.findUnique({ where: { id: coachId }, select: { tenantId: true } }))?.tenantId : null);
+  if (!tenantId) return null;
+  const user = await prisma.user.findUnique({ where: { telegramUserId: tgId }, select: { id: true } });
+  if (!user) return false;
+  const here = await prisma.tenantMembership.findUnique({ where: { tenantId_userId: { tenantId, userId: user.id } }, select: { status: true, role: true } });
+  return here?.status === 'active' && here.role === 'client';
+}
+
+/** Удалённый может жать ссылку сколько угодно: ему и тренеру — по одному сообщению в сутки. */
+const returnAsked = new Map<string, number>();
+
+/** Удалённый тренером снова открыл его ссылку: вернуть решает тренер, а не ссылка. */
+async function askCoachToReturn(invite: Invite, userId: string, tgId: string, displayName: string) {
+  const key = `${invite.tenantId}:${userId}`;
+  const now = Date.now();
+  if (now - (returnAsked.get(key) ?? 0) < 24 * 3600_000) return;
+  if (returnAsked.size > 5000) returnAsked.clear();
+  returnAsked.set(key, now);
+  await tgCall('sendMessage', {
+    chat_id: tgId,
+    text: 'Тренер завершил с тобой работу, поэтому по этой ссылке подключиться нельзя. Мы спросили его: если он согласен, бот пришлёт новую ссылку.',
+  }).catch(() => undefined);
+  const [card, owner] = await Promise.all([
+    prisma.client.findFirst({ where: { tenantId: invite.tenantId, userId }, select: { id: true, fullName: true } }),
+    prisma.tenantMembership.findFirst({ where: { tenantId: invite.tenantId, role: 'owner', status: 'active' }, include: { user: { select: { telegramUserId: true } } } }),
+  ]);
+  if (!card || !owner?.user.telegramUserId) return;
+  await tgCall('sendMessage', {
+    chat_id: owner.user.telegramUserId,
+    text: `${card.fullName || displayName} хочет вернуться к вам. Вы удалили этого клиента, поэтому без вашего ответа он не подключится.`,
+    reply_markup: {
+      inline_keyboard: [
+        [{ text: 'Вернуть', callback_data: `cr:${card.id}:y` }],
+        [{ text: 'Не надо', callback_data: `cr:${card.id}:n` }],
+      ],
+    },
+  });
+}
+
 /** Тариф тренера заполнен — новому клиенту места нет (только при подключённой оплате). */
 async function inviteFull(tenantId: string): Promise<boolean> {
   if (!billingLive) return false;
@@ -287,8 +445,9 @@ async function inviteFull(tenantId: string): Promise<boolean> {
 /** Код приглашения ведёт к тренеру, у которого закончились места на тарифе. */
 export async function inviteCodeFull(code: string): Promise<boolean> {
   const invite = await resolveInviteCode(code);
-  // карточка уже есть у тренера и уже в счёте мест — её привязка места не занимает
-  if (invite?.clientId && !invite.claimed) return false;
+  // карточка уже есть у тренера и уже в счёте мест — её привязка места не занимает. Занятая тоже:
+  // её владелец уже в счёте, а постороннему requestAttach ответит, что ссылка личная
+  if (invite?.clientId && (!invite.claimed || invite.cardActive)) return false;
   return invite ? inviteFull(invite.tenantId) : false;
 }
 
@@ -318,12 +477,9 @@ async function attachOnce(
 
   const { user } = await findOrCreateTelegramUser(tgId, { displayName });
 
-  // membership клиента в тенанте тренера (идемпотентно); вернулся к прежнему тренеру — снова активен
-  await prisma.tenantMembership.upsert({
-    where: { tenantId_userId: { tenantId: invite.tenantId, userId: user.id } },
-    update: { status: 'active' },
-    create: { tenantId: invite.tenantId, userId: user.id, role: 'client', status: 'active' },
-  });
+  // удалённого тренером ссылка не возвращает ни при каком входе (requestAttach спрашивает тренера)
+  const prior = await prisma.tenantMembership.findUnique({ where: { tenantId_userId: { tenantId: invite.tenantId, userId: user.id } }, select: { status: true } });
+  if (prior?.status === 'removed') return null;
 
   // Client-карточка (одна на userId в тенанте); из архива — обратно в список тренера
   let client = await prisma.client.findFirst({ where: { tenantId: invite.tenantId, userId: user.id } });
@@ -334,12 +490,21 @@ async function attachOnce(
       where: { id: invite.clientId, tenantId: invite.tenantId, userId: null },
       data: { userId: user.id, status: 'active' },
     });
-    if (claimed.count) client = await prisma.client.findUnique({ where: { id: invite.clientId } });
+    // карточку успел занять другой: второй карточки и членства у тренера не заводим
+    if (claimed.count === 0) return null;
+    client = await prisma.client.findUnique({ where: { id: invite.clientId } });
   }
+
+  // membership клиента в тенанте тренера (идемпотентно); вернулся к прежнему тренеру — снова активен
+  await prisma.tenantMembership.upsert({
+    where: { tenantId_userId: { tenantId: invite.tenantId, userId: user.id } },
+    update: { status: 'active' },
+    create: { tenantId: invite.tenantId, userId: user.id, role: 'client', status: 'active' },
+  });
   // мест на тарифе тренера нет (только когда онлайн-оплата подключена — иначе тренеру
   // некуда заплатить): новый клиент не встаёт, тренеру — сообщение, что его ждут
   if ((!client || client.status !== 'active') && (await inviteFull(invite.tenantId))) {
-    await notifyCoachFull(invite.tenantId, displayName).catch(() => undefined);
+    void notifyCoachFull(invite.tenantId, displayName).catch(() => undefined);
     await prisma.tenantMembership.updateMany({ where: { tenantId: invite.tenantId, userId: user.id, role: 'client' }, data: { status: 'inactive' } });
     return null;
   }
@@ -358,12 +523,9 @@ async function attachOnce(
   return { tenantId: invite.tenantId, clientId: client.id };
 }
 
-// Секрет вебхука активен только после успешной саморегистрации (см. setupTelegramWebhook).
-// До неё (или при ручном вебхуке без секрета) проверку не навязываем, чтобы не сломать вход.
-// Секрет детерминированный (HMAC от INVITE_SECRET), поэтому его можно знать и до
-// регистрации. Для нажатий кнопок он обязателен ВСЕГДА (в проде): callback_query
-// вообще приходят только после нашей же регистрации с этим секретом, а кнопка
-// «Подтвердить оплату» верит from.id — подделанный вызов активировал бы пакет.
+// Какие вебхуки мы сами зарегистрировали (см. setupTelegramWebhook). Важно только при разработке:
+// в production секрет обязателен всегда (webhookAllowed), он детерминированный (HMAC от
+// INVITE_SECRET) и известен до регистрации.
 const registered = new Set<Bot['key']>();
 
 /**
@@ -398,6 +560,10 @@ export async function setupTelegramWebhook(log: (msg: string) => void): Promise<
       log(`Telegram: вебхук @${bot.username ?? bot.key} зарегистрирован → ${url}`);
       // кнопка-меню «Открыть» в чате бота — вход в приложение всегда под рукой
       await callBot(bot, 'setChatMenuButton', { menu_button: { type: 'web_app', text: 'Открыть', web_app: { url: APP_URL } } }).catch(() => undefined);
+      await callBot(bot, 'setMyCommands', { commands: [
+        { command: 'start', description: 'Начать' },
+        { command: 'open', description: 'Не открывается приложение' },
+      ] }).catch(() => undefined);
     } else {
       log(`Telegram: setWebhook @${bot.username ?? bot.key} не удался (${res.description ?? 'unknown'}) — проверьте URL/токен`);
     }
@@ -457,16 +623,96 @@ export function registerTelegram(app: FastifyInstance) {
     if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
     const coach = await prisma.coachProfile.findFirst({ where: { tenantId: c.tenantId } });
     if (!coach) return fail('NO_COACH_PROFILE', 'нет профиля тренера');
-    const code = makeInviteCode(coach.id);
-    return ok({
+    return ok(await inviteDto(c.tenantId, coach.id, coach.inviteVersion));
+  });
+
+  // «Сменить ссылку»: ссылка утекла или ушла не туда — старая и короткий код больше не работают.
+  // Кто уже подключён, остаётся: меняется только вход для новых
+  app.post('/telegram/invite/rotate', async (req) => {
+    const c = await ctx(req);
+    if (!c) return fail('AUTH_REQUIRED', 'login');
+    if (c.role === 'client') return fail('FORBIDDEN', 'только для тренера');
+    const coach = await prisma.coachProfile.findFirst({ where: { tenantId: c.tenantId } });
+    if (!coach) return fail('NO_COACH_PROFILE', 'нет профиля тренера');
+    const [fresh] = await prisma.$transaction([
+      prisma.coachProfile.update({ where: { id: coach.id }, data: { inviteVersion: { increment: 1 } } }),
+      prisma.coachInviteCode.deleteMany({ where: { coachId: coach.id } }),
+    ]);
+    return ok(await inviteDto(c.tenantId, coach.id, fresh.inviteVersion));
+  });
+
+  async function inviteDto(tenantId: string, coachId: string, version: number) {
+    const code = makeInviteCode(coachId, version);
+    return {
       code,
       // продиктовать вслух: клиент вводит его в «Я» → «Появился тренер?» / «Сменить тренера»
-      spokenCode: await spokenInviteCode(c.tenantId, coach.id),
+      spokenCode: await spokenInviteCode(tenantId, coachId),
       deeplink: `https://t.me/${botUsername()}?start=${code}`,
       // главный мини-апп (без /app): открывается по startapp, короткое имя не нужно.
       // /app требует named-mini-app «app» через /newapp — которого может не быть → ошибка у клиента.
       miniAppLink: `https://t.me/${botUsername()}?startapp=${code}`,
-    });
+    };
+  }
+
+  // «Перейти» / «Остаться» на вопрос о смене тренера: только здесь человек реально уходит к новому
+  onBotCallback('cs', async (q, payload) => {
+    const at = payload.lastIndexOf(':');
+    const code = payload.slice(0, at);
+    if (at <= 0 || payload.slice(at + 1) !== 'y') {
+      // «Перейти» могли уже нажать в приложении: тогда «всё как было» было бы неправдой
+      const moved = at > 0 ? await switchDone(code, String(q.from.id)) : false;
+      if (moved === true) {
+        await closeButtons(q, 'Переход к этому тренеру уже сделан в приложении, поэтому кнопка ничего не меняет. Вернуться можно по ссылке прежнего тренера.');
+        return 'Переход уже сделан';
+      }
+      await closeButtons(q, moved === false ? 'Хорошо, всё остаётся как было.' : 'Хорошо, по этой ссылке ничего не меняем.');
+      return 'Без перехода';
+    }
+    const name = q.from.first_name?.trim() || 'Клиент';
+    if (await inviteCodeFull(code)) {
+      await closeButtons(q, 'У тренера сейчас нет свободных мест. Всё остаётся как было.');
+      return 'Нет мест';
+    }
+    const res = await requestAttach(code, String(q.from.id), name, { consented: true, waitForBot: true });
+    if (res.status !== 'attached') {
+      await closeButtons(q, res.status === 'removed' ? 'По этой ссылке подключиться нельзя.' : res.status === 'taken' ? INVITE_TAKEN_TEXT : 'Ссылка уже не действует. Попроси тренера прислать новую.');
+      return 'Не получилось';
+    }
+    await closeButtons(q, 'Готово: новый тренер подключён.');
+    await tgCall('sendMessage', {
+      chat_id: q.from.id,
+      text: 'Открой приложение: новый тренер уже тебя видит.',
+      reply_markup: { inline_keyboard: [[{ text: `▶ Открыть ${APP_NAME}`, web_app: { url: APP_URL } }]] },
+    }).catch(() => undefined);
+    return 'Готово';
+  });
+
+  // тренер отвечает, вернуть ли удалённого клиента: кнопка верит только самому тренеру этого кабинета
+  onBotCallback('cr', async (q, payload) => {
+    const [clientId, answer] = payload.split(':');
+    const card = clientId ? await prisma.client.findUnique({ where: { id: clientId }, select: { tenantId: true, userId: true, coachId: true, fullName: true } }) : null;
+    const me = await prisma.user.findUnique({ where: { telegramUserId: String(q.from.id) }, select: { id: true } });
+    const mine = card && me
+      ? await prisma.tenantMembership.findFirst({ where: { tenantId: card.tenantId, userId: me.id, role: { in: ['owner', 'coach'] }, status: 'active' } })
+      : null;
+    if (!card?.userId || !mine) return 'Кнопка устарела';
+    if (answer !== 'y') {
+      await closeButtons(q, 'Хорошо, клиент не подключится.');
+      return 'Не возвращаем';
+    }
+    await prisma.tenantMembership.updateMany({ where: { tenantId: card.tenantId, userId: card.userId, status: 'removed' }, data: { status: 'left' } });
+    const coach = await prisma.coachProfile.findFirst({ where: { tenantId: card.tenantId } });
+    const client = await prisma.user.findUnique({ where: { id: card.userId }, select: { telegramUserId: true } });
+    if (coach && client?.telegramUserId) {
+      const code = makeInviteCode(coach.id, coach.inviteVersion);
+      await tgCall('sendMessage', {
+        chat_id: client.telegramUserId,
+        text: 'Тренер согласен: можно вернуться. Нажми кнопку, чтобы подключиться.',
+        reply_markup: { inline_keyboard: [[{ text: 'Подключиться', url: `https://t.me/${botUsername()}?start=${code}` }]] },
+      }).catch(() => undefined);
+    }
+    await closeButtons(q, `Готово: ${card.fullName} может вернуться, бот прислал ссылку.`);
+    return 'Готово';
   });
 
   // Приглашение конкретной карточки (клиент заведён вручную, ещё не в Setly): по этой ссылке
@@ -485,11 +731,17 @@ export function registerTelegram(app: FastifyInstance) {
 
   // Bot webhook — handle /start with invite, and successful payments. У каждого бота свой
   // адрес и секрет; ответы внутри обработки уходят от того бота, которому написали.
-  const webhook = (bot: Bot | null) => async (req: FastifyRequest) => {
-    // если мы сами зарегистрировали вебхук с секретом — принимаем только запросы с ним
-    // (Telegram шлёт его в этом заголовке); защита от поддельных вызовов вебхука
-    if (bot && registered.has(bot.key) && req.headers['x-telegram-bot-api-secret-token'] !== bot.secret) {
-      return fail('FORBIDDEN', 'bad webhook secret');
+  const webhook = (bot: Bot | null) => async (req: FastifyRequest, reply: FastifyReply) => {
+    // Telegram шлёт секрет в этом заголовке. В production нужен всегда, а не только после своей
+    // регистрации: секрет известен заранее, а setWebhook через воркер может и не удаться.
+    // Без него «/start inv_… от чужого имени» уводил бы человека к чужому тренеру без клика.
+    if (!webhookAllowed({
+      production: PRODUCTION,
+      registered: bot ? registered.has(bot.key) : false,
+      expected: bot?.secret ?? hmacHex('tg-webhook'),
+      got: req.headers['x-telegram-bot-api-secret-token'],
+    })) {
+      return reply.code(403).send(fail('FORBIDDEN', 'bad webhook secret'));
     }
     return bot ? botScope.run(bot, () => handleUpdate(bot, req)) : handleUpdate(null, req);
   };
@@ -545,6 +797,16 @@ export function registerTelegram(app: FastifyInstance) {
       });
       return ok({ handled: 'id' });
     }
+    // /open — вход запасным путём: с некоторыми VPN сервер в Москве не отвечает, и страница даже не
+    // начинает грузиться, поэтому само приложение тут помочь не может (владелец 03.11.2026)
+    if (msg?.text && /^\/open(@|\s|$)/.test(msg.text) && msg.chat?.id) {
+      await tgCall('sendMessage', {
+        chat_id: msg.chat.id,
+        text: 'Приложение не открывается? Обычно дело в VPN. Открой этой кнопкой: это запасной вход, тренировки и данные те же.',
+        reply_markup: openAppKeyboard('Открыть запасным путём', '/', MIRROR_URL),
+      });
+      return ok({ handled: 'open' });
+    }
     // /stats — сводка владельцу (кто пришёл, где застряли); остальным бот молчит про это
     if (msg?.text && /^\/stats(@|\s|$)/.test(msg.text) && msg.from?.id) {
       const { statsCommand } = await import('./analytics.js');
@@ -576,7 +838,19 @@ export function registerTelegram(app: FastifyInstance) {
       if (param && from?.id) {
         // привязываем клиента СРАЗУ — тренер видит его ещё до открытия Mini App
         const full = await inviteCodeFull(param);
-        const attached = full ? null : await attachClientByInvite(param, String(from.id), from.first_name ?? 'Клиент');
+        const outcome = full ? null : await requestAttach(param, String(from.id), from.first_name ?? 'Клиент', { waitForBot: true });
+        // у человека уже есть тренер или анкета — сначала спросить; пока не ответит, ничего не меняем
+        if (outcome?.status === 'confirm') {
+          await promptCoachSwitch(msg.chat?.id ?? from.id, String(from.id), outcome);
+          return ok({ handled: 'invite-confirm' });
+        }
+        // удалённый тренером: сообщение ему и вопрос тренеру уже ушли (askCoachToReturn)
+        if (outcome?.status === 'removed') return ok({ handled: 'invite-removed' });
+        if (outcome?.status === 'taken') {
+          await tgCall('sendMessage', { chat_id: msg.chat?.id, text: INVITE_TAKEN_TEXT });
+          return ok({ handled: 'invite-taken' });
+        }
+        const attached = outcome?.status === 'attached' ? outcome : null;
         if (full) {
           // и тренеру скажем (attachOnce не звали — шлём сами)
           const invite = await resolveInviteCode(param);
@@ -595,7 +869,7 @@ export function registerTelegram(app: FastifyInstance) {
           // ни клиенту, ни тренеру, ни по логам.
           await tgCall('sendMessage', {
             chat_id: msg.chat?.id,
-            text: 'Ссылка-приглашение не сработала: она устарела или повреждена.\n\nПопросите тренера прислать новую — по ней вы привяжетесь автоматически, ничего выбирать не придётся.',
+            text: 'Ссылка-приглашение не сработала: она устарела или повреждена.\n\nПопроси тренера прислать новую — по ней ты привяжешься автоматически, ничего выбирать не придётся.',
           });
           return ok({ handled: 'invite-failed' });
         }
@@ -603,7 +877,7 @@ export function registerTelegram(app: FastifyInstance) {
           const tenant = await prisma.tenant.findUnique({ where: { id: attached.tenantId } });
           await tgCall('sendMessage', {
             chat_id: msg.chat?.id,
-            text: moveNote(`Вас пригласил тренер (${tenant?.name ?? APP_NAME}) — вы добавлены! Откройте приложение 💪`),
+            text: moveNote(`Тебя пригласил тренер (${tenant?.name ?? APP_NAME}). Всё готово, открой приложение`),
             reply_markup: {
               // web_app-кнопка открывает приложение напрямую (клиент уже привязан выше),
               // не завися от Main Mini App / ?startapp=. Код передаём ещё и в URL (?redeem=…):

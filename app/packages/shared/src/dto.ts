@@ -28,6 +28,8 @@ export const SessionSchema = z.object({
   tenant: z.object({ id: z.string(), name: z.string(), type: z.string() }),
   role: z.enum(ROLES),
   sessionToken: z.string(),
+  /** Открыл ссылку другого тренера: спросить. До ответа человек остаётся, где был. */
+  coachSwitch: z.object({ code: z.string(), coachName: z.string(), leaving: z.string().nullable() }).optional(),
 });
 export type Session = z.infer<typeof SessionSchema>;
 
@@ -171,6 +173,8 @@ export const WorkoutSetSchema = z.object({
   /** заметка к подходу: «левое плечо щёлкает», «последний в раскачку».
    *  Свободный комментарий — то, чем таблица берёт и чего не было в приложении. */
   note: z.string().max(280).nullable().optional(),
+  /** разминка: в подсчётах подходов, тоннажа, усталости и рекордов не участвует */
+  setType: z.string().optional(),
 });
 export type WorkoutSet = z.infer<typeof WorkoutSetSchema>;
 
@@ -218,9 +222,19 @@ export const WorkoutSchema = z.object({
   note: z.string().nullable().optional(),
   /** зал (ClientGym); null — залов у клиента нет */
   gymId: z.string().nullable().optional(),
+  /** неделя программы: на разгрузке вес ниже специально */
+  programWeek: z.number().int().nullable().optional(),
+  /** день этой недели: по нему «Мало времени» узнаёт основные упражнения */
+  programDay: z.number().int().nullable().optional(),
   exercises: z.array(WorkoutExerciseSchema),
 });
 export type Workout = z.infer<typeof WorkoutSchema>;
+
+/** Отпечаток тренировки: столбик на сделанный подход, высота 0..1; разминки в нём нет. */
+export const WorkoutPrintSchema = z.object({
+  bars: z.array(z.object({ h: z.number(), exercise: z.number(), record: z.boolean() })),
+});
+export type WorkoutPrintData = z.infer<typeof WorkoutPrintSchema>;
 
 export const WorkoutSummarySchema = z.object({
   id: z.string(),
@@ -236,6 +250,9 @@ export const WorkoutSummarySchema = z.object({
   at: z.string().optional(),
   /** день программы, если тренировка по ней */
   program: z.object({ week: z.number(), day: z.number() }).optional(),
+  /** длительность в минутах: по ней считается темп человека (нет у забытых и старых) */
+  minutes: z.number().nullable().optional(),
+  print: WorkoutPrintSchema.optional(),
 });
 export type WorkoutSummary = z.infer<typeof WorkoutSummarySchema>;
 
@@ -249,7 +266,7 @@ export const BodyMeasurementSchema = z.object({
   armCm: z.number().nullable().optional(),
   thighCm: z.number().nullable().optional(),
   /** значения нестандартных зон: { z_shoulders: 121.5 } */
-  extra: z.record(z.number()).nullable().optional(),
+  extra: z.record(z.string(), z.number()).nullable().optional(),
 });
 export type BodyMeasurement = z.infer<typeof BodyMeasurementSchema>;
 
@@ -520,6 +537,16 @@ export const WorkoutReportSchema = z.object({
   recovery: z.string().nullable().optional(),
   /** готовность мышц СРАЗУ после тренировки — для карты тела в отчёте */
   muscles: z.array(MuscleReadinessSchema).optional(),
+  /** отпечаток тренировки; в старых отчётах его нет */
+  print: WorkoutPrintSchema.optional(),
+  /** что ставить в следующий раз, по упражнениям; в старых отчётах этого нет */
+  nextLoads: z.array(z.object({
+    exercise: z.string(),
+    weight: z.number(),
+    reps: z.number(),
+    why: z.string(),
+    kind: z.enum(['up', 'same', 'down']),
+  })).optional(),
   sentToTelegram: z.boolean(),
   text: z.string(),
 });
@@ -550,6 +577,8 @@ export const ProgramDaySchema = z.object({
   title: z.string(),
   focus: z.array(z.string()),
   exercises: z.array(ProgramExerciseSchema),
+  /** «по желанию»: получится — хорошо, нет — следующая тренировка не сбивается */
+  optional: z.boolean().optional(),
 });
 export const ProgramWeekSchema = z.object({
   week: z.number().int(),
@@ -569,7 +598,7 @@ export const ProgramMetaSchema = z.object({
   style: z.enum(['strength', 'hypertrophy', 'endurance']).optional(),
   minutesPerSession: z.number().int().optional(),
   /** 1ПМ по базовым движениям на момент составления и откуда они. */
-  baselines: z.record(z.object({ kg: z.number(), source: z.string() })).optional(),
+  baselines: z.record(z.string(), z.object({ kg: z.number(), source: z.string() })).optional(),
   explanation: z.string().optional(),
   warnings: z.array(z.string()).optional(),
   /** ai — модель, rules — правила без ИИ, import — своя программа из заметок, таблицы или другого приложения, book — из книги «РОСТ» */
@@ -621,7 +650,7 @@ export const ProgramMetaSchema = z.object({
    * Неделя, которая шла во время подстройки и потому осталась на прежних 1ПМ
    * (её не трогаем, пока она идёт). Когда она перестанет быть текущей — догоняем.
    */
-  lagging: z.object({ week: z.number().int(), baselines: z.record(z.object({ kg: z.number() })) }).nullable().optional(),
+  lagging: z.object({ week: z.number().int(), baselines: z.record(z.string(), z.object({ kg: z.number() })) }).nullable().optional(),
 });
 export type ProgramMeta = z.infer<typeof ProgramMetaSchema>;
 /**
@@ -658,7 +687,7 @@ const HHMM = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 /** Рабочие часы тренера: по дням недели (0 — вс … 6 — сб), длина слота, за сколько часов можно записаться. */
 export const AvailabilitySchema = z.object({
   enabled: z.boolean(),
-  days: z.record(z.enum(['0', '1', '2', '3', '4', '5', '6']), z.object({ from: HHMM, to: HHMM }).nullable()),
+  days: z.partialRecord(z.enum(['0', '1', '2', '3', '4', '5', '6']), z.object({ from: HHMM, to: HHMM }).nullable()),
   slotMinutes: z.union([z.literal(45), z.literal(60), z.literal(90)]),
   minNoticeHours: z.number().int().min(0).max(72),
 });
@@ -767,7 +796,6 @@ export type ClientNote = z.infer<typeof ClientNoteSchema>;
 /* ------------------------------ Achievements (client) ------------------------ */
 export const AchievementSchema = z.object({
   key: z.string(),
-  emoji: z.string(),
   title: z.string(),
   description: z.string(),
   unlocked: z.boolean(),

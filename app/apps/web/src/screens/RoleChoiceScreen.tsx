@@ -61,7 +61,7 @@ export function RoleChoiceScreen() {
     setCodeError(null);
     setBusy(true);
     try {
-      setSession(await api.redeemInvite(code.trim()));
+      setSession(await api.redeemInvite(code.trim(), { consented: true }));
       toast('Теперь ты с тренером ✓');
     } catch (e) {
       const c = e instanceof Error ? e.message : '';

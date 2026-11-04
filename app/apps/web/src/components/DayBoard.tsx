@@ -1,14 +1,16 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { Momentum } from '@fit/domain';
 import { api } from '../api/index.js';
 import { storageGet, storageSet } from '../lib/storage.js';
+import { prefersReducedMotion } from '../lib/motion.js';
 import { haptics } from '../platform/telegram.js';
 import { Icon, type IconName } from './Icon.js';
-import { Sheet } from './ui.js';
+import { Card, LoadError, Sheet } from './ui.js';
 import { WeekStrip } from './AirHome.js';
 import { WaterCard } from './WaterCard.js';
 import { LoadedBar } from './LoadedBar.js';
+import { Odometer } from './Odometer.js';
 
 /**
  * Главная клиента как сводка дня (облик «Монохром», владелец 02.11.2026, референс — Onlyfits):
@@ -27,8 +29,31 @@ export function dayKey(offset: number): string {
 
 export function DayTabs({ value, onChange }: { value: DayOffset; onChange: (v: DayOffset) => void }) {
   const tabs: Array<[DayOffset, string]> = [[-1, 'Вчера'], [0, 'Сегодня'], [1, 'Завтра']];
+  const root = useRef<HTMLDivElement>(null);
+  const line = useRef<HTMLElement>(null);
+  const shown = useRef(value);
+  // сменили день: черта на бегу чуть растягивается, новый день въезжает со стороны перехода
+  useLayoutEffect(() => {
+    const was = shown.current;
+    shown.current = value;
+    if (was === value || prefersReducedMotion()) return;
+    const dir = value > was ? 1 : -1;
+    try {
+      line.current?.animate(
+        [{ transform: 'scaleX(1)' }, { transform: 'scaleX(1.22)', offset: 0.4 }, { transform: 'scaleX(1)' }],
+        { duration: 380, easing: 'ease-out' },
+      );
+      for (const el of Array.from(root.current?.parentElement?.children ?? [])) {
+        if (el === root.current || !(el as HTMLElement).offsetParent) continue;
+        el.animate(
+          [{ transform: `translateX(${dir * 14}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }],
+          { duration: 280, easing: 'cubic-bezier(.2, .8, .2, 1)' },
+        );
+      }
+    } catch { /* нет анимаций — день просто сменится */ }
+  }, [value]);
   return (
-    <div className="day-tabs" role="tablist" aria-label="День">
+    <div ref={root} className="day-tabs" role="tablist" aria-label="День">
       {tabs.map(([v, label]) => (
         <button
           key={v}
@@ -41,6 +66,7 @@ export function DayTabs({ value, onChange }: { value: DayOffset; onChange: (v: D
           {label}
         </button>
       ))}
+      <span className="day-tabs-line" aria-hidden style={{ transform: `translateX(${(value + 1) * 100}%)` }}><i ref={line} /></span>
     </div>
   );
 }
@@ -48,7 +74,7 @@ export function DayTabs({ value, onChange }: { value: DayOffset; onChange: (v: D
 type Action = { label: string; onClick: () => void; icon?: IconName; ghost?: boolean };
 
 /** Тренировка дня: что, с чего начать, неделя кружками и одна кнопка тушью. Касание мимо кнопок — тренировка целиком. */
-export function GymCard({ tag, title, sub, action, secondary, corner, onOpen, openLabel, ariaLabel, week, onWeek, barKg }: {
+export function GymCard({ tag, title, sub, action, secondary, corner, onOpen, openLabel, ariaLabel, week, onWeek, barKg, days }: {
   tag: string;
   title: string;
   sub?: string | null;
@@ -62,6 +88,8 @@ export function GymCard({ tag, title, sub, action, secondary, corner, onOpen, op
   onWeek?: () => void;
   /** вес первой штанги дня — заряженный гриф на карточке */
   barKg?: number | null;
+  /** тренировки недели буквами: выбрать нужную прямо здесь, без шторок (владелец 03.11.2026) */
+  days?: Array<{ key: string; label: string; aria: string; done: boolean; selected: boolean; optional: boolean; onClick: () => void }>;
 }) {
   return (
     <section className="gym-card" aria-label={ariaLabel} onClick={onOpen} data-clip-ok>
@@ -78,6 +106,22 @@ export function GymCard({ tag, title, sub, action, secondary, corner, onOpen, op
       </div>
       <h2 className="gym-card-title">{title}</h2>
       {sub && <div className="gym-card-sub">{sub}</div>}
+      {days && days.length > 1 && (
+        <div className="gym-days" role="group" aria-label="Какую тренировку сделать">
+          {days.map((d) => (
+            <button
+              key={d.key}
+              type="button"
+              aria-label={d.aria}
+              aria-pressed={d.selected}
+              className={['gym-day', d.done ? 'done' : '', d.selected ? 'on' : '', d.optional ? 'opt' : ''].filter(Boolean).join(' ')}
+              onClick={(e) => { e.stopPropagation(); d.onClick(); }}
+            >
+              {d.done && !d.selected ? <Icon name="check" size={17} strokeWidth={2.6} /> : d.label}
+            </button>
+          ))}
+        </div>
+      )}
       {barKg ? <LoadedBar weightKg={barKg} /> : null}
       {week && <WeekStrip m={week} onOpen={onWeek} />}
       {action && (
@@ -112,7 +156,9 @@ const n0 = (v: number) => Math.round(v).toLocaleString('ru-RU');
  */
 export function NutritionBoard({ clientId, offset, onOpen, onLog }: { clientId: string; offset: DayOffset; onOpen: () => void; onLog: () => void }) {
   const date = offset === 0 ? undefined : dayKey(offset);
-  const { data: day } = useQuery({ queryKey: ['nutrition', clientId, date ?? 'today'], queryFn: () => api.getNutrition(clientId, date) });
+  const { data: day, isError, error, refetch } = useQuery({ queryKey: ['nutrition', clientId, date ?? 'today'], queryFn: () => api.getNutrition(clientId, date) });
+  // не загрузилось — говорим об этом: под заголовком «Питание» иначе оставалась пустота
+  if (!day && isError) return <Card style={{ padding: '12px 14px' }}><LoadError compact error={error} what="питание" onRetry={() => void refetch()} /></Card>;
   if (!day) return null;
   const left = Math.round(day.targetKcal - day.consumedKcal);
   const over = day.targetKcal > 0 && left < 0;
@@ -132,7 +178,7 @@ export function NutritionBoard({ clientId, offset, onOpen, onLog }: { clientId: 
             <path d="M 8 52 A 44 44 0 0 1 96 52" className="nb-gauge-track" />
             {frac > 0 && <path d="M 8 52 A 44 44 0 0 1 96 52" className={over ? 'nb-gauge-arc over' : 'nb-gauge-arc'} strokeDasharray={`${Math.max(0.02, frac) * ARC} ${ARC}`} />}
           </svg>
-          <span className="nb-gauge-num">{n0(big)}</span>
+          <span className="nb-gauge-num"><Odometer value={n0(big)} decorative /></span>
           <span className="nb-gauge-sub">{caption}</span>
         </button>
         <button type="button" className="nb-macros" onClick={onOpen} aria-label="Белки, жиры и углеводы — открыть питание">
@@ -169,9 +215,9 @@ export function WaterBlock({ clientId }: { clientId: string }) {
 
 /* ------------------------------ настройка главной ------------------------------ */
 
-export type HomeBlock = 'gym' | 'nutrition' | 'water' | 'habits';
-const BLOCK_NAMES: Record<HomeBlock, string> = { gym: 'Тренировка', nutrition: 'Питание', water: 'Вода', habits: 'Привычки' };
-const DEFAULT_ORDER: HomeBlock[] = ['gym', 'nutrition', 'water', 'habits'];
+export type HomeBlock = 'gym' | 'nutrition' | 'water' | 'weight' | 'habits';
+const BLOCK_NAMES: Record<HomeBlock, string> = { gym: 'Тренировка', nutrition: 'Питание', water: 'Вода', weight: 'Вес', habits: 'Добавки и режим' };
+const DEFAULT_ORDER: HomeBlock[] = ['gym', 'nutrition', 'water', 'weight', 'habits'];
 const KEY = 'fit.home.blocks';
 
 type Layout = { order: HomeBlock[]; off: HomeBlock[] };

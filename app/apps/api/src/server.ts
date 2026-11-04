@@ -13,19 +13,21 @@ import {
 } from '@fit/domain';
 import { EXERCISE_ALIASES, isCoreExercise, popularRank } from '@fit/shared/data';
 import { GenerateWorkoutRequestSchema, AnketaSchema, MeasurementZoneSchema, DEFAULT_MEASUREMENT_ZONES, CONSTRAINT_TYPES, SELF_TENANT, type MeasurementZone, type MuscleReadiness, type MuscleSlug, type Exercise } from '@fit/shared';
-import { issueToken, registerEmail, loginEmail, findOrCreateTelegramUser, revokeToken, extendToken } from './auth.js';
+import { issueToken, findOrCreateTelegramUser, revokeToken, extendToken } from './auth.js';
+import { installClientGate } from './client-gate.js';
+import { installSecurityHeaders, installErrorHandler, trustProxyOption } from './security.js';
 import { registerAnalytics, track, setSourceOnce, sourceFrom } from './analytics.js';
 import { registerWebLogin } from './web-login.js';
 import {
   parseTextAI, generateAI, generateDeterministic, generateWeekAI, generateNutritionAI, aiLive, type GenerateContext,
 } from './ai.js';
 import { ok, fail, ctx, canAccessClient, ownClientId } from './http.js';
-import { checkAndCountUsage, entitlement, startTrialIfNew } from './entitlements.js';
+import { checkAndCountUsage, countWithLimit, refundUsage, entitlement, startTrialIfNew } from './entitlements.js';
 import { registerBilling } from './billing.js';
-import { registerTelegram, attachClientByInvite, inviteCodeFull, setupTelegramWebhook, tgCall, openAppKeyboard, verifyInitData, markMainBotChat, telegramConfigured } from './telegram-bot.js';
+import { registerTelegram, requestAttach, promptCoachSwitch, tellInviteTaken, INVITE_TAKEN_TEXT, inviteCodeFull, setupTelegramWebhook, tgCall, openAppKeyboard, verifyInitData, markMainBotChat, telegramConfigured } from './telegram-bot.js';
 import { registerReferral, attachCoachByReferral } from './referral.js';
 import { registerWeekReview } from './week-review.js';
-import { registerFeatures, onWorkoutCompleted, mediaIdFor, GIFS_ON, anketaOf, fillPrev } from './features.js';
+import { registerFeatures, onWorkoutCompleted, saveReadinessAfterWorkout, mediaIdFor, GIFS_ON, anketaOf, fillPrev } from './features.js';
 import { registerMedia, migrateTelegramMedia, sweepUnusedMedia } from './media.js';
 import { registerReminders } from './reminders.js';
 import { noteFriendInvite } from './referral.js';
@@ -47,7 +49,9 @@ import { registerJournal } from './journal.js';
 import { registerNutrition, clientTargets, anketaField } from './nutrition.js';
 import { registerCoachLink, countRealClients } from './coach-link.js';
 import { registerCoachDay } from './coach-day.js';
+import { registerInsights } from './insights.js';
 import { localDate, localDayRange, addDays, dateWeekday } from './time.js';
+import { plannedRange } from './program-schedule.js';
 import { activePause, pausesOf } from './pauses.js';
 import { readinessCache, READINESS_TTL_MS, invalidateReadiness, type LiveReadiness } from './readiness-cache.js';
 import { adjustWorkoutForDay, setReadinessProvider, loadAdjustDto } from './day-adjust.js';
@@ -71,14 +75,16 @@ if (!DEV) {
 const app = Fastify({
   logger: DEV ? true : { level: 'info', redact: ['req.headers.authorization'] },
   bodyLimit: 64 * 1024, // 64 KB — largest legit payload is a parsed workout text
-  // за своим прокси (Caddy на VPS) адрес клиента — в X-Forwarded-For: TRUST_PROXY=1 — верить
-  // одному прокси. Без этого все клиенты для лимита запросов — один адрес прокси, и общий
-  // потолок 300/мин делился бы на всех сразу
-  trustProxy: Number(process.env.TRUST_PROXY ?? 0) > 0 ? Number(process.env.TRUST_PROXY) : false,
+  // за своим прокси (nginx) адрес клиента — в X-Forwarded-For (security.ts). Без этого все клиенты
+  // для лимита запросов — один адрес прокси, и общий потолок 300/мин делился бы на всех сразу
+  trustProxy: trustProxyOption(process.env.TRUST_PROXY),
   // сайт и сервер на одном адресе (Render с WEB_DIST): /api/* — снимаем префикс, как воркер
   // и Caddy; страницы сайта — в раздачу сайта (web-static.ts). Своих маршрутов на /api нет
   rewriteUrl: (req) => rewriteRequestUrl(req.url ?? '/', req.method, req.headers.accept),
 });
+// Заголовки всем ответам и 500 без внутренностей Prisma (security.ts)
+installSecurityHeaders(app, { production: !DEV });
+installErrorHandler(app);
 // Сжатое тело запроса (Content-Encoding: gzip). Из России соединение с Cloudflare рвётся на
 // больших загрузках (~20 КБ+): программа на 13 недель — 90 КБ JSON, сжатая — около 10 КБ.
 // Лимит маршрута (bodyLimit) Fastify считает по уже распакованным байтам — «бомба» не пройдёт.
@@ -112,35 +118,8 @@ function parseBody<S extends z.ZodTypeAny>(schema: S, body: unknown): z.infer<S>
 }
 const BAD = () => fail('BAD_REQUEST', 'Некорректные данные запроса');
 
-/* ---- Клиент видит только СВОИ данные ---------------------------------------
- *
- * Все ручки /clients/:id/* проверяли только тенант. Клиент состоит в тенанте
- * своего тренера — значит, подставив чужой id, он прочитал бы замеры, фото,
- * заметки и прогресс других клиентов этого же тренера. Тенант защищает от чужих
- * тренеров, но не от соседа по залу.
- *
- * Заслон один на все маршруты, а не проверка в каждом обработчике: их 34, и
- * забыть в одном — вопрос времени. Новые маршруты закрыты автоматически.
- *
- * Тренеров (owner/coach) хук не трогает: у них доступ ко всем клиентам тенанта
- * законный, и лишнего запроса в базу на каждый вызов не появляется.
- */
-app.addHook('preHandler', async (req, reply) => {
-  const path = req.url.split('?')[0]!;
-  if (!path.startsWith('/clients')) return;
-  const c = await ctx(req);
-  if (!c || c.role !== 'client') return;
-
-  // список клиентов тенанта — это весь список тренера; клиенту его видеть незачем
-  if (path === '/clients' || path === '/clients/') {
-    return reply.code(403).send(fail('FORBIDDEN', 'нет доступа к списку клиентов'));
-  }
-  const own = await ownClientId(c);
-  const requested = path.split('/')[2];
-  if (!own || own !== requested) {
-    return reply.code(403).send(fail('FORBIDDEN', 'нет доступа к данным другого клиента'));
-  }
-});
+// Клиент видит только свои данные — заслон на шаблоне маршрута (client-gate.ts)
+installClientGate(app, { session: ctx, ownClientId });
 
 /* =============================== AUTH =============================== */
 const AUTH_RATE = { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } };
@@ -161,7 +140,7 @@ app.post('/auth/telegram', AUTH_RATE, async (req) => {
   if (initData && telegramConfigured) {
     // открыть приложение можно из чата прежнего бота и нового — подпись любого из них
     const v = verifyInitData(initData);
-    if (!v) return fail('AUTH_INVALID', 'initData signature invalid');
+    if (!v) return fail('AUTH_INVALID', 'initData invalid or expired');
     const u = v.user;
     viaMainBot = v.viaMain;
     allowsWrite = u.allowsWriteToPm === true;
@@ -191,8 +170,20 @@ async function telegramSession(o: {
   const { tgId, displayName, startParam, photoUrl, username, isDevFallback = false, viaMainBot = false, allowsWrite = false } = o;
   // приглашённый клиент: t.me/<bot>/app?startapp=inv_… → HMAC-проверка + привязка к тенанту тренера
   let invitedTenantId: string | null = null;
+  let coachSwitch: { code: string; coachName: string; leaving: string | null } | undefined;
   if (startParam?.startsWith('inv_')) {
-    invitedTenantId = (await attachClientByInvite(startParam, tgId, displayName))?.tenantId ?? null;
+    const invited = await requestAttach(startParam, tgId, displayName);
+    if (invited.status === 'attached') invitedTenantId = invited.tenantId;
+    // есть тренер или анкета: вопрос — в чате с ботом, а вход идёт как обычно, ничего не меняя
+    if (invited.status === 'confirm') {
+      // не ждём: таймаут отправки 15 с, а первая попытка входа — 8 с
+      void promptCoachSwitch(tgId, tgId, invited, true).catch((e) => app.log.warn({ e }, 'coach switch prompt failed'));
+      // бот может не суметь написать (человек его не запускал или заблокировал), а человек уже в приложении:
+      // тот же вопрос там. Согласие — только нажатием, через /auth/redeem-invite
+      coachSwitch = { code: invited.code, coachName: invited.coachName, leaving: invited.leaving };
+    }
+    // чужая личная ссылка: вход идёт как обычно, причину говорит бот (не ждём его, как и вопрос выше)
+    if (invited.status === 'taken') void tellInviteTaken(tgId).catch((e) => app.log.warn({ e }, 'invite taken notice failed'));
   }
 
   const found = await findOrCreateTelegramUser(tgId, { displayName, telegramPhotoUrl: photoUrl ?? null });
@@ -265,6 +256,7 @@ async function telegramSession(o: {
       tenant: { id: '', name: '', type: 'guest' },
       role: 'guest',
       sessionToken: token,
+      ...(coachSwitch ? { coachSwitch } : {}),
     };
   }
 
@@ -279,6 +271,7 @@ async function telegramSession(o: {
     tenant: { id: membership.tenant.id, name: membership.tenant.name, type: membership.tenant.type },
     role: membership.role,
     sessionToken: token,
+    ...(coachSwitch ? { coachSwitch } : {}),
   };
 }
 
@@ -387,7 +380,9 @@ app.post('/auth/become-self', AUTH_RATE, async (req) => {
 
 app.post('/auth/redeem-invite', AUTH_RATE, async (req) => {
   const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
-  const body = parseBody(z.object({ code: z.string().min(1).max(256) }), req.body);
+  // consented — только когда человек сам ввёл код в форме или нажал «Перейти». Автоматический вызов его
+  // не передаёт: тогда при риске ответ несёт вопрос (coachSwitch), а человек остаётся, где был
+  const body = parseBody(z.object({ code: z.string().min(1).max(256), consented: z.boolean().optional() }), req.body);
   if (!body) return BAD();
   const user = await prisma.user.findUnique({ where: { id: c.userId } });
   if (!user?.telegramUserId) return fail('AUTH_REQUIRED', 'нужен вход через Telegram');
@@ -396,7 +391,20 @@ app.post('/auth/redeem-invite', AUTH_RATE, async (req) => {
   // короткий код из 6 символов (продиктовал тренер) resolveInviteCode понимает сам
   const code = /inv_/.test(raw) ? raw.replace(/^.*?(inv_[^/?#&\s]+).*$/, '$1') : raw;
   if (await inviteCodeFull(code)) return fail('COACH_FULL', 'У тренера сейчас нет свободных мест — мы сообщили ему.');
-  const attached = await attachClientByInvite(code, user.telegramUserId, user.displayName ?? 'Клиент');
+  const res = await requestAttach(code, user.telegramUserId, user.displayName ?? 'Клиент', { consented: body.consented === true });
+  const userDto = { id: user.id, displayName: user.displayName ?? 'Клиент', telegramUserId: user.telegramUserId, avatarFileId: user.avatarFileId, telegramPhotoUrl: user.telegramPhotoUrl };
+  if (res.status === 'confirm') {
+    const tenant = c.tenantId ? await prisma.tenant.findUnique({ where: { id: c.tenantId } }) : null;
+    return ok({
+      user: userDto,
+      tenant: tenant ? { id: tenant.id, name: tenant.name, type: tenant.type } : { id: '', name: '', type: 'guest' },
+      role: c.role, sessionToken: await issueToken({ userId: user.id, tenantId: c.tenantId, role: c.role }),
+      coachSwitch: { code: res.code, coachName: res.coachName, leaving: res.leaving },
+    });
+  }
+  // код тот же, что у неподошедшей ссылки: экраны говорят «попроси тренера прислать ссылку заново»
+  if (res.status === 'taken') return fail('INVALID_INVITE', INVITE_TAKEN_TEXT);
+  const attached = res.status === 'attached' ? res : null;
   if (!attached) return fail('INVALID_INVITE', 'Код приглашения не подошёл. Проверьте ссылку или попросите новую.');
   const membership = await prisma.tenantMembership.findFirst({
     where: { userId: user.id, tenantId: attached.tenantId }, include: { tenant: true },
@@ -404,42 +412,9 @@ app.post('/auth/redeem-invite', AUTH_RATE, async (req) => {
   if (!membership) return fail('INVALID_INVITE', 'not attached');
   const token = await issueToken({ userId: user.id, tenantId: membership.tenantId, role: membership.role });
   return ok({
-    user: { id: user.id, displayName: user.displayName ?? 'Клиент', telegramUserId: user.telegramUserId, avatarFileId: user.avatarFileId, telegramPhotoUrl: user.telegramPhotoUrl },
+    user: userDto,
     tenant: { id: membership.tenant.id, name: membership.tenant.name, type: membership.tenant.type },
     role: membership.role, sessionToken: token,
-  });
-});
-
-/* ---- email/password (Web/PWA fallback, 05_API_SPEC) ---- */
-app.post('/auth/register', AUTH_RATE, async (req) => {
-  const body = parseBody(z.object({
-    email: z.string().email().max(254),
-    password: z.string().min(6).max(128),
-    displayName: z.string().max(100).optional(),
-  }), req.body);
-  if (!body) return fail('BAD_REQUEST', 'email + пароль (мин. 6 символов)');
-  const { email, password, displayName } = body;
-  const r = await registerEmail(email, password, displayName);
-  if (!r.ok) return fail(r.error, 'Email уже занят');
-  const token = await issueToken({ userId: r.user.id, tenantId: r.tenant.id, role: r.role });
-  return ok({
-    user: { id: r.user.id, displayName: r.user.displayName ?? email, telegramUserId: null, avatarFileId: null, telegramPhotoUrl: null },
-    tenant: { id: r.tenant.id, name: r.tenant.name, type: r.tenant.type },
-    role: r.role, sessionToken: token,
-  });
-});
-
-app.post('/auth/login', AUTH_RATE, async (req) => {
-  const body = parseBody(z.object({ email: z.string().email().max(254), password: z.string().min(1).max(128) }), req.body);
-  if (!body) return fail('BAD_REQUEST', 'email + пароль');
-  const { email, password } = body;
-  const r = await loginEmail(email, password);
-  if (!r.ok) return fail(r.error, 'Неверные учётные данные');
-  const token = await issueToken({ userId: r.user.id, tenantId: r.tenant.id, role: r.role });
-  return ok({
-    user: { id: r.user.id, displayName: r.user.displayName ?? email, telegramUserId: r.user.telegramUserId, avatarFileId: null, telegramPhotoUrl: null },
-    tenant: { id: r.tenant.id, name: r.tenant.name, type: r.tenant.type },
-    role: r.role, sessionToken: token,
   });
 });
 
@@ -889,7 +864,7 @@ app.post('/clients/:id/measurements', async (req) => {
     armCm: z.number().min(10).max(100).nullish(),
     thighCm: z.number().min(20).max(150).nullish(),
     // произвольные зоны тренера: ключ → значение в см
-    extra: z.record(z.number().min(0).max(400)).nullish(),
+    extra: z.record(z.string(), z.number().min(0).max(400)).nullish(),
   }), req.body);
   if (!b) return BAD();
   await prisma.bodyMeasurement.create({
@@ -1153,6 +1128,8 @@ app.post('/clients/:id/workouts', async (req) => {
      *  заново (прежней на сервере нет): иначе длительность и калории были бы нулевыми */
     startedAt: z.string().datetime().optional(),
   }).passthrough(), req.body);
+  // назначить и поставить на время — дело тренера: так клиент писал бы в его расписание
+  if (c.role === 'client' && (body?.assign || body?.scheduledAt)) return fail('FORBIDDEN', 'расписание ведёт тренер');
   const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId } });
   if (!client) return fail('CLIENT_NOT_FOUND', 'not found');
   // клиент может стартовать тренировку только для себя (домашка)
@@ -1161,7 +1138,7 @@ app.post('/clients/:id/workouts', async (req) => {
   if (!coach) return fail('COACH_NOT_FOUND', 'coach profile missing');
 
   // источники предзаполнения: шаблон | день месячной программы | повтор прошлой тренировки
-  type Prefill = { title: string; source: string; exercises: { exerciseId: string; sets: number; reps: number; weightKg: number | null; restSeconds?: number | null; targetRpe?: number | null; tempo?: string }[] };
+  type Prefill = { title: string; source: string; exercises: { exerciseId: string; sets: number; reps: number; repsMin?: number | null; repsMax?: number | null; weightKg: number | null; restSeconds?: number | null; targetRpe?: number | null; tempo?: string }[] };
   let prefill: Prefill | null = null;
 
   const tpl = body?.templateId
@@ -1171,7 +1148,7 @@ app.post('/clients/:id/workouts', async (req) => {
     prefill = { title: tpl.title, source: 'template', exercises: tpl.exercises as Prefill['exercises'] };
   } else if (body?.programWeek && body?.programDay) {
     const prog = await prisma.clientProgram.findFirst({ where: { clientId: id, tenantId: c.tenantId } });
-    const day = (prog?.plan as { days: { title: string; exercises: { exerciseId: string; sets: number; reps: number; weightKg: number | null; restSeconds?: number; targetRpe?: number | null; tempo?: string }[] }[] }[] | undefined)
+    const day = (prog?.plan as { days: { title: string; exercises: { exerciseId: string; sets: number; reps: number; repsMin?: number; repsMax?: number; weightKg: number | null; restSeconds?: number; targetRpe?: number | null; tempo?: string }[] }[] }[] | undefined)
       ?.[body.programWeek - 1]?.days[body.programDay - 1];
     if (!day) return fail('PROGRAM_DAY_NOT_FOUND', 'нет такого дня в программе');
     prefill = { title: `${day.title} · нед. ${body.programWeek}`, source: 'template', exercises: day.exercises };
@@ -1208,7 +1185,9 @@ app.post('/clients/:id/workouts', async (req) => {
         ? new Date(Math.min(Date.now(), Math.max(Date.now() - 12 * 3_600_000, Date.parse(body.startedAt))))
         : new Date(),
       scheduledAt: body?.scheduledAt ? new Date(body.scheduledAt) : null,
-      mode: body?.mode ?? (assign ? 'online' : 'inperson'),
+      // клиент сам начал — ведёт её сам, тренера рядом нет: онлайн, как назначенная (на это опираются
+      // спасение незавершённой тренировки, удаление клиентом и метка «без вас» в ленте тренера)
+      mode: c.role === 'client' ? 'online' : body?.mode ?? (assign ? 'online' : 'inperson'),
       source: prefill?.source ?? 'manual',
       // зал — где клиент тренируется сейчас (залов нет — null, как раньше)
       gymId: client.currentGymId ?? client.homeGymId ?? null,
@@ -1226,21 +1205,21 @@ app.post('/clients/:id/workouts', async (req) => {
     // не в основном зале: на тренажёрах — вес этого зала (был здесь) или пусто (новый
     // тренажёр — подобрать), а не вес основного: там другие стеки и рычаги
     const gymHere = await gymHints(c.tenantId, id, w.gymId, client.homeGymId, [...catalog.values()].map((e) => ({ exerciseId: e.id, nameEn: e.nameEn, equipment: e.equipment })), new Date());
-    const exRows: Array<{ id: string; tenantId: string; workoutId: string; exerciseId: string; orderIndex: number; restSeconds: number | null; plannedRpe: number | null; tempo: string | null }> = [];
+    const exRows: Array<{ id: string; tenantId: string; workoutId: string; exerciseId: string; orderIndex: number; restSeconds: number | null; plannedRpe: number | null; plannedRepsMin: number | null; plannedRepsMax: number | null; tempo: string | null }> = [];
     const setRows: Array<{ tenantId: string; workoutExerciseId: string; setIndex: number; plannedWeightKg: number | null; plannedReps: number }> = [];
     let order = 1;
     for (const te of prefill.exercises) {
       const ex = catalog.get(te.exerciseId);
       if (!ex) continue;
       const weId = randomUUID();
+      // упражнение на время: в «повторах» секунды — старые планы писали планке 15 повторов
+      const timed = isTimedExercise(ex.nameRu, ex.nameEn);
       // отдых из программы (3 мин на тяжёлую базу, минута на пресс) — в таймер тренировки
       // запас (RPE) и темп из программы — для подсказок по ходу подхода
       exRows.push({
         id: weId, tenantId: c.tenantId, workoutId: w.id, exerciseId: ex.id, orderIndex: order++, restSeconds: te.restSeconds ?? null,
-        plannedRpe: te.targetRpe ?? null, tempo: te.tempo ?? null,
+        plannedRpe: te.targetRpe ?? null, ...plannedRange(te, timed), tempo: te.tempo ?? null,
       });
-      // упражнение на время: в «повторах» секунды — старые планы писали планке 15 повторов
-      const timed = isTimedExercise(ex.nameRu, ex.nameEn);
       for (let i = 0; i < Math.max(1, te.sets); i++) {
         setRows.push({
           tenantId: c.tenantId, workoutExerciseId: weId, setIndex: i + 1,
@@ -1323,7 +1302,7 @@ app.post('/workouts/:id/complete', async (req) => {
   const nowAt = new Date();
   let completedAt = nowAt;
   let startedAt = w.startedAt;
-  if (w.status !== 'completed' && timing?.endedAt) {
+  if (timing?.endedAt) {
     const end = new Date(timing.endedAt);
     const floor = w.startedAt ?? new Date(nowAt.getTime() - 24 * 3600_000);
     if (end.getTime() <= nowAt.getTime() + 60_000 && end.getTime() >= floor.getTime()) {
@@ -1335,7 +1314,13 @@ app.post('/workouts/:id/complete', async (req) => {
       }
     }
   }
-  await prisma.workout.update({ where: { id }, data: { status: 'completed', completedAt, ...(startedAt && startedAt !== w.startedAt ? { startedAt } : {}) } });
+  // Завершает ровно один вызов: двойное касание и повтор при плохой сети дают тот же ответ, а занятие
+  // не списывается второй раз, отчёт не уходит заново, время завершения не перезаписывается.
+  const claimed = await prisma.workout.updateMany({
+    where: { id, tenantId: c.tenantId, status: { not: 'completed' } },
+    data: { status: 'completed', completedAt, ...(startedAt && startedAt !== w.startedAt ? { startedAt } : {}) },
+  });
+  if (claimed.count === 0) return ok({ ok: true, report: null, carryOverId: null });
   invalidateReadiness(c.tenantId, w.clientId);
 
   // «Сохранить сделанное, остальное добить потом» (просьба владельца: «сегодня что-то
@@ -1343,9 +1328,9 @@ app.post('/workouts/:id/complete', async (req) => {
   // тренировку «Добить: …», она ждёт в «Назначено» у клиента и у тренера.
   const carry = parseBody(z.object({ carryOver: z.boolean().optional() }), req.body ?? {})?.carryOver === true;
   let carryOverId: string | null = null;
-  if (carry && w.status !== 'completed') {
+  if (carry) {
     const left = w.exercises
-      .map((we) => ({ we, sets: we.sets.filter((st) => !st.completed).sort((a, b) => a.setIndex - b.setIndex) }))
+      .map((we) => ({ we, sets: we.sets.filter((st) => !st.completed && st.setType !== 'warmup').sort((a, b) => a.setIndex - b.setIndex) }))
       .filter((x) => x.sets.length > 0)
       .sort((a, b) => a.we.orderIndex - b.we.orderIndex);
     if (left.length) {
@@ -1357,7 +1342,7 @@ app.post('/workouts/:id/complete', async (req) => {
       });
       const exRows = left.map(({ we }, i) => ({
         id: randomUUID(), tenantId: c.tenantId, workoutId: cw.id, exerciseId: we.exerciseId, orderIndex: i + 1,
-        restSeconds: we.restSeconds, plannedRpe: we.plannedRpe, tempo: we.tempo,
+        restSeconds: we.restSeconds, plannedRpe: we.plannedRpe, plannedRepsMin: we.plannedRepsMin, plannedRepsMax: we.plannedRepsMax, tempo: we.tempo,
       }));
       const setRows = left.flatMap(({ sets }, i) => sets.map((st, j) => ({
         tenantId: c.tenantId, workoutExerciseId: exRows[i]!.id, setIndex: j + 1,
@@ -1374,22 +1359,7 @@ app.post('/workouts/:id/complete', async (req) => {
     }
   }
 
-  // recompute readiness from completed sets (06_AI_SYSTEM_SPEC)
-  const fatigueSets = w.exercises.flatMap((we) =>
-    we.sets.filter((s) => s.completed).map((s) => ({
-      contributions: Object.fromEntries(we.exercise.muscles.map((m) => [m.muscleGroup.slug, Number(m.contribution)])),
-      rpe: s.rpe ? Number(s.rpe) : null, daysSince: 0,
-      reps: s.actualReps ?? s.plannedReps ?? null,
-    })),
-  );
-  const readiness = computeReadiness(fatigueSets);
-  const groups = await prisma.muscleGroup.findMany();
-  // одним запросом: по записи на мышцу — это 20 обращений к базе за океан
-  const rows = Object.entries(readiness).flatMap(([slug, score]) => {
-    const g = groups.find((x) => x.slug === slug);
-    return g ? [{ tenantId: c.tenantId, clientId: w.clientId, muscleGroupId: g.id, score, status: fatigueStatusBand(score) }] : [];
-  });
-  if (rows.length) await prisma.readinessScore.createMany({ data: rows });
+  await saveReadinessAfterWorkout(c.tenantId, w.clientId, w.exercises);
 
   // burn a package session + build/send the client report (best-effort, never fails the workout)
   const report = await onWorkoutCompleted(c.tenantId, id);
@@ -1431,8 +1401,14 @@ app.post('/ai/parse-workout-text', AI_RATE, async (req) => {
  * (то самое «подтверждение перед записью» из плана — совпадает с уже готовым
  * UI parse-workout-text, отдельного экрана строить не пришлось).
  */
+const TRANSCRIBE_METRIC = 'ai_transcribe_count';
+/** Запись — до минуты, три голосовых заметки в день ≈ 90 в месяц: с запасом для человека. */
+const TRANSCRIBE_MONTHLY_LIMIT = 200;
+
 app.post('/ai/transcribe', AI_RATE, async (req) => {
   const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+  // распознавание платное: у гостя кабинета нет, считать некуда
+  if (c.role === 'guest') return fail('FORBIDDEN', 'сначала выберите, тренер вы или занимаетесь');
   // clientId (в query) идёт только в журнал запросов ИИ — но и туда клиент пишет лишь о себе
   const q = req.query as { clientId?: string };
   if (q.clientId && !(await canAccessClient(c, q.clientId))) return fail('FORBIDDEN', 'нет доступа к другому клиенту');
@@ -1446,7 +1422,13 @@ app.post('/ai/transcribe', AI_RATE, async (req) => {
   }
   if (buf.length > 5 * 1024 * 1024) return fail('FILE_TOO_LARGE', 'запись больше 5 МБ');
 
+  // на человека, как распознавание еды: клиенты тренера не делят один запас
+  const metric = `${TRANSCRIBE_METRIC}:${c.userId}`;
+  const usage = await countWithLimit(c.tenantId, metric, TRANSCRIBE_MONTHLY_LIMIT);
+  if (!usage.allowed) return fail('LIMIT_REACHED', `Голосовые заметки на этот месяц закончились (${usage.limit}). Пока можно писать текстом.`);
   const { text, model } = await transcribe(buf, file.mimetype || 'audio/webm');
+  // ничего не распозналось — списывать не за что
+  if (!text) await refundUsage(c.tenantId, metric).catch(() => undefined);
   if (q.clientId) {
     await prisma.aiRequest.create({
       data: { tenantId: c.tenantId, clientId: q.clientId, type: 'transcribe', status: text ? 'ok' : 'empty', model },
@@ -1588,6 +1570,7 @@ registerNutrition(app);
 registerStreak();
 registerCoachLink(app);
 registerCoachDay(app);
+registerInsights(app);
 registerErrors(app);
 
 app.get('/health', async (req) => {

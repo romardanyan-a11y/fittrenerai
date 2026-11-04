@@ -1,11 +1,11 @@
-import { CARD, UI_FONT, PAD, loadPlates, loadCardFonts, drawHeroCard, drawHeroText, whiteCard, iconBadge, roundRect, fit, finishCanvas } from './reportCard.js';
+import { CARD, f, setTracking, PAD, loadPlates, loadCardFonts, drawHeroCard, drawHeroText, whiteCard, iconBadge, roundRect, fit, finishCanvas } from './reportCard.js';
 
 /**
  * Картинка «Отчёт о прогрессе» для Telegram (Н3). Раньше экран просил тренера
  * «сделать скриншот карточки» — лишний шаг, обрезанные края и статус-бар телефона
  * на картинке. Теперь её рисует канвас, как открытку после тренировки
- * (lib/reportCard.ts), в том же облике: имя на красной карточке с блинами, как
- * тренировка дня на главной, ниже цифры тушью на белых карточках.
+ * (lib/reportCard.ts), в том же облике «Монохром»: имя на карточке тушью с блинами,
+ * ниже цифры тушью на белых карточках.
  *
  * Высота подстраивается под содержимое: у кого-то только вес,
  * у кого-то фото «до/после», пять рекордов и обхваты — в фиксированный кадр
@@ -28,7 +28,6 @@ const W = 1080;
 const MAX_H = 2600;
 const IN = 56;
 const GAP = 24;
-const FONT = UI_FONT;
 
 export async function renderProgressCard(d: ProgressCardData): Promise<Blob> {
   const [[before, after], plate] = await Promise.all([
@@ -72,29 +71,32 @@ function draw(d: ProgressCardData, before: HTMLImageElement | null, after: HTMLI
 
   // шапка — красная карточка с блинами: «Отчёт о прогрессе», имя, цель · период
   const heroH = 520;
-  drawHeroCard(ctx, plates, PAD, PAD, inner, heroH, CARD.heroRed);
+  drawHeroCard(ctx, plates, PAD, PAD, inner, heroH);
   drawHeroText(ctx, PAD, PAD, inner, heroH, { kicker: 'Отчёт о прогрессе', title: d.name, meta: d.subtitle });
   let y = PAD + heroH + GAP;
 
-  // вес: разница крупно (меньше — «готов», больше — «устал»), «было → стало» рядом
+  // вес: разница крупно (снижение — «готов», остальное — тушью), «было → стало» рядом
   if (d.weight) {
     const h = 'from' in d.weight ? 200 : 180;
     whiteCard(ctx, PAD, y, inner, h);
     ctx.fillStyle = CARD.ink2;
-    ctx.font = `500 28px ${FONT}`;
+    ctx.font = f(500, 28);
     ctx.fillText('from' in d.weight ? 'Вес' : 'Текущий вес', PAD + IN, y + IN + 20);
     if ('from' in d.weight) {
       const delta = `${signed(d.weight.delta)} кг`;
-      ctx.fillStyle = d.weight.delta <= 0 ? CARD.good : CARD.tired;
-      ctx.font = `800 80px ${FONT}`;
+      // прибавка веса — не беда: тон «устал» не ставим, цвет только у снижения
+      ctx.fillStyle = d.weight.delta < 0 ? CARD.good : CARD.ink;
+      ctx.font = f(700, 80);
+      setTracking(ctx, -2);
       ctx.fillText(delta, PAD + IN, y + h - IN + 8);
       const dw = ctx.measureText(delta).width;
+      setTracking(ctx, 0);
       ctx.fillStyle = CARD.ink2;
-      ctx.font = `500 34px ${FONT}`;
+      ctx.font = f(500, 34);
       ctx.fillText(`${num(d.weight.from)} → ${num(d.weight.to)} кг`, PAD + IN + dw + 28, y + h - IN + 8);
     } else {
       ctx.fillStyle = CARD.ink;
-      ctx.font = `800 64px ${FONT}`;
+      ctx.font = f(700, 64);
       ctx.fillText(`${num(d.weight.current)} кг`, PAD + IN, y + h - IN + 4);
     }
     y += h + GAP;
@@ -104,14 +106,14 @@ function draw(d: ProgressCardData, before: HTMLImageElement | null, after: HTMLI
   if (d.circumferences.length > 0) {
     const h = 72;
     let x = PAD;
-    ctx.font = `700 30px ${FONT}`;
+    ctx.font = f(650, 30);
     for (const c of d.circumferences) {
       const text = `${c.label} ${signed(c.delta)} см`;
       const w = ctx.measureText(text).width + 56;
       if (x > PAD && x + w > W - PAD) { x = PAD; y += h + 16; }
       whiteCard(ctx, x, y, w, h, h / 2);
       ctx.fillStyle = c.delta <= 0 ? CARD.good : CARD.ink2;
-      ctx.font = `700 30px ${FONT}`;
+      ctx.font = f(650, 30);
       ctx.fillText(text, x + 28, y + 47);
       x += w + 16;
     }
@@ -134,18 +136,18 @@ function draw(d: ProgressCardData, before: HTMLImageElement | null, after: HTMLI
     whiteCard(ctx, PAD, y, inner, h);
     iconBadge(ctx, 'trophy', PAD + IN + 32, y + IN + 32, 64, CARD.tintYellow, CARD.yellowText);
     ctx.fillStyle = CARD.ink;
-    ctx.font = `800 34px ${FONT}`;
+    ctx.font = f(650, 34);
     ctx.fillText('Личные рекорды', PAD + IN + 88, y + IN + 44);
     let ry = y + IN + 64 + 20 + 34;
     for (const r of rows) {
-      ctx.font = `800 32px ${FONT}`;
+      ctx.font = f(700, 32);
       const vw = ctx.measureText(r.value).width;
       ctx.fillStyle = CARD.ink;
       ctx.textAlign = 'right';
       ctx.fillText(r.value, W - PAD - IN, ry);
       ctx.textAlign = 'left';
       ctx.fillStyle = CARD.ink2;
-      ctx.font = `500 30px ${FONT}`;
+      ctx.font = f(500, 30);
       ctx.fillText(fit(ctx, r.label, inner - IN * 2 - vw - 32), PAD + IN, ry);
       ry += 54;
     }
@@ -157,7 +159,7 @@ function draw(d: ProgressCardData, before: HTMLImageElement | null, after: HTMLI
   if (d.achievements > 0) foot = `Открыто достижений: ${d.achievements} · ${foot}`;
   y += 16;
   ctx.fillStyle = CARD.ink3;
-  ctx.font = `500 28px ${FONT}`;
+  ctx.font = f(500, 28);
   ctx.fillText(foot, PAD + 8, y + 20);
   y += 20 + PAD + 8;
 
@@ -175,7 +177,7 @@ function drawCover(ctx: CanvasRenderingContext2D, img: HTMLImageElement, x: numb
   ctx.drawImage(img, (img.naturalWidth - sw) / 2, (img.naturalHeight - sh) / 2, sw, sh, x, y, w, h);
   ctx.restore();
 
-  ctx.font = `700 28px ${FONT}`;
+  ctx.font = f(650, 28);
   // подпись — белой таблеткой с тушью: читается на любом фото
   const lw = ctx.measureText(label).width + 40;
   roundRect(ctx, x + 20, y + 20, lw, 52, 26);

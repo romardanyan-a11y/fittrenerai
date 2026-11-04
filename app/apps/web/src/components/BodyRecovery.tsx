@@ -136,7 +136,7 @@ export function MiniRecoveryCard({ clientId, sex }: { clientId: string; sex: Sex
   const allReady = tired.length ? Math.max(...tired.map((r) => readyInHours(r, mult) ?? 0)) : 0;
   return (
     <Board
-      label="ГОТОВНОСТЬ"
+      label="Готовность"
       aside={verdict}
       value={avg}
       unit="%"

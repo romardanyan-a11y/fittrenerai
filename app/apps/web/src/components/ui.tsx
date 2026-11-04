@@ -3,7 +3,7 @@ import { haptics, backButton, isTelegram, setBackLayerCloser } from '../platform
 import { useOverlay } from '../store/ui.js';
 import { useCountUp, useMountedFlag } from '../lib/motion.js';
 import { Icon, type IconName } from './Icon.js';
-import { errorText, isNetworkError } from '../lib/errors.js';
+import { errorText, inClientVoice, isNetworkError } from '../lib/errors.js';
 import { createPortal } from 'react-dom';
 
 /* ------------------------------- Нажатие ------------------------------- */
@@ -263,8 +263,8 @@ export function Segmented<T extends string>({
         display: 'flex',
         padding: 3,
         background: 'var(--surface-2)',
-        borderRadius: 11,
-        border: '1px solid var(--line)',
+        // таблеткой, как вид тренировки: видов переключателя было три (разбор облика 03.11.2026, A14)
+        borderRadius: 999,
       }}
     >
       <span
@@ -275,7 +275,7 @@ export function Segmented<T extends string>({
           bottom: 3,
           left: 3,
           width: `calc((100% - 6px) / ${n})`,
-          borderRadius: 8,
+          borderRadius: 999,
           background: 'var(--raised)',
           boxShadow: 'var(--card-shadow)',
           transform: `translateX(${idx * 100}%)`,
@@ -296,7 +296,7 @@ export function Segmented<T extends string>({
               // цель 44 px (было 38): «Сила / Тело / Фото / Награды» нажимают на ходу
               minHeight: 44,
               padding: '8px 6px',
-              borderRadius: 8,
+              borderRadius: 999,
               fontSize: 14,
               fontWeight: 600,
               background: 'transparent',
@@ -829,16 +829,15 @@ export function Panel({
         pointerEvents: closing ? 'none' : undefined,
       }}
     >
+      {/* шапка — цвета фона, без блюра и линии (Монохром): блюр тормозил слабые телефоны, а
+          нейтральное стекло на синеватом графите давало другой тон; детали — .panel-head в vozdukh.css */}
       <header
+        className="panel-head"
         style={{
           display: 'flex',
           alignItems: 'center',
           gap: 10,
-          padding: 'calc(14px + env(safe-area-inset-top, 0px)) 14px 12px',
-          borderBottom: '1px solid var(--line-2)',
-          background: 'var(--glass)',
-          backdropFilter: 'blur(18px) saturate(160%)',
-          WebkitBackdropFilter: 'blur(18px) saturate(160%)',
+          padding: 'calc(14px + env(safe-area-inset-top, 0px)) var(--gutter, 14px) 10px',
           position: 'sticky',
           top: 0,
           zIndex: 2,
@@ -857,7 +856,7 @@ export function Panel({
         {/* без minWidth: 0 длинный заголовок на узком экране раздувал flex-элемент
             и наезжал на кнопку закрытия/right — классическая ловушка (см. HANDOFF) */}
         <div style={{ flex: 1, minWidth: 0 }}>
-          <h2 className="display" style={{ margin: 0, fontSize: 20, fontWeight: 600 }}>
+          <h2 className="display" style={{ margin: 0 }}>
             {title}
           </h2>
           {subtitle && <div style={{ fontSize: 13, color: 'var(--text-mute)' }}>{subtitle}</div>}
@@ -1061,9 +1060,9 @@ export function LoadError({
   const network = offline || isNetworkError(error);
   const title = offline ? 'Нет интернета' : network ? 'Сервер не отвечает' : `Не удалось загрузить ${what}`;
   const description = offline
-    ? 'Проверьте сеть или включите VPN — и нажмите «Повторить».'
+    ? inClientVoice('Проверьте сеть или включите VPN — и нажмите «Повторить».')
     : network
-      ? 'Так бывает при слабой сети. Ничего не потерялось — повторите через несколько секунд.'
+      ? inClientVoice('Так бывает при слабой сети. Ничего не потерялось — повторите через несколько секунд.')
       : errorText(error, 'Попробуйте ещё раз. Если не поможет — закройте и откройте приложение заново.');
   const retry = onRetry && (
     <Button variant="surface" onClick={onRetry} style={compact ? { minHeight: 40, padding: '8px 16px', flexShrink: 0 } : undefined}>

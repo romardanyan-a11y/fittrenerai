@@ -33,6 +33,7 @@ export function TrendChart({
   height = 96,
   lowerIsBetter = false,
   headline = false,
+  deltaNote,
 }: {
   points: TrendPoint[];
   unit?: string;
@@ -42,6 +43,8 @@ export function TrendChart({
   lowerIsBetter?: boolean;
   /** крупное текущее значение в шапке — для отдельной панели прогресса */
   headline?: boolean;
+  /** период изменения словами под ним («с начала»): у процента рядом с другими экранами он нужен */
+  deltaNote?: string;
 }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(320);
@@ -129,7 +132,7 @@ export function TrendChart({
           {unit}
         </span>
         <span
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: headline ? 14 : 12, fontWeight: 600, fontVariantNumeric: 'tabular-nums', color: shown ? 'var(--text-mute)' : deltaColor, flexShrink: 0 }}
+          style={{ display: 'inline-flex', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 4, fontSize: headline ? 14 : 12, fontWeight: 600, fontVariantNumeric: 'tabular-nums', color: shown ? 'var(--text-mute)' : deltaColor, flexShrink: 0, maxWidth: '100%' }}
         >
           {shown ? (
             shown.label
@@ -140,6 +143,7 @@ export function TrendChart({
               {fmt(Math.abs(delta))}
               {unit}
               {headline ? ` (${deltaPct > 0 ? '+' : ''}${deltaPct}%)` : ' за период'}
+              {deltaNote && <span style={{ flexBasis: '100%', textAlign: 'right', fontSize: 12, fontWeight: 500, color: 'var(--text-mute)' }}>{deltaNote}</span>}
             </>
           )}
         </span>

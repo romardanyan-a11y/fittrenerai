@@ -66,7 +66,7 @@ export function AnalyticsPanel() {
             const v = thousands ? Math.round(a.revenueRub / 100) / 10 : a.revenueRub;
             return (
               <Board
-                label={`ВЫРУЧКА${a.periodLabel ? ` · ${monthWord(a.periodLabel).toUpperCase()}` : ''}`}
+                label={`Выручка${a.periodLabel ? ` · ${monthWord(a.periodLabel)}` : ''}`}
                 value={v}
                 decimals={thousands && !Number.isInteger(v) ? 1 : 0}
                 unit={thousands ? 'тыс ₽' : '₽'}

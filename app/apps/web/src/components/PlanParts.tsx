@@ -13,6 +13,7 @@ import { CountUpText } from '../lib/fx.js';
 import { MuscleMap, ReadinessLegend } from './MuscleMap.js';
 import { dayLetter, PHASE_PLAIN } from './Momentum.js';
 import { PHASE_RU } from './PhaseChart.js';
+import { WorkoutPrint } from './WorkoutPrint.js';
 
 /** «грудь, спина, плечи» — группы мышц дня словами (до трёх, остальное — «и ещё 1»). */
 export function dayGroups(day: ProgramDay, max = 3): string {
@@ -181,9 +182,10 @@ export function WorkoutHistory({ clientId }: { clientId: string }) {
               <span style={{ flex: 1, minWidth: 0 }}>
                 <span className="plan-history-title">{w.title}</span>
                 <span className="plan-history-meta">
-                  {whenLabel(w)} · {pluralRu(w.setsCount, 'подход', 'подхода', 'подходов')}{w.tonnage > 0 ? ` · ${String(w.tonnage).replace('.', ',')} т` : ''}
+                  {whenLabel(w)} · {pluralRu(w.setsCount, 'подход', 'подхода', 'подходов').replace(' ', '\u00a0')}{w.tonnage > 0 ? ` · ${String(w.tonnage).replace('.', ',')}\u00a0т` : ''}
                 </span>
               </span>
+              <WorkoutPrint print={w.print} height={30} mini />
               <Icon name="chevron" size={16} color="var(--text-mute)" />
             </button>
           ))}

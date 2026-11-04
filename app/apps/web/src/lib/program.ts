@@ -1,25 +1,16 @@
 import type { ClientProgram } from '@fit/shared';
 import { isTimedExercise, fmtSeconds } from '@fit/shared';
-import { pluralRu } from '@fit/domain';
+import { nextPlannedDay, pluralRu } from '@fit/domain';
 
-type ProgramLike = Pick<ClientProgram, 'createdAt' | 'weeks' | 'schedule' | 'upcoming' | 'lastDone'>;
+type ProgramLike = Pick<ClientProgram, 'createdAt' | 'weeks' | 'schedule' | 'upcoming' | 'lastDone' | 'doneDays'>;
 
 /**
  * Следующая по порядку тренировка программы — для «плавающего графика» (без
- * расписания): день после последнего сделанного. Раньше без расписания день
- * брался по дню недели, и при плавающем графике тренировки перескакивали: в
- * понедельник «День 1», пропустил до четверга — уже «День 3», а «День 2» потерян.
- * Пройденная программа идёт по кругу.
+ * расписания): первый несделанный обязательный день (domain/nextPlannedDay). Раньше без
+ * расписания день брался по дню недели, и тренировки перескакивали.
  */
-export function nextProgramDay(program: Pick<ClientProgram, 'weeks' | 'lastDone'> | null | undefined): { week: number; day: number } {
-  const weeks = program?.weeks ?? [];
-  if (!weeks.length) return { week: 1, day: 1 };
-  const last = program?.lastDone;
-  if (!last) return { week: weeks[0]!.week, day: 1 };
-  const idx = weeks.findIndex((w) => w.week === last.week);
-  const perWeek = weeks[idx]?.days.length ?? weeks[0]!.days.length;
-  if (idx >= 0 && last.day < perWeek) return { week: last.week, day: last.day + 1 };
-  return { week: weeks[(idx + 1) % weeks.length]!.week, day: 1 };
+export function nextProgramDay(program: Pick<ClientProgram, 'weeks' | 'lastDone' | 'doneDays'> | null | undefined): { week: number; day: number } {
+  return nextPlannedDay(program?.weeks ?? [], program?.lastDone, program?.doneDays ?? []);
 }
 
 /**

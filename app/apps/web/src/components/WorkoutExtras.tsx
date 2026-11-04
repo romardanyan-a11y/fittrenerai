@@ -225,7 +225,8 @@ export function ExerciseDoneProgress({ clientId, ex }: { clientId: string; ex: W
           {record ? <><Icon name="trophy" size={14} /> Рекорд</> : <><Icon name="chart" size={14} /> Прогресс</>}
         </span>
         {pct != null && (
-          <span className={pct > 0.4 ? 'wx-prog-pct up' : pct < -0.4 ? 'wx-prog-pct down' : 'wx-prog-pct'}>
+          /* спад — спокойной тушью, не красным: красный здесь значил бы беду, а это «бывает» (BRAND: пропуск не ругаем) */
+          <span className={pct > 0.4 ? 'wx-prog-pct up' : pct < -0.4 ? 'wx-prog-pct down' : 'wx-prog-pct'} style={pct < -0.4 ? { color: 'var(--text-dim)' } : undefined}>
             {pct > 0.4 ? '▲' : pct < -0.4 ? '▼' : '='} {pct > 0 ? '+' : ''}{fmt(pct)}%
           </span>
         )}

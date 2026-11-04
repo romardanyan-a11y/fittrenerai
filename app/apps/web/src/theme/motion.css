@@ -1,0 +1,226 @@
+/*
+ * Свои приёмы движения (разбор облика 03.11.2026, раздел C): гриф, механические цифры, отдых всей
+ * полосой, смена дня и кольца. Только transform и opacity; исключение — дуги четырёх колец главной
+ * (stroke-dasharray). При «меньше движения» — сразу итоговый кадр.
+ */
+
+/* ── Гриф вешается сам ── */
+.lb-half {
+  /* от середины грифа, в единицах рисунка */
+  transform-box: view-box;
+  transform-origin: 120px 30px;
+}
+.lb-plate {
+  /* запас на случай браузера без linear(): следующая строка его заменит */
+  transition: transform 0.46s cubic-bezier(0.3, 0, 0.2, 1), opacity 0.12s linear;
+  /* блин не проходит сквозь соседа: разгоняется, бьётся о замок на 52 % и отскакивает назад.
+     Обычная пружина с перелётом здесь врала бы — втулка не резиновая */
+  transition: transform 0.46s linear(0, 0.04 10%, 0.14 20%, 0.3 30%, 0.54 40%, 0.86 50%, 1 52%, 0.972 59%, 0.966 64%, 0.985 73%, 1 79%, 0.995 86%, 1 100%), opacity 0.12s linear;
+  transition-delay: var(--lb-delay, 0ms);
+}
+.lb-plate.out,
+.lb-plate.lb-from {
+  transform: translateX(var(--lb-out, -20px));
+  opacity: 0;
+}
+.lb-plate.out {
+  transition: transform 0.24s var(--ease-in), opacity 0.18s linear 0.08s;
+  transition-delay: var(--lb-leave-delay, 0ms), calc(var(--lb-leave-delay, 0ms) + 80ms);
+}
+.lb-plate.lb-from {
+  transition: none;
+}
+
+/* Перелёт грифа с карточки дня в упражнение: имя ставит lib/transitions.ts — ровно одному элементу.
+   Предмет тяжёлый: едет дольше экрана и чуть перекатывается на месте */
+::view-transition-group(setly-bar) {
+  animation-duration: 0.52s;
+  animation-timing-function: cubic-bezier(0.3, 1.16, 0.42, 1);
+}
+::view-transition-old(setly-bar),
+::view-transition-new(setly-bar) {
+  animation-duration: 0.22s;
+}
+
+/* ── Механические цифры ── */
+.odo {
+  position: relative;
+  display: inline-block;
+  white-space: pre;
+  font-variant-numeric: tabular-nums;
+  font-kerning: none;
+}
+.odo-text {
+  opacity: 0;
+}
+/* запятая в табличных цифрах шириной с цифру — ей своя, узкая (как .num-sep) */
+.odo-sep {
+  font-variant-numeric: normal;
+}
+.odo-roll {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+}
+.odo-c {
+  flex: none;
+}
+.odo-c::before {
+  content: attr(data-ch);
+}
+.odo-d {
+  flex: none;
+  display: block;
+  height: 100%;
+  overflow: hidden;
+  /* край барабана: цифра уходит в тень, а не обрезается по линейке */
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 10%, #000 90%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 10%, #000 90%, transparent 100%);
+}
+.odo-d > i {
+  display: block;
+  font-style: normal;
+  text-align: center;
+  white-space: pre;
+}
+/* два круга цифр псевдоэлементом: в разметке и в тексте страницы их нет */
+.odo-d > i::before {
+  content: '0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9\A 0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9';
+}
+.odo-in {
+  animation: odo-in 0.24s var(--ease-out) both;
+}
+@keyframes odo-in {
+  from { opacity: 0; }
+}
+
+/* Табло: цифры в 84 px. У Onest цифры разной ширины, и столбики были шире прозрачного текста — лезли на «+» и единицу.
+   Поэтому ширину здесь задают сами столбики, а край барабана не гаснет: при межстрочном 0,8 он съедал верх и низ цифр */
+.board-num .odo-text {
+  position: absolute;
+}
+.board-num .odo-roll {
+  position: relative;
+  inset: auto;
+  display: inline-flex;
+  height: 0.8em;
+}
+.board-num .odo-d {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+/* Поле ввода остаётся полем: пока оно не в фокусе, значение рисует одометр поверх прозрачного текста.
+   Коснулись — обычное поле с обычным текстом и курсором */
+.odo-field {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+.odo-field-view {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.odo-field-view .odo-sep {
+  /* в поле запятая шириной с цифру: так же, как в самом поле, число не дрогнет при касании */
+  font-variant-numeric: tabular-nums;
+}
+.odo-field.roll input:not(:focus):not(:placeholder-shown) {
+  color: transparent !important;
+}
+.odo-field:focus-within .odo-field-view {
+  visibility: hidden;
+}
+
+/* ── Отдых всей полосой ── */
+.rest-bar {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.rest-fill,
+.rest-fill-adjust,
+.rest-fill-warn,
+.rest-breath {
+  position: absolute;
+  inset: 0;
+  display: block;
+  pointer-events: none;
+}
+.rest-fill,
+.rest-breath {
+  z-index: -1;
+}
+.rest-fill,
+.rest-fill-adjust {
+  transform-origin: left center;
+}
+.rest-fill-adjust {
+  background: var(--surface-2);
+}
+.rest-fill-warn {
+  background: var(--tint-yellow);
+  opacity: 0;
+  transition: opacity 0.6s var(--ease-out);
+}
+.rest-bar.warn .rest-fill-warn {
+  opacity: 1;
+}
+.rest-breath {
+  background: var(--surface-2);
+  opacity: 0;
+}
+
+/* ── Смена дня ── */
+.day-tabs {
+  position: relative;
+}
+.day-tab,
+.day-tab.on {
+  border-bottom-color: transparent;
+  transition: color 0.22s var(--ease-out);
+}
+.day-tabs-line {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: calc(100% / 3);
+  height: 2px;
+  transition: transform 0.38s cubic-bezier(0.34, 1.28, 0.64, 1);
+  pointer-events: none;
+}
+.day-tabs-line > i {
+  display: block;
+  height: 100%;
+  background: var(--text);
+}
+
+/* ── Четыре кольца главной: дуга перетекает, когда кольца появляются (в том числе при возврате на «Сегодня»:
+   блок был спрятан display: none, и анимация запускается заново). Смена значения — переход из vozdukh.css ── */
+.air-rings-home .air-ring-arc {
+  animation: ring-flow 0.7s var(--ease-out) backwards;
+}
+@keyframes ring-flow {
+  from { stroke-dasharray: 0 164; }
+}
+.air-ring-arc {
+  transition: stroke-dasharray 0.6s var(--ease-out), opacity 0.2s linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lb-plate,
+  .day-tabs-line,
+  .rest-fill-warn,
+  .air-ring-arc {
+    transition: none !important;
+  }
+  .air-rings-home .air-ring-arc,
+  .odo-in {
+    animation: none;
+  }
+}

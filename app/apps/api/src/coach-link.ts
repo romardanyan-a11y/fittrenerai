@@ -71,8 +71,11 @@ export async function leaveCoachTenant(userId: string, tenantId: string, reason:
  * Тренер убирает клиента у себя (владелец 08.10.2026: «нужно дать возможность удалить клиента
  * — отвязать от себя»). Карточка — в архив (история тренировок остаётся у тренера, место в
  * тарифе освобождается), будущие записи снимаются; если клиент в Setly — его доступ к тренеру
- * закрыт, а бот говорит ему, что можно заниматься самому. Пригласить снова — та же ссылка:
- * карточка вернётся со всей историей.
+ * закрыт, а бот говорит ему, что можно заниматься самому.
+ *
+ * Членство — 'removed', а не 'left': по старой ссылке удалённый сам не возвращается (аудит
+ * 03.11.2026). Перейдёт по ней — тренеру придёт вопрос, вернуть ли (telegram-bot.ts). Кто ушёл
+ * сам ('left'), может вернуться по ссылке, как и раньше.
  */
 export async function removeClientByCoach(tenantId: string, clientId: string, coachName: string): Promise<boolean> {
   const card = await prisma.client.findFirst({ where: { id: clientId, tenantId, status: 'active' } });
@@ -81,7 +84,7 @@ export async function removeClientByCoach(tenantId: string, clientId: string, co
   await prisma.workout.deleteMany({ where: { tenantId, clientId, status: 'planned', scheduledAt: { gte: new Date() } } });
   if (!card.userId) return true;
   const m = await prisma.tenantMembership.findFirst({ where: { userId: card.userId, tenantId, role: 'client', status: 'active' } });
-  if (m) await prisma.tenantMembership.update({ where: { id: m.id }, data: { status: 'left' } });
+  if (m) await prisma.tenantMembership.update({ where: { id: m.id }, data: { status: 'removed' } });
   await revokeUserTenantSessions(card.userId, tenantId);
   const user = await prisma.user.findUnique({ where: { id: card.userId }, select: { telegramUserId: true } });
   if (user?.telegramUserId) {
@@ -103,6 +106,22 @@ export async function afterAttach(userId: string, tenantId: string, clientId: st
   });
   for (const o of others) await leaveCoachTenant(userId, o.tenantId, 'switched');
   await carryProfile(clientId, userId, tenantId);
+}
+
+/**
+ * Нужно ли спросить человека перед привязкой к этому тренеру: он сейчас у другого тренера (уйдёт от
+ * него) или у него есть анкета в другом кабинете (она будет передана). Один клик по чужой ссылке
+ * раньше молча делал и то и другое. Новому человеку спрашивать незачем: терять и передавать нечего.
+ */
+export async function coachSwitchRisk(userId: string, tenantId: string): Promise<{ needed: boolean; leaving: string | null }> {
+  const [current, otherCard] = await Promise.all([
+    prisma.tenantMembership.findFirst({
+      where: { userId, role: 'client', status: 'active', NOT: { tenantId } },
+      select: { tenant: { select: { name: true } } },
+    }),
+    prisma.client.findFirst({ where: { userId, NOT: { tenantId } }, select: { id: true } }),
+  ]);
+  return { needed: Boolean(current || otherCard), leaving: current?.tenant.name ?? null };
 }
 
 /**

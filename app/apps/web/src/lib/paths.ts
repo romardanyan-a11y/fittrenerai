@@ -33,6 +33,18 @@ export function switchPath(): boolean {
   return true;
 }
 
+/** Отвечает ли другой путь: если этот молчит, а тот на связи, — дело в сети человека (VPN, страна). */
+export async function otherPathAlive(ms = 4000): Promise<boolean> {
+  const other = otherOrigin();
+  if (!other || new URLSearchParams(location.search).has('alt')) return false;
+  try {
+    await fetch(`${other}/api/health`, { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(ms) });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Вход не удался — рассказать серверу через ДРУГОЙ путь: прямым путём сервер такие случаи не видит
  * вовсе (запрос до него не дошёл). sendBeacon — без ожидания и без предзапроса CORS; не вышло — молчим.

@@ -3,14 +3,19 @@ import { useEffect, useRef, useState } from 'react';
 /**
  * Эффекты движения по образцу «Ромы» владельца (06.10.2026: «посмотри, как тут всё плавно,
  * переливается, прям по красоте»): волна от пальца на кнопках и карточках, разлёт частиц
- * цветов блинов (отметка подхода, привычки) и счётчики чисел. Всё гаснет при «меньше
+ * (зелёный и тушь, у рекорда — жёлтый) и счётчики чисел. Всё гаснет при «меньше
  * движения» в системе.
  */
 
 const reduced = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-/** Цвета блинов — частицы и конфетти. */
-export const PLATE_COLORS = ['#d92827', '#3d7bef', '#f0b429', '#2e9e5b'];
+/**
+ * Палитра частиц — Монохром (04.11.2026): цвет только по смыслу. Отметка подхода и привычки —
+ * зелёный «сделано» и тушь; рекорд — жёлтый и тушь. Тушь — переменной темы: на светлой она тёмная,
+ * на графите светлая, и частицы видны в обеих. Сами частицы и пружина — решение владельца 06.10.2026.
+ */
+export const DONE_COLORS = ['var(--plate-green)', 'var(--text)'];
+export const RECORD_COLORS = ['var(--plate-yellow)', 'var(--text)'];
 
 function layer(): HTMLElement {
   let el = document.getElementById('fx-layer');
@@ -26,7 +31,7 @@ function layer(): HTMLElement {
 /** Частицы из точки (x, y): кружки разлетаются, вращаясь, и гаснут (0,65–0,95 с). */
 export function burst(x: number, y: number, opts: { colors?: string[]; count?: number; spread?: number } = {}) {
   if (reduced()) return;
-  const { colors = PLATE_COLORS, count = 16, spread = 70 } = opts;
+  const { colors = DONE_COLORS, count = 16, spread = 70 } = opts;
   const host = layer();
   for (let i = 0; i < count; i++) {
     const p = document.createElement('i');

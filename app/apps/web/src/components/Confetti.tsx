@@ -1,11 +1,12 @@
 /**
  * Разовый салют — чистый CSS, без зависимостей: личные рекорды в «Итоге», новое достижение.
- * Цвета — блины (06.10.2026): красный, синий, жёлтый, зелёный. При «меньше движения» не рисуется.
+ * Цвета — Монохром (04.11.2026): жёлтый (рекорд, награда) и тушь темы. Красного, синего и зелёного нет.
+ * При «меньше движения» не рисуется.
  */
 export function Confetti() {
   if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return null;
   const pieces = Array.from({ length: 40 }, (_, i) => i);
-  const colors = ['#d92827', '#3d7bef', '#f0b429', '#2e9e5b'];
+  const colors = ['var(--plate-yellow)', 'var(--text)', 'var(--plate-yellow)', 'var(--text-mute)'];
   return (
     <div style={{ position: 'fixed', top: 0, right: 0, bottom: 0, left: 0, pointerEvents: 'none', zIndex: 900, overflow: 'hidden' }} aria-hidden>
       <style>{`@keyframes cf-fall { 0% { transform: translateY(-6vh) rotate(0deg); opacity: 1; } 100% { transform: translateY(105vh) rotate(720deg); opacity: 0.4; } }`}</style>

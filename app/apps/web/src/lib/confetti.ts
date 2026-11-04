@@ -7,9 +7,22 @@
 
 interface P { x: number; y: number; vx: number; vy: number; r: number; rot: number; vr: number; color: string; life: number; shape: 0 | 1 }
 
-// цвета мира «Мел и гриф» (красный блина, тушь, сталь, мел), как в «Итоге»: шесть
-// разноцветных частиц были категорийным дефолтом (разбор Impeccable 05.10)
-const COLORS = ['#d92827', '#171819', '#8d9399', '#cfd1d3', '#f2f2f0'];
+/**
+ * Палитра по смыслу (Монохром, 04.11.2026): «done» — сделано (зелёный и тушь), «record» — рекорд
+ * и награда (жёлтый и тушь). Красного нет: он только у беды. Тушь берём из темы в момент запуска —
+ * холст не понимает var(), а на графите тёмные частицы не видны.
+ */
+export type ParticleKind = 'done' | 'record';
+function palette(kind: ParticleKind): string[] {
+  let ink = '#15161a';
+  let mute = '#8d9399';
+  try {
+    const css = getComputedStyle(document.documentElement);
+    ink = css.getPropertyValue('--text').trim() || ink;
+    mute = css.getPropertyValue('--text-mute').trim() || mute;
+  } catch { /* без темы — светлые значения по умолчанию */ }
+  return [kind === 'record' ? '#f0b429' : '#2e9e5b', ink, mute];
+}
 let canvas: HTMLCanvasElement | null = null;
 let parts: P[] = [];
 let raf = 0;
@@ -66,8 +79,9 @@ function start(): void {
 }
 
 /** Горстка частиц из точки (x, y) — «вылетает» из нажатой кнопки. */
-export function burst(x: number, y: number, count = 14, colors = COLORS): void {
+export function burst(x: number, y: number, count = 14, kind: ParticleKind = 'done'): void {
   if (reduced()) return;
+  const colors = palette(kind);
   for (let i = 0; i < count; i++) {
     const a = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.1;
     const v = 3 + Math.random() * 4.5;
@@ -80,15 +94,16 @@ export function burst(x: number, y: number, count = 14, colors = COLORS): void {
   start();
 }
 
-/** Конфетти сверху по всей ширине — рекорд, завершённая тренировка. */
-export function rain(count = 110): void {
+/** Конфетти сверху по всей ширине — завершённая тренировка (kind «done»), рекорд (kind «record»). */
+export function rain(count = 110, kind: ParticleKind = 'done'): void {
   if (reduced()) return;
+  const colors = palette(kind);
   const w = window.innerWidth;
   for (let i = 0; i < count; i++) {
     parts.push({
       x: Math.random() * w, y: -20 - Math.random() * 160, vx: (Math.random() - 0.5) * 2.5, vy: 1 + Math.random() * 3,
       r: 3 + Math.random() * 3.5, rot: Math.random() * Math.PI, vr: (Math.random() - 0.5) * 0.25,
-      color: COLORS[i % COLORS.length]!, life: 160 + Math.random() * 60, shape: Math.random() < 0.7 ? 0 : 1,
+      color: colors[i % colors.length]!, life: 160 + Math.random() * 60, shape: Math.random() < 0.7 ? 0 : 1,
     });
   }
   start();
@@ -99,7 +114,7 @@ let lastPointer: { x: number; y: number } | null = null;
 if (typeof window !== 'undefined') {
   window.addEventListener('pointerdown', (e) => { lastPointer = { x: e.clientX, y: e.clientY }; }, { passive: true, capture: true });
 }
-export function burstAtPointer(count?: number): void {
+export function burstAtPointer(count?: number, kind?: ParticleKind): void {
   const p = lastPointer ?? { x: window.innerWidth / 2, y: window.innerHeight * 0.7 };
-  burst(p.x, p.y, count);
+  burst(p.x, p.y, count, kind);
 }

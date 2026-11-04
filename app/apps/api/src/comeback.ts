@@ -1,5 +1,6 @@
 import { prisma } from '@fit/db';
 import { SELF_TENANT, type ProgramWeek } from '@fit/shared';
+import { nextPlannedDay } from '@fit/domain';
 import { tgCall, openAppKeyboard } from './telegram-bot.js';
 import { localDate, localHour } from './time.js';
 import { activePause, pausesOf } from './pauses.js';
@@ -29,11 +30,8 @@ const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00
 /** Следующий день программы после последнего сделанного — та же логика, что nextProgramDay во фронте. */
 function nextDayTitle(plan: ProgramWeek[], last: { programWeek: number | null; programDay: number | null } | null): string | null {
   if (!plan.length) return null;
-  if (!last?.programWeek || !last.programDay) return plan[0]?.days[0]?.title ?? null;
-  const idx = plan.findIndex((w) => w.week === last.programWeek);
-  const perWeek = plan[idx]?.days.length ?? plan[0]!.days.length;
-  if (idx >= 0 && last.programDay < perWeek) return plan[idx]!.days[last.programDay]?.title ?? null;
-  return plan[(idx + 1) % plan.length]?.days[0]?.title ?? null;
+  const pos = nextPlannedDay(plan, last?.programWeek && last.programDay ? { week: last.programWeek, day: last.programDay } : null);
+  return plan.find((w) => w.week === pos.week)?.days[pos.day - 1]?.title ?? null;
 }
 
 /**

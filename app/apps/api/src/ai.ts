@@ -1396,6 +1396,36 @@ export async function weeklyReplyAI(
  * модель пересказывает их живыми словами и собирает один план на неделю, цифр не придумывает.
  * null — модели нет, лимит или сбой: вызывающий показывает советы правилами.
  */
+/** Подстройка программы словами: пересказывает посчитанное (domain/program-adapt.ts), цифр не придумывает. */
+export async function programAdaptAI(
+  input: { name: string; goal: string | null; preview: unknown },
+  meta: AiCallMeta = {},
+): Promise<string | null> {
+  if (!client || meta.noAi) {
+    meta.fallback = meta.noAi ? 'limit' : 'no_key';
+    return null;
+  }
+  const sys = `Ты — персональный тренер по силовым, человек занимается сам и меняет дни тренировок посреди программы. Скажи простыми словами на «ты», что меняется и зачем, 3–5 коротких предложений.
+Сначала главное: как встали дни и какие мышцы успеют отдохнуть. Потом веса: что и почему подняли или снизили. Заметки человека («notes») учти и назови прямо, если они про боль или неудобство. В конце один совет на ближайшую тренировку.
+Бери цифры только из входных данных («preview»), ничего не придумывай. Без markdown и списков, без восклицаний и эмодзи. Вопросы здоровья не решай: при боли советуй показаться врачу.`;
+  try {
+    const { data, model, usage } = await callModel({
+      model: MODEL_GEN, maxTokens: 900, system: sys, thinking: false, timeoutMs: 40_000,
+      user: JSON.stringify(input),
+      schema: WeeklyReplyDraftSchema,
+      jsonSchema: WEEKLY_REPLY_JSON_SCHEMA,
+    });
+    meta.model = model;
+    meta.usage = usage;
+    meta.fallback = 'none';
+    return data.draft.trim();
+  } catch (e) {
+    console.error('[ai] programAdaptAI failed:', e instanceof Error ? e.message.slice(0, 200) : e);
+    meta.fallback = 'error';
+    return null;
+  }
+}
+
 export async function weekReviewAI(
   input: {
     name: string;

@@ -401,7 +401,7 @@ export async function runCoachOnboardingNudges(now = new Date()) {
 const EventsBody = z.object({
   events: z.array(z.object({
     name: z.string().regex(/^[a-z_]{2,32}$/),
-    props: z.record(z.union([z.string().max(120), z.number(), z.boolean(), z.null()])).optional(),
+    props: z.record(z.string(), z.union([z.string().max(120), z.number(), z.boolean(), z.null()])).optional(),
     /** время на телефоне — события копятся пачкой; верим, если не дальше суток */
     at: z.number().optional(),
   })).max(50),

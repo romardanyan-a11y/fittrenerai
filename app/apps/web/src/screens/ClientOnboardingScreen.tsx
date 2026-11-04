@@ -325,7 +325,7 @@ export function ClientOnboardingScreen({ client, onDone }: { client: Client; onD
           <div className="first-hero intro">
             <img src={heroAfterWorkout} alt="Довольная спортсменка после тренировки" />
           </div>
-          <div className="display" style={{ fontSize: 30, fontWeight: 600, lineHeight: 1.1, marginTop: 18 }}>Привет, {firstName}!</div>
+          <div className="display" style={{ fontSize: 30, fontWeight: 600, lineHeight: 1.1, marginTop: 18 }}>Привет, {firstName}</div>
           <p style={{ fontSize: 16, color: 'var(--text-dim)', lineHeight: 1.5, margin: '12px 0 22px' }}>
             Пара минут — и приложение подстроит под тебя {isSelf ? 'программу, рабочие веса и питание' : 'нормы и расчёты, а тренер — программу'}.
             Каждый ответ что-то меняет — покажем, что именно.

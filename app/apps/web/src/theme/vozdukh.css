@@ -69,6 +69,11 @@
   --font-display: 'Onest', system-ui, sans-serif;
   --font-ui: 'Onest', system-ui, sans-serif;
   --font-num: 'Onest', system-ui, sans-serif;
+
+  /* единые заголовок экрана и боковое поле (разбор 03.11.2026, A11 и A13): заголовки были
+     27, 26,5, 28 и 20 px, поля — 12, 14 и 10 px; общее поле — 14 px, как у «Плана» */
+  --t-display: 26px;
+  --gutter: 14px;
   /* --font-title (сжатый Fira для крупных заголовков «Мела и грифа») пока не трогаем: на
      широком Onest они не влезают в 320 px; уйдёт вместе с последними экранами грифа */
 }
@@ -162,6 +167,8 @@ body {
   padding-top: 4px;
 }
 /* отдельные отступы старых карточек не нужны: между блоками — общий gap */
+/* блок, которому нечего показать (вес уже записан), не оставляет пустого места */
+.air:empty { display: none; }
 .air > * {
   margin-top: 0;
   margin-bottom: 0;
@@ -416,7 +423,7 @@ button.air-ring-cell:active {
 
 /* фотокарточка вне колонки .air (главная тренера) — с теми же полями, что у соседних блоков */
 .home-chalk .air-hero {
-  margin: 12px calc(var(--cw) * 3.13) 0;
+  margin: 12px var(--gutter) 0;
 }
 .home-chalk .air .air-hero {
   margin: 0;
@@ -432,9 +439,9 @@ button.air-ring-cell:active {
 .hc-logo {
   display: block;
   font-family: var(--font-display);
-  font-size: 27px;
-  font-weight: 700;
-  letter-spacing: -0.04em;
+  font-size: var(--t-display);
+  font-weight: 650;
+  letter-spacing: -0.03em;
   line-height: 44px;
 }
 /* «Вчера · Сегодня · Завтра» — вкладки чертой */
@@ -644,6 +651,33 @@ button.air-ring-cell:active {
   line-height: 1.35;
   color: var(--text-mute);
 }
+.gym-days {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.gym-day {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+}
+.gym-day.done { background: var(--hero-green, #1d7f46); color: #fff; }
+/* «по желанию» — пунктиром: день есть, но его можно пропустить */
+.gym-day.opt:not(.done):not(.on) { background: none; box-shadow: inset 0 0 0 1.5px var(--text-mute); outline: 0; }
+.gym-day.on { background: var(--volt); color: var(--volt-ink); }
+
 .gym-card-corner {
   position: relative;
   z-index: 1;
@@ -772,7 +806,8 @@ button.air-ring-cell:active {
 .rs-slide {
   flex: 0 0 88%;
   min-width: 0;
-  min-height: 400px;
+  /* кнопки «В чат · В историю · Открытка» должны быть видны без прокрутки и на низком телефоне */
+  min-height: min(360px, 44vh);
   scroll-snap-align: center;
   display: flex;
   flex-direction: column;
@@ -1035,11 +1070,237 @@ button.air-ring-cell:active {
 .wx-note-btn.has::before {
   content: none;
 }
-/* карточка «Итоги месяца»: общий шрифт вместо сжатого прописного; блины остаются — это про зал */
-.mr-card-title {
-  font-family: var(--font-display);
+
+/* ── Единый вид экранов (04.11.2026) ── */
+/* заголовок экрана — 26 px, 650: у «Клиентов» и имени в «Я» он был 28 px прямо в разметке */
+.screen h1.display {
+  font-size: var(--t-display) !important;
+  font-weight: 650 !important;
+  letter-spacing: -0.02em;
+}
+/* боковое поле — одно на все экраны */
+.screen {
+  padding-left: var(--gutter);
+  padding-right: var(--gutter);
+}
+/* шапка панели: цвет фона без блюра и линии, заголовок как у «Плана» */
+.panel-head {
+  background: var(--bg);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-bottom: 0;
+}
+.panel-head h2 {
+  font-size: var(--t-display);
   font-weight: 650;
-  font-size: clamp(26px, 7.4vw, 32px);
   line-height: 1.1;
   letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+/* «Потренируйся ещё N раз» вне главной (во вкладке «Прогресс») оставалась плоским блоком без
+   скругления: своя белая карточка, как у всех */
+.result-path {
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--card-shadow);
+}
+
+/* Отпечаток тренировки: столбик на подход, рекорд жёлтый */
+.wprint {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  width: 100%;
+}
+.wprint i {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 28px;
+  border-radius: 3px 3px 1px 1px;
+  background: var(--text);
+  transform-origin: 50% 100%;
+}
+.wprint i.rec {
+  background: var(--plate-yellow);
+}
+.wprint i.next {
+  margin-left: 7px;
+}
+.wprint.dense {
+  gap: 2px;
+}
+.wprint.dense i {
+  border-radius: 2px 2px 1px 1px;
+}
+.wprint.dense i.next {
+  margin-left: 5px;
+}
+.wprint.mini {
+  gap: 1px;
+  flex: none;
+  width: 72px;
+}
+.wprint.mini i {
+  border-radius: 1px;
+  max-width: 6px;
+}
+.wprint.mini i.next {
+  margin-left: 3px;
+}
+.wprint.grow i {
+  animation: wprint-grow 0.36s var(--ease-out) both;
+}
+@keyframes wprint-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wprint.grow i {
+    animation: none;
+  }
+}
+.rs-print {
+  position: relative;
+  flex: 1 1 124px;
+  min-height: 124px;
+  margin: 14px 0 12px;
+}
+.rs-print .wprint {
+  position: absolute;
+  inset: 0;
+  height: auto !important;
+}
+.rs-verdict {
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.rs-sub {
+  margin-top: 4px;
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--text-mute);
+}
+.rs-verdict + .rs-stats,
+.rs-sub + .rs-stats {
+  margin-top: 12px;
+}
+
+/* на узком телефоне миниатюра в строке истории съедала текст: встаёт под него */
+@media (max-width: 359px) {
+  .plan-history-row {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .plan-history-row .wprint.mini {
+    order: 1;
+    flex: 0 0 calc(100% - 50px);
+    margin-left: 50px;
+    height: 22px !important;
+  }
+}
+
+/* «На следующий раз» в «Итоге» */
+.next-loads {
+  margin-top: 12px;
+  padding: 16px;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--card-shadow);
+}
+.next-loads h3 {
+  margin: 0 0 4px;
+  font-size: 17px;
+  font-weight: 650;
+}
+.next-load {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  align-items: baseline;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.next-loads h3 + .next-load {
+  border-top: 0;
+}
+.next-load > svg {
+  align-self: center;
+  color: var(--text-mute);
+}
+.next-load.up > svg {
+  color: var(--c-green-text);
+}
+.next-load-name {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.next-load-kg {
+  font-size: 15px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.next-load-why {
+  grid-column: 2 / -1;
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--text-mute);
+}
+
+/* «Мало времени» */
+.tbox-result {
+  margin-top: 14px;
+  padding: 14px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+.tbox-compare {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 18px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+.tbox-compare span,
+.tbox-compare small {
+  display: block;
+  font-size: 14px;
+  color: var(--text-mute);
+}
+.tbox-compare b {
+  display: block;
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tbox-warn {
+  margin: 12px 0 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.tbox-note {
+  margin: 10px 0 0;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--text-mute);
+}
+.tbox-changes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 12px 0 0;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--line);
+  list-style: none;
+  font-size: 14px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }

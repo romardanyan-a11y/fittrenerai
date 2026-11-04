@@ -1,4 +1,4 @@
-import { searchExercises as searchExercisesFuzzy } from '@fit/domain';
+import { isDeloadWeek, searchExercises as searchExercisesFuzzy, workoutPrint, workoutReportExtras } from '@fit/domain';
 import type { Api } from './types.js';
 import { useApp } from '../store/app.js';
 import {
@@ -9,13 +9,13 @@ import {
 import type {
   Client, ClientConstraint, Workout, WorkoutExercise, BodyMeasurement, Exercise,
   MuscleReadiness, GenerateWorkoutRequest, GeneratedWorkout, GeneratedPlan, ParsedWorkout, Session,
-  TrainingPackage, WorkoutTemplate, WorkoutReport, MuscleSlug,
+  TrainingPackage, WorkoutTemplate, WorkoutReport, WorkoutSummary, MuscleSlug,
 } from '@fit/shared';
 import {
   e1rm, averageReadiness, suggestWeight, exerciseCount, isFatiguedForGen, workoutPrescription, isCompoundMovement, DEFAULT_SET_SCHEME, caloriesBurned,
   buildProgram, buildAchievements, habitRecoveryFactor, habitBoostPct, xpTotal, levelFromXp, sortForCatalog, analyzeWorkout, type StrengthProfile,
   LIFTS, completeBaselines, mergeBaselines, baselinesFromText, loadModelFor, workingWeight, swapLoad, isGymDependent, e1rmFromSet, usableForBaseline,
-  computeMomentum, type MomentumWorkout, liftTrends, mealSlotAt, frequentFoods, estimate1rm, exerciseTrend,
+  computeMomentum, type MomentumWorkout, liftTrends, mealSlotAt, frequentFoods, estimate1rm, exerciseTrend, goalFromText,
   buildMicrocycle, expandProgram, splitForWeekdays, balanceWeeklyVolume, emphasisMuscles, splitFor, splitFrequency, deloadEvery, SPLIT_RU, type PartialBaselines, type Baselines, type LoadModel,
   programBias, refineMuscles, muscleShares, programVolumeRows, dailyStreak, softenForGuard, normMuscle, pickIsolationFor, exercisesForMinutes,
   parseImport, looksLikeTable, indexCatalog, matchCatalog, slangList, buildImportedProgram, describeDays,
@@ -40,6 +40,7 @@ import { ProgramRequestSchema, isTimedExercise, timedSeconds } from '@fit/shared
 import { DEFAULT_MEASUREMENT_ZONES, SELF_TENANT } from '@fit/shared';
 import { storageGet, storageSet, storageRemove } from '../lib/storage.js';
 import { guardedParts, riskyForParts, buildBookWeeks, bookLoadText } from '@fit/domain';
+import { adaptProgram as adaptProgramPlan, applyAdapt } from '@fit/domain';
 
 /** Назначенные клиенту тренировки в мок-режиме (в памяти). */
 const assigned: Record<string, import('@fit/shared').AssignedWorkout[]> = {};
@@ -102,6 +103,10 @@ for (const [cid, list] of Object.entries(DEMO_CONSTRAINTS)) {
   constraints[cid] = list.map((c) => ({ id: uid('con'), active: true, ...c } as ClientConstraint));
 }
 const measurements: Record<string, BodyMeasurement[]> = JSON.parse(JSON.stringify(DEMO_MEASUREMENTS));
+// Анна взвешивается и раньше двух недель ниже: в демо считается реальный расход
+for (const [ago, kg] of [[26, 63.1], [23, 63.2], [20, 62.8], [17, 62.9], [15, 62.6]] as const) {
+  measurements.cl_anna!.unshift({ id: `m_w${ago}`, measuredAt: new Date(Date.now() - ago * 86_400_000).toISOString(), weightKg: kg } as BodyMeasurement);
+}
 // утренние взвешивания Анны за две недели — чтобы в «Весе тела» было среднее, разница и кривая
 {
   const anna = (measurements.cl_anna ??= []);
@@ -356,6 +361,21 @@ const weightOf = (clientId: string) => clients.find((c) => c.id === clientId)?.c
 /** Демо-распознавание: сколько осталось в месяце, как на сервере. */
 let foodAiLeft = 120;
 const nowTime = () => new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+/** Подходы по мышцам за 4 недели (демо): у Анны недобор спины, у Михаила жимов больше, чем тяг. */
+const DEMO_MUSCLE_WEEKS: Record<string, Array<Record<string, number>>> = {
+  cl_anna: [
+    { chest: 10, back: 6, quads: 12, hamstrings: 7, glutes: 11, side_delts: 7, rear_delts: 6, biceps: 6, triceps: 7, calves: 6, front_delts: 5 },
+    { chest: 11, back: 7, quads: 11, hamstrings: 8, glutes: 10, side_delts: 6, rear_delts: 7, biceps: 7, triceps: 6, calves: 6, front_delts: 5.5 },
+    { chest: 10, back: 5, quads: 13, hamstrings: 7, glutes: 12, side_delts: 8, rear_delts: 6, biceps: 6, triceps: 7, calves: 7, front_delts: 5 },
+    { chest: 12, back: 6, quads: 12, hamstrings: 8, glutes: 11, side_delts: 7, rear_delts: 6, biceps: 7, triceps: 8, calves: 6, front_delts: 6 },
+  ],
+  cl_mikhail: [
+    {},
+    {},
+    { chest: 18, back: 8, quads: 14, hamstrings: 5, triceps: 11, front_delts: 9, biceps: 4 },
+    { chest: 20, back: 9, quads: 15, hamstrings: 6, triceps: 12, front_delts: 10, biceps: 5 },
+  ],
+};
 /** Сохранённый AI-план питания (мок: в памяти, последний на клиента). */
 const savedNutritionPlans: Record<string, import('@fit/shared').SavedNutritionPlan> = {};
 /** Нормы от тренера (демо): поверх нормы по анкете, как на сервере. */
@@ -574,6 +594,17 @@ let mockLeagueVisible = false;
 /** демо входа на сайт: сколько раз сайт спросил «вошёл ли» */
 let mockWebPolls = 0;
 /** демо «Мои заготовки» */
+/** Ссылка тренера в демо: одна, пока её не сменят. */
+function makeMockInvite() {
+  const code = `inv_${Math.random().toString(36).slice(2, 10)}`;
+  return {
+    code,
+    spokenCode: Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, 'X'),
+    deeplink: `https://t.me/FitTrenerAIbot?start=${code}`,
+    miniAppLink: `https://t.me/FitTrenerAIbot/app?startapp=${code}`,
+  };
+}
+let mockInvite = makeMockInvite();
 let mockTemplates: Array<{ id: string; title: string; weeks: ProgramWeek[]; meta: ClientProgram['meta'] | null; createdAt: string }> = [];
 
 /** История упражнений демо (вкладка «Сила» → «Все упражнения»): от и до за восемь тренировок. */
@@ -663,6 +694,8 @@ const DEMO_PAST_EXERCISES: Array<[RegExp, string[]]> = [
   [/спин|бицепс/i, ['ex_lat_pulldown', 'ex_barbell_row', 'ex_seated_row', 'ex_db_curl']],
   [/жим|груд|трицепс|верх/i, ['ex_bench_press', 'ex_ohp', 'ex_lat_pulldown', 'ex_tricep_pushdown']],
 ];
+/** Отпечаток завершённой в этом сеансе: с теми же рекордами, что были в «Итоге». */
+const mockFinalPrint: Record<string, WorkoutSummary['print']> = {};
 function demoPastWorkout(id: string): Workout | null {
   const feed = DEMO_FEED.find((x) => x.id === id);
   const recent = Object.entries(DEMO_RECENT).flatMap(([clientId, list]) => list.filter((x) => x.id === id).map((x) => ({ clientId, ...x })))[0];
@@ -678,7 +711,8 @@ function demoPastWorkout(id: string): Workout | null {
       const ex = exerciseById(exId);
       if (!ex) return [];
       const we = makeWorkoutExercise(ex, i + 1, DEFAULT_SET_SCHEME, meta.clientId);
-      we.sets = we.sets.map((st) => ({ ...st, done: true }));
+      // к концу упражнения повторов чуть меньше — как в настоящем зале (и форма отпечатка живая)
+      we.sets = we.sets.map((st, j) => ({ ...st, done: true, reps: Math.max(1, st.reps - Math.max(0, j - 1)) }));
       return [we];
     }),
   };
@@ -974,7 +1008,12 @@ function chalkDemoWorkouts(): MomentumWorkout[] {
   };
   const days = [0, 2].filter((o) => monday.getTime() + o * 86_400_000 <= now.getTime());
   for (let w = 1; w <= 5; w++) days.push(-7 * w, -7 * w + 2, -7 * w + 4);
-  return days.map((o) => ({ date: at(o), exercises: [] }));
+  // те же подходы, что в обычном демо: иначе у «Мел и гриф» нет ни «Рост за месяц», ни роста в итогах месяца
+  const lifted = (bench: number, squat: number) => [
+    { exerciseId: 'ex_bench_press', name: 'Жим лёжа', sets: [{ weight: bench, reps: 8, done: true }] },
+    { exerciseId: 'ex_squat', name: 'Приседания со штангой', sets: [{ weight: squat, reps: 6, done: true }] },
+  ];
+  return days.map((o) => ({ date: at(o), exercises: o <= -28 ? lifted(47.5, 62.5) : o >= -7 ? lifted(52.5, 70) : [] }));
 }
 
 export const mockApi: Api = {
@@ -985,6 +1024,8 @@ export const mockApi: Api = {
     await delay(120);
     // ?weblogin=1 — экран входа на сайт через бота (демо): пока «не вошли» — он
     if (new URLSearchParams(window.location.search).get('weblogin') === '1' && storageGet('fit.mock.webIn') !== '1') throw new Error('WEB_LOGIN');
+    // ?authexpired=1 — свёрнутое мини-приложение перезагрузилось с данными входа старше суток
+    if (new URLSearchParams(window.location.search).has('authexpired')) throw new Error('AUTH_EXPIRED');
     // ?mock=guest — экран выбора роли, ?mock=self — «занимаюсь сам», ?mock=coach — обратно.
     // Запоминается, чтобы переходы внутри приложения не сбрасывали режим.
     const asked = new URLSearchParams(window.location.search).get('mock');
@@ -993,7 +1034,12 @@ export const mockApi: Api = {
     if (as === 'guest') {
       return { user: { id: 'u_guest', displayName: 'Анна Соколова', telegramUserId: '200300400' }, tenant: { id: '', name: '', type: 'guest' }, role: 'guest', sessionToken: 'demo-token-guest' };
     }
-    if (as === 'self') return SELF_SESSION;
+    // ?coachswitch=1 — открыл ссылку другого тренера: вопрос в приложении (демо: ?mock=self&coachswitch=1)
+    if (as === 'self') {
+      return new URLSearchParams(window.location.search).has('coachswitch')
+        ? { ...SELF_SESSION, coachSwitch: { code: 'inv_demo_switch', coachName: 'Илья Тренер', leaving: 'Мария' } }
+        : SELF_SESSION;
+    }
     return {
       user: { id: 'u_demo', displayName: 'Илья Тренер', telegramUserId: '100200300' },
       tenant: { id: 't_demo', name: 'Илья · Персональный тренинг', type: 'solo_coach' },
@@ -1031,7 +1077,7 @@ export const mockApi: Api = {
     storageSet('fit-mock-as', 'self');
     return SELF_SESSION;
   },
-  async redeemInvite(_code: string): Promise<Session> {
+  async redeemInvite(_code: string, _opts?: { consented?: boolean }): Promise<Session> {
     await delay(150);
     return {
       user: { id: 'u_client', displayName: 'Анна Соколова', telegramUserId: '200300400' },
@@ -1123,10 +1169,33 @@ export const mockApi: Api = {
   async getRecentWorkouts(clientId) {
     await delay(100);
     // время начала — для «обычно тренируешься в вт и чт около 19:00» (в демо — вечером)
-    return (DEMO_RECENT[clientId] ?? []).map((w) => {
+    const demo = DEMO_RECENT[clientId] ?? [];
+    const demoIds = new Set(demo.map((w) => w.id));
+    // сделанные в этом сеансе — первыми, как на сервере: из их настоящих подходов
+    const fresh = Object.values(workouts)
+      .filter((w) => w.clientId === clientId && w.status === 'completed' && !demoIds.has(w.id))
+      .sort((a, b) => (b.completedAt ?? '').localeCompare(a.completedAt ?? ''))
+      .map((w) => {
+        const done = w.exercises.flatMap((e) => e.sets).filter((st) => st.done && st.setType !== 'warmup');
+        return {
+          id: w.id, title: w.title ?? 'Тренировка', setsCount: done.length,
+          tonnage: Math.round(done.reduce((t, st) => t + st.weight * st.reps, 0) / 100) / 10,
+          daysAgo: 0, at: w.completedAt ?? undefined,
+          minutes: mockActiveSec[w.id] != null ? Math.max(1, Math.round(mockActiveSec[w.id]! / 60)) : null,
+          print: mockFinalPrint[w.id] ?? workoutPrint(w.exercises.map((e) => ({ sets: e.sets.filter((st) => st.setType !== 'warmup') }))),
+        };
+      });
+    return [...fresh, ...demo.map((w, i) => {
       const d = new Date(Date.now() - w.daysAgo * 86_400_000); d.setHours(19, 0, 0, 0);
-      return { ...w, at: w.at ?? d.toISOString() };
-    });
+      const past = workouts[w.id] ?? demoPastWorkout(w.id);
+      return {
+        ...w,
+        at: w.at ?? d.toISOString(),
+        // примерно 3,4 минуты на подход: у кого в демо три тренировки, у того есть свой темп
+        minutes: w.minutes ?? Math.round(w.setsCount * 3.4),
+        print: w.print ?? workoutPrint((past?.exercises ?? []).map((e, j) => ({ record: i === 0 && j === 0, sets: e.sets }))),
+      };
+    })];
   },
   async getHabits(clientId) {
     await delay(80);
@@ -1306,7 +1375,9 @@ export const mockApi: Api = {
     // тренировки, сделанные в этом демо-сеансе: после «Итога» неделя и гриф «Сегодня сделано»
     // видят их (раньше демо «Мел и гриф» оставалось на статичных «0/3»)
     const doneNow: MomentumWorkout[] = Object.values(workouts)
-      .filter((w) => w.clientId === clientId && w.status === 'completed' && w.completedAt)
+      // прошлые демо-тренировки создаются при первом открытии: они уже есть в списке ниже, второй раз не считаем
+      .filter((w) => w.clientId === clientId && w.status === 'completed' && w.completedAt
+        && !(DEMO_RECENT[clientId] ?? []).some((r) => r.id === w.id) && !DEMO_FEED.some((f) => f.id === w.id))
       .map((w) => ({
         date: local(Date.parse(w.completedAt!)),
         exercises: w.exercises.map((e) => ({ exerciseId: e.exerciseId, name: e.name, sets: e.sets.map((st) => ({ weight: st.weight, reps: st.reps, done: st.done })) })),
@@ -1322,11 +1393,14 @@ export const mockApi: Api = {
     ];
     const goal = programs[clientId]?.weeks[0]?.days.length ?? 3;
     const m = computeMomentum(CHALK_DEMO && clientId === 'cl_anna' ? [...chalkDemoWorkouts(), ...doneNow] : list, today, goal);
-    // ?recap=1 — «Итоги месяца» в демо в любой день (по-настоящему — первые 7 дней месяца)
-    if (!m.month && RECAP_DEMO) {
+    // ?recap=1 — полные «Итоги месяца» в демо в любой день (по-настоящему — первые 7 дней месяца;
+    // в эти дни расчёт уже дал итоги, но у демо нет упражнений за позапрошлый месяц и слайд роста пропадал)
+    if (RECAP_DEMO) {
       const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1);
       m.month = {
         month: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, workouts: 13, prevWorkouts: 10, tonnageKg: 18_640, prevTonnageKg: 15_200,
+        // те же 13 тренировок, что в числе: сетка дней не должна спорить со слайдом
+        days: [2, 4, 6, 9, 11, 13, 16, 18, 20, 23, 25, 27, 28].map((n) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(n).padStart(2, '0')}`),
         gains: [
           { exerciseId: 'ex_bench_press', name: 'Жим лёжа', gainKg: 5 },
           { exerciseId: 'ex_squat', name: 'Приседания со штангой', gainKg: 7.5 },
@@ -1513,7 +1587,11 @@ export const mockApi: Api = {
       }
     }
     workouts[w.id] = w;
-    if (programDayOfNext) workoutProgramDay[w.id] = programDayOfNext;
+    if (programDayOfNext) {
+      workoutProgramDay[w.id] = programDayOfNext;
+      w.programWeek = programDayOfNext.week;
+      w.programDay = programDayOfNext.day;
+    }
     workoutStartedAt[w.id] = Date.now();
     return w;
   },
@@ -1621,6 +1699,10 @@ export const mockApi: Api = {
     if (ex) w.exercises.push(makeWorkoutExercise(ex, w.exercises.length + 1, DEFAULT_SET_SCHEME, w.clientId));
     return w;
   },
+  async syncWorkout(workout) {
+    workouts[workout.id] = workout;
+    return { status: workout.status };
+  },
   async saveWorkout(workout) {
     await delay(60);
     workouts[workout.id] = workout;
@@ -1650,7 +1732,7 @@ export const mockApi: Api = {
     let carryOverId: string | null = null;
     if (opts?.carryOver) {
       const left = w.exercises
-        .map((e) => ({ ...e, id: uid('we'), sets: e.sets.filter((st) => !st.done).map((st, j) => ({ ...st, id: uid('set'), setIndex: j + 1, done: false, rpe: null })) }))
+        .map((e) => ({ ...e, id: uid('we'), sets: e.sets.filter((st) => !st.done && st.setType !== 'warmup').map((st, j) => ({ ...st, id: uid('set'), setIndex: j + 1, done: false, rpe: null })) }))
         .filter((e) => e.sets.length > 0)
         .map((e, i) => ({ ...e, orderIndex: i + 1 }));
       if (left.length) {
@@ -1680,15 +1762,16 @@ export const mockApi: Api = {
     }
 
     // build the client report (same shape the live API returns)
-    const doneSets = w.exercises.flatMap((e) => e.sets).filter((s) => s.done);
-    const totalSets = w.exercises.reduce((t, e) => t + e.sets.length, 0);
+    // разминка — не работа: ни в счёт подходов, ни в тоннаж, ни в рекорды (как на сервере)
+    const doneSets = w.exercises.flatMap((e) => e.sets).filter((s) => s.done && s.setType !== 'warmup');
+    const totalSets = w.exercises.reduce((t, e) => t + e.sets.filter((s) => s.setType !== 'warmup').length, 0);
     const tonnage = doneSets.reduce((t, s) => t + s.weight * s.reps, 0);
     const durationMin = Math.max(1, Math.round(mockActiveSec[w.id] != null ? mockActiveSec[w.id]! / 60 : (Date.now() - (workoutStartedAt[w.id] ?? Date.now())) / 60000));
     const calories = client?.currentWeightKg
       ? caloriesBurned({ bodyKg: client.currentWeightKg, elapsedSec: durationMin * 60, doneSets: doneSets.length })
       : null;
     const prs: WorkoutReport['prs'] = w.exercises.flatMap((ex) => {
-      const bestNow = ex.sets.filter((s) => s.done && s.weight > 0 && s.reps > 0)
+      const bestNow = ex.sets.filter((s) => s.done && s.setType !== 'warmup' && s.weight > 0 && s.reps > 0)
         .map((s) => e1rm(s.weight, s.reps)).reduce((m, v) => Math.max(m, v), 0);
       if (bestNow <= 0) return [];
       // как на сервере: рекорд — только когда есть с чем сравнить
@@ -1698,7 +1781,25 @@ export const mockApi: Api = {
         : [];
     });
 
+    // как на сервере: отпечаток и «на следующий раз» — одной функцией домена
+    const planDay = pd ? prog?.weeks.find((x) => x.week === pd.week)?.days[pd.day - 1] : undefined;
+    const extras = workoutReportExtras(w.exercises.map((ex) => {
+      const plan = planDay?.exercises.find((x) => x.exerciseId === ex.exerciseId);
+      return {
+        name: ex.name,
+        record: prs.some((p) => p.exercise === ex.name),
+        timed: isTimedExercise(ex.name),
+        equipment: exerciseById(ex.exerciseId)?.equipment ?? [],
+        targetReps: plan?.repsMax ?? plan?.reps ?? null,
+        targetRepsMin: plan?.repsMin ?? null,
+        targetRpe: ex.targetRpe ?? plan?.targetRpe ?? null,
+        sets: ex.sets.map((s) => ({ weight: s.weight, reps: s.reps, rpe: s.rpe, done: s.done, warmup: s.setType === 'warmup', plannedReps: s.plannedReps ?? null })),
+      };
+    }), { deload: isDeloadWeek(prog?.weeks ?? [], pd?.week) });
+    mockFinalPrint[w.id] = extras.print;
     const report: WorkoutReport = {
+      print: extras.print,
+      nextLoads: extras.nextLoads,
       workoutId: w.id,
       clientName: client?.fullName ?? 'Клиент',
       title: w.title ?? 'Тренировка',
@@ -1713,12 +1814,12 @@ export const mockApi: Api = {
       // «самый большой тоннаж» — только когда тоннаж настоящий (было и при 0,3 т)
       facts: tonnage >= 3000 ? ['Самый большой тоннаж за месяц'] : [],
       // день — через двое суток от сегодня (было всегда «к четвергу», и в четверг тоже)
-      recovery: `🔄 Нагруженные мышцы восстановятся ${['к воскресенью', 'к понедельнику', 'ко вторнику', 'к среде', 'к четвергу', 'к пятнице', 'к субботе'][(new Date().getDay() + 2) % 7]} — тогда и вернёмся сильнее!`,
+      recovery: `🔄 Нагруженные мышцы восстановятся ${['к воскресенью', 'к понедельнику', 'ко вторнику', 'к среде', 'к четвергу', 'к пятнице', 'к субботе'][(new Date().getDay() + 2) % 7]} — тогда и вернёмся сильнее.`,
       sentToTelegram: false, // mock: нет реального бота
       text: '',
     };
     report.text = [
-      `💪 Тренировка «${report.title}» завершена!`,
+      `💪 Тренировка «${report.title}» завершена`,
       `Подходы: ${report.doneSets}/${report.totalSets} · Тоннаж: ${report.tonnageKg} кг · ${durationMin} мин${calories ? ` · ~${calories} ккал` : ''}`,
       ...prs.map((p) => `🏆 Рекорд: ${p.exercise} — ≈ ${p.e1rm} кг на раз${p.prevE1rm ? ` (было ${p.prevE1rm})` : ''}`),
       `🔥 Серия: ${report.streakWeeks} нед. подряд`,
@@ -1736,7 +1837,8 @@ export const mockApi: Api = {
 
   async getMeasurements(clientId) {
     await delay(120);
-    return measurements[clientId] ?? [];
+    // копия, как с сервера: тот же массив кэш счёл бы неизменившимся, и новый вес не появился бы
+    return [...(measurements[clientId] ?? [])];
   },
   async getMeasurementZones(clientId) {
     await delay(60);
@@ -1846,6 +1948,25 @@ export const mockApi: Api = {
     return {
       items: [{ name: 'Греческий йогурт 2%', grams: 100, kcal: 66, protein: 8, fat: 2, carbs: 4 }],
       note: null, notFood: false, left: foodAiLeft, photoId: null, label: { packageGrams: 140 },
+    };
+  },
+  async getInsights(clientId) {
+    await delay(110);
+    const byDate = new Map<string, number>();
+    for (const m of foodLogOf(clientId)) if (m.date) byDate.set(m.date, (byDate.get(m.date) ?? 0) + m.kcal);
+    // Анна записывает весь месяц — расход посчитан; остальные ещё только начали
+    if (clientId === 'cl_anna') {
+      const target = (DEMO_NUTRITION.cl_anna ?? { targetKcal: 1900 }).targetKcal;
+      for (let ago = 7; ago <= 27; ago++) if (ago % 9 !== 0) byDate.set(localDay(-ago), Math.round(target * (0.9 + ((ago * 7) % 13) / 60)));
+    }
+    const client = clients.find((c) => c.id === clientId);
+    const goal = goalFromText(client?.primaryGoal);
+    return {
+      today: localDay(),
+      goal: goal === 'loss' ? 'lose' as const : goal === 'gain' ? 'gain' as const : 'keep' as const,
+      level: client?.experienceLevel === 'beginner' || client?.experienceLevel === 'advanced' ? client.experienceLevel : 'intermediate' as const,
+      foodDays: [...byDate.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([date, kcal]) => ({ date, kcal })),
+      muscleWeeks: DEMO_MUSCLE_WEEKS[clientId] ?? [],
     };
   },
   async getLoadWeeks(clientId) {
@@ -2243,13 +2364,12 @@ export const mockApi: Api = {
   },
   async getInvite() {
     await delay(80);
-    const code = `inv_${Math.random().toString(36).slice(2, 10)}`;
-    return {
-      code,
-      spokenCode: 'K7M2QX',
-      deeplink: `https://t.me/FitTrenerAIbot?start=${code}`,
-      miniAppLink: `https://t.me/FitTrenerAIbot/app?startapp=${code}`,
-    };
+    return mockInvite;
+  },
+  async rotateInvite() {
+    await delay(120);
+    mockInvite = makeMockInvite();
+    return mockInvite;
   },
   async getFriendLink() {
     await delay(60);
@@ -2656,6 +2776,35 @@ export const mockApi: Api = {
   },
 
   /* ---- monthly client program ---- */
+  async adaptProgramPreview(clientId, body) {
+    await delay(150);
+    const p = programs[clientId];
+    const byId = new Map(EXERCISES.map((e) => [e.id, e]));
+    const weeks = p?.weeks ?? [];
+    const first = weeks[0]?.days[0]?.exercises[0];
+    // демо: по первому упражнению план отстал от последней тренировки
+    const history = first?.weightKg ? { [first.exerciseId]: [{ at: new Date(Date.now() - 2 * 86_400_000).toISOString(), weight: first.weightKg + 10, reps: first.reps, rpe: null }] } : {};
+    const today = new Date().getDay();
+    const offsets = body.weekdays.map((d) => (d - today + 7) % 7);
+    const start = body.weekdays[offsets.indexOf(Math.min(...offsets))] ?? today;
+    return adaptProgramPlan({
+      weeks, lastDone: null, doneDays: [], weekdays: body.weekdays, optionalDays: body.optionalDays, startWeekday: start,
+      musclesOf: (id) => { const e = byId.get(id); return e ? { primary: e.primaryMuscles, secondary: e.secondaryMuscles } : null; },
+      history, notes: [], nowMs: Date.now(),
+    });
+  },
+  async adaptProgramApply(clientId, body) {
+    await delay(150);
+    const p = programs[clientId];
+    if (!p) throw new Error('PROGRAM_NOT_FOUND');
+    const preview = await mockApi.adaptProgramPreview(clientId, body);
+    p.weeks = applyAdapt(p.weeks, preview, body.optionalDays, preview.weights.filter((w) => body.weights?.includes(w.exerciseId) ?? true));
+    return { first: null };
+  },
+  async adaptProgramAi() {
+    await delay(300);
+    return { text: 'Дни разведены так, чтобы одни и те же мышцы не шли подряд. Веса подняты там, где последняя тренировка обогнала план. На ближайшей тренировке проверь новый вес первым подходом.' };
+  },
   async getProgram(clientId) {
     await delay(100);
     const p = programs[clientId];

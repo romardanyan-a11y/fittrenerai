@@ -1,9 +1,12 @@
-import type { KeyboardEvent, ReactNode } from 'react';
+import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import type { ProgramDay } from '@fit/shared';
 import { isTimedExercise } from '@fit/shared';
 import type { Momentum } from '@fit/domain';
 import { pluralRu } from '@fit/domain';
 import { Icon } from './Icon.js';
+import { storageGet, storageSet } from '../lib/storage.js';
+import { prefersReducedMotion } from '../lib/motion.js';
+import { haptics } from '../platform/telegram.js';
 import photoLegs from '../assets/covers/training.webp';
 import photoBack from '../assets/covers/motivation.webp';
 import photoRest from '../assets/covers/recovery.webp';
@@ -157,22 +160,65 @@ export type Ring = {
   tour?: string;
 };
 
+/** Кольца главной клиента: у них дуга перетекает и закрытие щёлкает. У тренера кольца спокойные. */
+const HOME_RINGS = new Set(['week', 'ready', 'checkin', 'habits']);
+/** Дуга дошла до конца (0,7 с из motion.css) — тогда и щелчок. */
+const SNAP_AFTER_MS = 640;
+
+function localDay(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/**
+ * Кольцо закрылось (разбор облика 03.11.2026, приём 7): короткий щелчок масштабом и вибрация.
+ * Один раз за день на кольцо — в память телефона: открыть главную снова — не новый повод.
+ */
+function useRingSnap(items: Ring[], enabled: boolean) {
+  const cells = useRef(new Map<string, HTMLSpanElement>());
+  const closed = enabled ? items.filter((r) => r.frac != null && r.frac >= 1).map((r) => r.key).join(',') : '';
+  useEffect(() => {
+    if (!closed) return;
+    const today = localDay();
+    const timers = closed.split(',').filter((key) => storageGet(`fit.ring.closed.${key}`) !== today).map((key, i) => window.setTimeout(() => {
+      const el = cells.current.get(key);
+      if (!el || !el.offsetParent) return; // кольцо спрятано: щёлкнем, когда его увидят
+      storageSet(`fit.ring.closed.${key}`, today);
+      haptics.impact('medium');
+      if (prefersReducedMotion()) return;
+      try {
+        el.animate(
+          [{ transform: 'scale(1)' }, { transform: 'scale(1.06)', offset: 0.34 }, { transform: 'scale(1)' }],
+          { duration: 280, easing: 'cubic-bezier(.3, 1.3, .6, 1)' },
+        );
+      } catch { /* нет анимаций — вибрации хватит */ }
+    }, SNAP_AFTER_MS + i * 90));
+    return () => timers.forEach((t) => window.clearTimeout(t));
+  }, [closed]);
+  return cells;
+}
+
 /** Тонкие кольца с числом, чёрной дугой (облик «Монохром»). Касание кольца ведёт туда, где его меняют. */
 export function Rings({ items }: { items: Ring[] }) {
   const C = 2 * Math.PI * 26;
+  const home = items.length > 0 && items.every((r) => HOME_RINGS.has(r.key));
+  const cells = useRingSnap(items, home);
   return (
-    <section className="air-card air-rings" aria-label="Сегодня">
+    <section className={home ? 'air-card air-rings air-rings-home' : 'air-card air-rings'} aria-label="Сегодня">
       {items.map((r) => {
+        // ноль рисуем прозрачной дугой, а не убираем: первая отметка перетекает из нуля, а не появляется
+        const empty = !r.frac || r.frac <= 0;
         const inner = (
           <>
-            <span className="air-ring">
+            <span className="air-ring" ref={(el) => { if (el) cells.current.set(r.key, el); else cells.current.delete(r.key); }}>
               <svg viewBox="0 0 64 64" aria-hidden>
                 <circle cx="32" cy="32" r="26" className="air-ring-track" />
-                {r.frac != null && r.frac > 0 && (
+                {r.frac != null && (
                   <circle
                     cx="32" cy="32" r="26"
                     className="air-ring-arc"
-                    strokeDasharray={`${Math.max(0.04, Math.min(1, r.frac)) * C} ${C}`}
+                    style={empty ? { opacity: 0 } : undefined}
+                    strokeDasharray={`${empty ? 0 : Math.max(0.04, Math.min(1, r.frac)) * C} ${C}`}
                   />
                 )}
               </svg>

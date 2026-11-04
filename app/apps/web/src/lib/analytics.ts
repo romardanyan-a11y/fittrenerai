@@ -4,6 +4,7 @@ import { api } from '../api/index.js';
 import { useApp } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
 import { currentPath } from './paths.js';
+import { scrubPeople } from './privateNames.js';
 
 /**
  * Что человек делает в приложении — для статистики владельца (16.10.2026, перед роликом):
@@ -117,14 +118,14 @@ function deviceInfo(): Props {
 
 /**
  * Подпись нажатой кнопки: aria-label или текст, коротко. Длинные числа прячем (это суммы,
- * коды, номера — не то, что нужно видеть в статистике).
+ * коды, номера — не то, что нужно видеть в статистике), имена людей — тоже (lib/privateNames.ts).
  */
 function labelOf(el: Element): string {
   // из текста — только первая строка: в строке клиента ниже имени идут сон, травмы и еда,
   // а это сведения о здоровье — им в статистике не место
   const text = ((el as HTMLElement).innerText || el.textContent || '').trim().split('\n')[0] ?? '';
   const raw = el.getAttribute('aria-label') || el.getAttribute('title') || text;
-  return raw.replace(/\s+/g, ' ').replace(/\d{5,}/g, '…').trim().slice(0, 60);
+  return scrubPeople(raw.replace(/\s+/g, ' ').replace(/\d{5,}/g, '…').trim()).slice(0, 60);
 }
 
 /**
@@ -135,7 +136,7 @@ function cardTitle(card: Element): string {
   // подпись самой карточки для диктора («Неделя», «Сегодня») — точнее заголовка внутри;
   // без неё в отчёте было безымянное «section», и не понять, куда жали
   const own = card.getAttribute('aria-label');
-  if (own) return own.replace(/\d{5,}/g, '…').trim().slice(0, 40);
+  if (own) return scrubPeople(own.replace(/\d{5,}/g, '…').trim()).slice(0, 40);
   const h = card.querySelector('h1, h2, h3, h4, [class*=title]');
   return h ? labelOf(h).slice(0, 40) : card.tagName.toLowerCase();
 }
@@ -192,7 +193,7 @@ function installFrictionWatch(): () => void {
     if (d.error) track('api_error', { path: cur.path, route, code: d.error, ms: d.ms });
     else if (d.ms > 4000) track('slow', { path: cur.path, route, ms: d.ms });
   };
-  const onToast = (e: Event) => track('toast', { path: cur.path, text: String((e as CustomEvent<{ text: string }>).detail?.text ?? '').slice(0, 120) });
+  const onToast = (e: Event) => track('toast', { path: cur.path, text: scrubPeople(String((e as CustomEvent<{ text: string }>).detail?.text ?? '')).slice(0, 120) });
   const onHide = () => {
     if (document.visibilityState !== 'hidden') return;
     // ушёл из приложения: где и через сколько — так видно, на каком экране бросают

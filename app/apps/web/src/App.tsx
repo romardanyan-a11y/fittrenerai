@@ -1,15 +1,16 @@
+import { useWorkoutSync } from './lib/workoutSync.js';
 import { useEffect, useState, lazy, Suspense } from 'react';
 import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { useAnalytics } from './lib/analytics.js';
 import { loadFlags, useFlags } from './lib/flags.js';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { SELF_TENANT } from '@fit/shared';
+import { SELF_TENANT, type Session } from '@fit/shared';
 import { restoreQueryCache, persistQueryCache, cacheOwner } from './lib/queryPersist.js';
 import { useApp, useIsSelf } from './store/app.js';
 import { Tour, useTour, tourSeen, CLIENT_TOUR, COACH_TOUR } from './components/Tour.js';
 import { useWorkout } from './store/workout.js';
 import { api } from './api/index.js';
-import { isTelegram, onTelegramActive } from './platform/telegram.js';
+import { closeMiniApp, isTelegram, onTelegramActive } from './platform/telegram.js';
 import { Toasts } from './components/Toasts.js';
 import { Skeleton } from './components/ui.js';
 import { ConfirmDialog } from './components/ConfirmDialog.js';
@@ -68,7 +69,20 @@ function authHint(code: string, bot: string): string {
   return 'Нажмите «Повторить». Если не поможет — откройте приложение заново из Telegram.';
 }
 
+/**
+ * Открыл ссылку другого тренера, а бот мог не суметь написать: спрашиваем и здесь.
+ * Без согласия ничего не меняется: человек остаётся у нынешнего тренера, анкета никуда не уходит.
+ */
+function coachSwitchText(leaving: string | null): string {
+  return [
+    'Анкета будет передана: рост, вес, цель, ограничения.',
+    leaving ? `От нынешнего тренера (${leaving}) ты открепишься, история тренировок останется у него.` : null,
+    'Если ссылку прислал незнакомый человек, нажми «Остаться».',
+  ].filter(Boolean).join(' ');
+}
+
 export function App() {
+  const nav = useNavigate();
   const setSession = useApp((s) => s.setSession);
   const session = useApp((s) => s.session);
   const viewRole = useApp((s) => s.viewRole);
@@ -89,6 +103,22 @@ export function App() {
     queryKey: ['bot-public'], queryFn: () => api.getBotPublic(), enabled: authErr === 'AUTH_REQUIRED' && !isTelegram(), retry: false,
   });
 
+  async function askCoachSwitch(o: NonNullable<Session['coachSwitch']>) {
+    const { confirm, toast } = useApp.getState();
+    const ok = await confirm({ title: `Перейти к тренеру ${o.coachName}?`, message: coachSwitchText(o.leaving), confirmLabel: 'Перейти', cancelLabel: 'Остаться', danger: false });
+    if (!ok) return;
+    try {
+      const moved = await api.redeemInvite(o.code, { consented: true });
+      qc.clear();
+      setSession(moved);
+      nav('/me', { replace: true });
+      toast(`Ты у тренера ${o.coachName}`);
+    } catch (e) {
+      const code = e instanceof Error ? e.message : '';
+      toast(code === 'COACH_FULL' ? 'У тренера сейчас нет свободных мест — мы сообщили ему' : code === 'INVALID_INVITE' ? 'Ссылка не подошла, попроси тренера прислать новую' : 'Не получилось перейти. Ты остаёшься, где был');
+    }
+  }
+
   useEffect(() => {
     let cancelled = false;
     setAuthErr(null);
@@ -105,7 +135,11 @@ export function App() {
         if (s.role === 'guest' && redeem) {
           try {
             const cs = await api.redeemInvite(redeem);
-            if (!cancelled) { setSession(cs); return; }
+            if (!cancelled) {
+              setSession(cs);
+              if (cs.coachSwitch) void askCoachSwitch(cs.coachSwitch);
+              return;
+            }
           } catch { /* не вышло — покажем экран выбора роли, там можно вставить вручную */ }
         }
         if (cancelled) return;
@@ -120,6 +154,7 @@ export function App() {
         setSession(s);
         // «уже видел» с сервера — до экскурсии и праздников
         if (api.mode === 'live') void loadFlags(); else useFlags.setState({ ready: true });
+        if (s.coachSwitch) void askCoachSwitch(s.coachSwitch);
       })
       .catch((e) => { if (!cancelled) setAuthErr(e instanceof Error ? e.message : 'UNKNOWN'); })
       .finally(() => clearTimeout(slowTimer));
@@ -151,6 +186,28 @@ export function App() {
 
   // сайт (не Telegram) без сохранённого входа — вход через бота
   if (authErr === 'WEB_LOGIN') return <Suspense fallback={null}><WebLoginScreen /></Suspense>;
+
+  // Свёрнутое мини-приложение перезагрузилось с данными входа старше суток: повтор их не обновит, нужно открыть заново.
+  // Кто перед нами, ещё неизвестно: без «ты» и «вы». Идущая тренировка лежит в хранилище телефона (store/workout)
+  if (authErr === 'AUTH_EXPIRED') {
+    return (
+      <div className="app-frame" style={{ display: 'grid', placeItems: 'center', minHeight: '100vh', padding: 24 }}>
+        <div style={{ textAlign: 'center', maxWidth: 320 }}>
+          <div className="display" style={{ fontSize: 22, color: 'var(--volt-text)', marginBottom: 10 }}>{APP_NAME}</div>
+          <div style={{ color: 'var(--text)', fontSize: 15, fontWeight: 600, marginBottom: 8 }}>Вход устарел</div>
+          <div style={{ color: 'var(--text-dim)', fontSize: 14, lineHeight: 1.5, marginBottom: 18 }}>
+            Приложение долго было свёрнуто, а данные входа от Telegram действуют сутки. Нужно закрыть {APP_NAME} и открыть заново. Идущая тренировка не пропадёт: она сохранена на телефоне.
+          </div>
+          <button
+            onClick={() => closeMiniApp()}
+            style={{ background: 'var(--volt)', color: 'var(--volt-ink)', border: 'none', borderRadius: 999, padding: '11px 22px', minHeight: 44, fontWeight: 600, fontSize: 14 }}
+          >
+            Закрыть {APP_NAME}
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (authErr) {
     // сеть не пустила к серверу: можно попробовать второй путь (lib/paths.ts); уже на втором — честно сказать
@@ -298,6 +355,7 @@ function AppRoutes() {
   usePreloadScreens(isClient);
   // кнопка под сообщением бота («Читать», «Открыть питание») открывает нужную панель
   useDeepLink();
+  useWorkoutSync();
   // тот же запрос, что и на экране клиента — react-query отдаёт его из кэша
   const { data: me } = useQuery({ queryKey: ['me-client'], queryFn: () => api.getMyClient(), enabled: isClient });
   const onboarding = isClient && needsOnboarding(me);

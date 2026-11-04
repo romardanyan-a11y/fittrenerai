@@ -36,7 +36,7 @@ export interface WorkoutSnapshot { daysAgo: number; tonnageKg: number; minutes: 
 export function workoutFacts(cur: Omit<WorkoutSnapshot, 'daysAgo'>, history: WorkoutSnapshot[], totalBefore: number): string[] {
   const facts: string[] = [];
   if (totalBefore === 0) return ['Первая тренировка — начало положено'];
-  if (!history.length) return ['Первая тренировка за месяц — с возвращением!'];
+  if (!history.length) return ['Первая тренировка за месяц — с возвращением'];
   const within = (days: number) => history.filter((h) => h.daysAgo <= days);
   const month = within(30);
   const twoWeeks = within(14);

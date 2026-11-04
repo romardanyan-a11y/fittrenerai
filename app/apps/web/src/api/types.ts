@@ -146,6 +146,18 @@ export interface ExerciseProgressItem {
   count: number;
 }
 
+/** Сырьё для карточек «Прогресса» и «Питания»: выводы считает домен на экране. */
+export interface ClientInsights {
+  /** сегодня по часам телефона, YYYY-MM-DD */
+  today: string;
+  goal: 'lose' | 'gain' | 'keep';
+  level: 'beginner' | 'intermediate' | 'advanced';
+  /** съедено по дням за 28 дней, дней без записей нет */
+  foodDays: Array<{ date: string; kcal: number }>;
+  /** подходы по мышцам за 4 недели, старые первыми */
+  muscleWeeks: Array<Record<string, number>>;
+}
+
 /** «Сегодня» тренера в цифрах: кольца и полоса недели, как у клиента. */
 export interface CoachDay {
   /** сегодня по часам тренера, YYYY-MM-DD */
@@ -234,6 +246,8 @@ export interface WeekReviewData {
   pro: boolean;
 }
 
+export interface AdaptRequest { weekdays: number[]; optionalDays: number[]; time?: string; tz?: string; weights?: string[] }
+
 export interface Api {
   /* auth */
   authenticate(): Promise<Session>;
@@ -242,7 +256,8 @@ export interface Api {
   /** guest выбрал «занимаюсь сам» — своё пространство, где он и владелец, и клиент */
   becomeSelf(): Promise<Session>;
   /** guest ввёл код/ссылку приглашения — привязка к тренеру, возвращает клиентскую сессию */
-  redeemInvite(code: string): Promise<Session>;
+  /** consented — только из формы ввода кода и кнопки «Перейти». Без него при риске ответ несёт coachSwitch. */
+  redeemInvite(code: string, opts?: { consented?: boolean }): Promise<Session>;
   /** Открепиться от тренера: история остаётся у него, человек переходит в «занимаюсь сам». */
   leaveCoach(): Promise<Session>;
   /** тренер убирает клиента у себя: карточка в архив, доступ клиента закрыт */
@@ -284,6 +299,8 @@ export interface Api {
   getWorkout(id: string): Promise<Workout>;
   addExerciseToWorkout(workoutId: string, exerciseId: string): Promise<Workout>;
   saveWorkout(workout: Workout): Promise<Workout>;
+  /** Отметки идущей тренировки — в фоне, чтобы не лежали только на телефоне (lib/workoutSync.ts). */
+  syncWorkout(workout: Workout, opts: { lastActiveAtMs: number | null; keepalive?: boolean }): Promise<{ status: string }>;
   /** carryOver — сохранить сделанное, а несделанные подходы — в тренировку «Добить: …» */
   /** endedAt — когда был последний подход (тренировку забыли завершить), activeSec — сколько шла без простоя */
   completeWorkout(workoutId: string, opts?: { carryOver?: boolean; endedAt?: string; activeSec?: number }): Promise<{ ok: true; report?: WorkoutReport | null; carryOverId?: string | null }>;
@@ -515,6 +532,8 @@ export interface Api {
   ensureSelfClient(): Promise<{ id: string; created: boolean }>;
   /** Прогресс по каждому упражнению из истории (1ПМ / повторы / секунды по тренировкам). */
   getExerciseProgress(clientId: string): Promise<{ exercises: ExerciseProgressItem[] }>;
+  /** еда по дням и подходы по мышцам за 4 недели — для расхода и баланса мышц */
+  getInsights(clientId: string): Promise<ClientInsights>;
   /** сделанные подходы и тоннаж по неделям (10 недель, текущая последней) — «коридор нагрузки» */
   getLoadWeeks(clientId: string): Promise<{ today: string; weeks: Array<{ start: string; sets: number; tonnageKg: number }> }>;
   /** заметки к упражнениям из прошлых тренировок клиента: по id упражнения, новые сверху */
@@ -603,6 +622,10 @@ export interface Api {
   createCheckout(planCode: string, period?: 'month' | 'year'): Promise<{ checkoutUrl: string; paymentId: string; provider: string; amountRub?: number }>;
   /** итоги недели занимающегося сам: цифры и советы правилами + сохранённый разбор ИИ (week-review.ts) */
   getWeekReview(clientId: string): Promise<WeekReviewData>;
+  /** Подстроить идущую программу: новые дни, «по желанию», веса по факту (domain/program-adapt.ts). */
+  adaptProgramPreview(clientId: string, body: AdaptRequest): Promise<import('@fit/domain').AdaptPreview>;
+  adaptProgramApply(clientId: string, body: AdaptRequest): Promise<{ first: string | null }>;
+  adaptProgramAi(clientId: string, body: AdaptRequest): Promise<{ text: string }>;
   /** разбор недели ИИ-тренером: один на неделю, по лимиту тарифа */
   askWeekReviewAI(clientId: string, weekStart: string): Promise<{ text: string; at: string }>;
   /** пока онлайн-оплата не подключена: «хочу» вместо «оформить» — бот напишет, когда откроется */
@@ -633,6 +656,8 @@ export interface Api {
 
   /* telegram invite deeplink */
   getInvite(): Promise<{ code: string; deeplink: string; miniAppLink: string; spokenCode?: string }>;
+  /** «Сменить ссылку»: старая ссылка и код перестают работать, подключённые клиенты остаются. */
+  rotateInvite(): Promise<{ code: string; deeplink: string; miniAppLink: string; spokenCode?: string }>;
 
   /* реферальная петля: «приведи тренера → месяц Pro + бейдж» */
   /** «Позови друга»: ссылка с кодом fr_ — друг провёл первую тренировку → месяц Setly Pro обоим */

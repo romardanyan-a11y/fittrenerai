@@ -26,7 +26,13 @@ export type Overlay =
   | 'weekly-report'
   | 'weekly-review'
   /** итоги недели у занимающегося сам: цифры, советы, разбор ИИ-тренера (WeekReview.tsx) */
-  | 'week-recap';
+  | 'week-recap'
+  /** подстроить идущую программу: дни, «по желанию», веса */
+  | 'adapt-program'
+  /** страница упражнения: график, рекорды на 1/3/5/8/10 повторов, лучший день, история, техника; ctx {clientId, exerciseId, name} */
+  | 'exercise-stats'
+  /** словарик терминов тренировки; ctx {term?} — id или название, чтобы раскрыть нужный */
+  | 'glossary';
 
 interface OverlayState {
   open: Overlay | null;

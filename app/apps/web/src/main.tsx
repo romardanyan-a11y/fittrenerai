@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider, QueryCache } from '@tanstack/react-qu
 import { BrowserRouter } from 'react-router-dom';
 import './theme/global.css';
 import './theme/vozdukh.css';
+import './theme/motion.css';
 import { App } from './App.js';
 
 // «Тарифы и условия», оферта и политика — открыты без входа (их смотрит ЮKassa); код отдельным файлом
@@ -30,14 +31,14 @@ class RootErrorBoundary extends React.Component<{ children: React.ReactNode }, {
   render() {
     if (this.state.err) {
       return (
-        <div style={{ minHeight: '100vh', background: 'var(--bg, #f7f7f6)', color: 'var(--text, #171819)', display: 'grid', placeItems: 'center', padding: 24, fontFamily: 'var(--font-ui, system-ui), sans-serif' }}>
+        <div style={{ minHeight: '100vh', background: 'var(--bg, #f1f1f0)', color: 'var(--text, #15161a)', display: 'grid', placeItems: 'center', padding: 24, fontFamily: 'var(--font-ui, system-ui), sans-serif' }}>
           <div style={{ textAlign: 'center', maxWidth: 340 }}>
             <div style={{ fontSize: 22, fontWeight: 650, marginBottom: 10 }}>{APP_NAME}</div>
             <div style={{ fontSize: 14, marginBottom: 8 }}>Ошибка запуска приложения</div>
             <div style={{ color: 'var(--text-mute, #626466)', fontSize: 13, marginBottom: 18, wordBreak: 'break-word' }}>
               {String(this.state.err?.message ?? this.state.err)}
             </div>
-            <button onClick={() => window.location.reload()} style={{ background: 'var(--volt, #d92827)', color: '#fff', border: 'none', borderRadius: 999, minHeight: 44, padding: '11px 22px', fontWeight: 650, fontSize: 14 }}>
+            <button onClick={() => window.location.reload()} style={{ background: 'var(--volt, #15161a)', color: 'var(--volt-ink, #fff)', border: 'none', borderRadius: 999, minHeight: 44, padding: '11px 22px', fontWeight: 650, fontSize: 14 }}>
               Обновить
             </button>
           </div>

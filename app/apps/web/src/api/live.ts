@@ -2,7 +2,8 @@ import type { Api } from './types.js';
 import type { ApiEnvelope, FoodRecognition } from '@fit/shared';
 import { getInitData, isTelegram } from '../platform/telegram.js';
 import { webToken, saveWebToken, clearWebToken } from '../lib/webSession.js';
-import { reportUnreachable } from '../lib/paths.js';
+import { otherPathAlive, reportUnreachable, switchPath } from '../lib/paths.js';
+import { rememberPeople, rememberPerson } from '../lib/privateNames.js';
 
 // PROD: всегда same-origin '/api' — воркер Cloudflare проксирует на бэкенд.
 // (Прямые запросы на onrender.com из РФ молча душит DPI; same-origin решает и это, и CORS.)
@@ -32,12 +33,22 @@ function deviceTz(): string {
 // запись и ИИ — 75 с: модель думает до минуты, а повторять запись вслепую нельзя.
 const READ_TIMEOUT_MS = 20_000;
 const WRITE_TIMEOUT_MS = 75_000;
-function reqTimeout(ms = WRITE_TIMEOUT_MS): AbortSignal | undefined {
+const nothingToClear = () => undefined;
+function reqDeadline(ms: number): { signal: AbortSignal | undefined; clear: () => void } {
   try {
-    return AbortSignal.timeout(ms);
+    return { signal: AbortSignal.timeout(ms), clear: nothingToClear };
+  } catch { /* iOS до 16: AbortSignal.timeout нет — заводим таймер сами, иначе зависшее чтение держало бы очередь вечно */ }
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), ms);
+    return { signal: controller.signal, clear: () => clearTimeout(timer) };
   } catch {
-    return undefined; // очень старый webview — живём без таймаута
+    return { signal: undefined, clear: nothingToClear }; // совсем старый webview: живём без таймаута
   }
+}
+/** Для загрузок файлов: запасной таймер там сработает вхолостую уже после ответа, снимать незачем. */
+function reqTimeout(ms = WRITE_TIMEOUT_MS): AbortSignal | undefined {
+  return reqDeadline(ms).signal;
 }
 
 /**
@@ -47,6 +58,13 @@ function reqTimeout(ms = WRITE_TIMEOUT_MS): AbortSignal | undefined {
  * Каждую следующую попытку видно на заставке (событие setly:signin-retry, App.tsx).
  */
 const SIGN_IN_TIMEOUTS = [8_000, 12_000, 20_000];
+
+/** Данные входа из Telegram старше суток (с запасом на часы телефона): сервер их не примет. */
+function initDataExpired(): boolean {
+  const at = Number(new URLSearchParams(getInitData()).get('auth_date'));
+  return at > 0 && Date.now() / 1000 - at > 24 * 3600 - 300;
+}
+
 async function signInTelegram<T>(): Promise<T> {
   let last: unknown = new Error('NETWORK_ERROR');
   for (const [i, ms] of SIGN_IN_TIMEOUTS.entries()) {
@@ -58,8 +76,13 @@ async function signInTelegram<T>(): Promise<T> {
       return await req<T>('/auth/telegram', { method: 'POST', body: JSON.stringify({ initData: getInitData() }), timeoutMs: ms });
     } catch (e) {
       last = e;
+      // свёрнутое мини-приложение перезагрузилось: Telegram отдаёт прежние данные входа, они живут сутки
+      if (e instanceof Error && e.message === 'AUTH_INVALID' && initDataExpired()) throw new Error('AUTH_EXPIRED');
       // неверные данные входа, лимит — повтор не поможет
       if (!(e instanceof Error) || !/^(NETWORK_ERROR|BAD_RESPONSE|HTTP_5\d\d)$/.test(e.message)) throw e;
+      // две попытки мимо, а запасной путь на связи: чаще всего VPN не пускает к серверу в Москве.
+      // Переходим сами, а не ждём третью попытку и кнопку на экране ошибки (владелец 03.11.2026)
+      if (i === 1 && (await otherPathAlive()) && switchPath()) return new Promise<T>(() => undefined);
     }
   }
   // все попытки — мимо: сервер этого не видел; рассказать ему через другой путь (lib/paths.ts)
@@ -83,7 +106,7 @@ async function reAuth(): Promise<void> {
  * окна, без импорта аналитики сюда (она сама зовёт api — получился бы круг импортов).
  */
 function apiSignal(path: string, ms: number, error: string | null) {
-  if (path.startsWith('/events') || path.startsWith('/client-errors')) return;
+  if (path.startsWith('/events') || path.startsWith('/client-errors') || path.includes('?sync=1')) return;
   try {
     window.dispatchEvent(new CustomEvent('setly:api', { detail: { path, ms, error } }));
   } catch { /* старый webview без CustomEvent — без статистики */ }
@@ -92,7 +115,33 @@ function apiSignal(path: string, ms: number, error: string | null) {
 /** timeoutMs — свой таймаут (вход); иначе чтение — 20 с, запись — 75 с. */
 type ReqInit = RequestInit & { timeoutMs?: number };
 
+/**
+ * Очередь чтений (разбор логов 03.11.2026). Главная просит 16 и больше ответов разом, а браузер
+ * ведёт к серверу по HTTP/1.1 около шести соединений: остальные ждут, и таймер 20 с шёл, пока запрос
+ * стоял в очереди. На слабой сети запросы падали пачкой, хотя до сервера даже не доходили. Теперь
+ * чтение стартует, когда есть место, и таймер идёт только с этого момента. Два места остаются
+ * записи: отметка подхода не должна ждать загрузки главной.
+ */
+const MAX_READS = 4;
+/** Без этого экран не построить: их — без очереди по порядку, первыми. */
+const FIRST_READS = /^\/(me\/client|me\/active-workout|me\/coach)(\?|$)|^\/clients\/[^/]+\/program(\?|$)/;
+let readsNow = 0;
+const readsWaiting: Array<() => void> = [];
+
+function takeRead(path: string): Promise<void> {
+  if (readsNow < MAX_READS) { readsNow += 1; return Promise.resolve(); }
+  return new Promise((go) => {
+    if (FIRST_READS.test(path)) readsWaiting.unshift(go); else readsWaiting.push(go);
+  });
+}
+function releaseRead() {
+  const next = readsWaiting.shift();
+  if (next) next(); else readsNow -= 1;
+}
+
 async function req<T>(path: string, init?: ReqInit, retried = false): Promise<T> {
+  const read = !init?.method || init.method === 'GET';
+  if (read) await takeRead(path);
   const t0 = Date.now();
   try {
     const data = await reqInner<T>(path, init, retried);
@@ -101,32 +150,40 @@ async function req<T>(path: string, init?: ReqInit, retried = false): Promise<T>
   } catch (e) {
     apiSignal(path, Date.now() - t0, e instanceof Error ? e.message : 'ERROR');
     throw e;
+  } finally {
+    if (read) releaseRead();
   }
 }
 
 async function reqInner<T>(path: string, reqInit?: ReqInit, retried = false): Promise<T> {
   const { timeoutMs, ...init } = reqInit ?? {};
   const write = !!init.method && init.method !== 'GET';
+  const timeout = reqDeadline(timeoutMs ?? (write ? WRITE_TIMEOUT_MS : READ_TIMEOUT_MS));
   let res: Response;
-  try {
-    res = await fetch(`${BASE}${path}`, {
-      ...init,
-      headers: {
-        // content-type только когда есть тело — иначе Fastify отклоняет пустое JSON-тело (400)
-        ...(init.body != null ? { 'content-type': 'application/json' } : {}),
-        ...(token ? { authorization: `Bearer ${token}` } : {}),
-        ...(init.headers ?? {}),
-      },
-      signal: reqTimeout(timeoutMs ?? (write ? WRITE_TIMEOUT_MS : READ_TIMEOUT_MS)),
-    });
-  } catch {
-    throw new Error('NETWORK_ERROR'); // сервер недоступен / нет сети / таймаут
-  }
   let body: ApiEnvelope<T>;
+  // таймер снимается только после тела: ответ бывает завис и на нём, как с AbortSignal.timeout
   try {
-    body = (await res.json()) as ApiEnvelope<T>;
-  } catch {
-    throw new Error(res.status === 429 ? 'RATE_LIMITED' : 'BAD_RESPONSE');
+    try {
+      res = await fetch(`${BASE}${path}`, {
+        ...init,
+        headers: {
+          // content-type только когда есть тело — иначе Fastify отклоняет пустое JSON-тело (400)
+          ...(init.body != null ? { 'content-type': 'application/json' } : {}),
+          ...(token ? { authorization: `Bearer ${token}` } : {}),
+          ...(init.headers ?? {}),
+        },
+        signal: timeout.signal,
+      });
+    } catch {
+      throw new Error('NETWORK_ERROR'); // сервер недоступен / нет сети / таймаут
+    }
+    try {
+      body = (await res.json()) as ApiEnvelope<T>;
+    } catch {
+      throw new Error(res.status === 429 ? 'RATE_LIMITED' : 'BAD_RESPONSE');
+    }
+  } finally {
+    timeout.clear();
   }
   // Ошибка не нашего формата ({ statusCode, error: 'Internal Server Error' }) — сервер
   // упал раньше, чем ответил сам (таймаут базы, лимит запросов, прокси). Кода там нет,
@@ -144,6 +201,7 @@ async function reqInner<T>(path: string, reqInit?: ReqInit, retried = false): Pr
     }
     throw new Error(body.error.code);
   }
+  try { rememberPeople(body.data); } catch { /* только для статистики: ответу не мешает */ }
   return body.data as T;
 }
 
@@ -263,8 +321,8 @@ export const liveApi: Api = {
     setToken(s.sessionToken);
     return s;
   },
-  async redeemInvite(code) {
-    const s = await req<import('@fit/shared').Session>('/auth/redeem-invite', { method: 'POST', body: JSON.stringify({ code }) });
+  async redeemInvite(code, opts) {
+    const s = await req<import('@fit/shared').Session>('/auth/redeem-invite', { method: 'POST', body: JSON.stringify({ code, ...opts }) });
     setToken(s.sessionToken);
     return s;
   },
@@ -308,6 +366,10 @@ export const liveApi: Api = {
   addExerciseToWorkout: (workoutId, exerciseId) =>
     req(`/workouts/${workoutId}/exercises`, { method: 'POST', body: JSON.stringify({ exerciseId }) }),
   saveWorkout: (w) => req(`/workouts/${w.id}`, { method: 'PATCH', body: JSON.stringify(w) }),
+  syncWorkout: (w, opts) => req(`/workouts/${w.id}?sync=1`, {
+    method: 'PATCH', timeoutMs: READ_TIMEOUT_MS, keepalive: opts.keepalive,
+    body: JSON.stringify({ ...w, ...(opts.lastActiveAtMs ? { lastActiveAt: new Date(opts.lastActiveAtMs).toISOString() } : {}) }),
+  }),
   completeWorkout: (id, opts) => req(`/workouts/${id}/complete`, { method: 'POST', ...(opts && (opts.carryOver || opts.endedAt) ? { body: JSON.stringify({ ...(opts.carryOver ? { carryOver: true } : {}), ...(opts.endedAt ? { endedAt: opts.endedAt, activeSec: opts.activeSec } : {}) }) } : {}) }),
   cancelWorkout: (id) => req(`/workouts/${id}/cancel`, { method: 'POST' }),
   deleteWorkout: (id) => req(`/workouts/${id}`, { method: 'DELETE' }),
@@ -327,6 +389,7 @@ export const liveApi: Api = {
   getCoachDay: () => req(`/analytics/coach-day?tz=${encodeURIComponent(deviceTz())}`),
   ensureSelfClient: () => req('/me/self-client', { method: 'POST' }),
   getExerciseProgress: (clientId) => req(`/clients/${clientId}/exercise-progress`),
+  getInsights: (clientId) => req(`/clients/${clientId}/insights?tz=${encodeURIComponent(deviceTz())}`),
   getLoadWeeks: (clientId) => req(`/clients/${clientId}/load-weeks`),
   getExerciseNotes: (clientId, ids, exclude) => req(`/clients/${clientId}/exercise-notes?ids=${encodeURIComponent(ids.join(','))}${exclude ? `&exclude=${encodeURIComponent(exclude)}` : ''}`),
   deleteExerciseNote: (id) => req(`/exercise-notes/${encodeURIComponent(id)}`, { method: 'DELETE' }),
@@ -369,6 +432,9 @@ export const liveApi: Api = {
   adminPerson: (userId) => req(`/admin/person/${encodeURIComponent(userId)}`),
   adminFriction: (q) => req(`/admin/friction?days=${q.days}`),
   getWeekReview: (clientId) => req(`/clients/${encodeURIComponent(clientId)}/week-review`),
+  adaptProgramPreview: (clientId, body) => req(`/clients/${encodeURIComponent(clientId)}/program/adapt/preview`, { method: 'POST', timeoutMs: READ_TIMEOUT_MS, body: JSON.stringify(body) }),
+  adaptProgramApply: (clientId, body) => req(`/clients/${encodeURIComponent(clientId)}/program/adapt/apply`, { method: 'POST', body: JSON.stringify(body) }),
+  adaptProgramAi: (clientId, body) => req(`/clients/${encodeURIComponent(clientId)}/program/adapt/ai`, { method: 'POST', body: JSON.stringify(body) }),
   askWeekReviewAI: (clientId, weekStart) => req(`/clients/${encodeURIComponent(clientId)}/week-review/ai`, { method: 'POST', body: JSON.stringify({ weekStart }) }),
   joinProWaitlist: (planCode, period = 'month') => req('/billing/waitlist', { method: 'POST', body: JSON.stringify({ planCode, period }) }),
   createCheckout: (planCode, period = 'month') => req('/billing/create-checkout', { method: 'POST', body: JSON.stringify({ planCode, period }) }),
@@ -387,6 +453,7 @@ export const liveApi: Api = {
   getCoachChatAccess: (clientId) => req<{ available: boolean; withCoach: boolean }>(`/clients/${clientId}/coach-chat/access`).catch(() => ({ available: false, withCoach: false })),
 
   getInvite: () => req('/telegram/invite'),
+  rotateInvite: () => req('/telegram/invite/rotate', { method: 'POST' }),
   getFriendLink: () => req('/me/friend-link'),
   getReferral: () => req('/referral'),
 
@@ -409,10 +476,23 @@ export const liveApi: Api = {
   deleteTemplate: async (id) => { await req(`/templates/${id}`, { method: 'DELETE' }); },
 
   getMyClient: async () => {
-    try { return await req('/me/client'); } catch { return null; }
+    // null — только когда сервер ответил «карточки нет» (превью тренера). Нет связи — ошибка:
+    // раньше сюда попадал и обрыв сети, и человек оказывался в чужой демо-карточке (логи 30.10)
+    try {
+      return await req('/me/client');
+    } catch (e) {
+      if (e instanceof Error && e.message === 'CLIENT_NOT_FOUND') return null;
+      throw e;
+    }
   },
   getMyCoach: async () => {
-    try { return await req('/me/coach'); } catch { return null; }
+    try {
+      const coach = await req<Awaited<ReturnType<Api['getMyCoach']>>>('/me/coach');
+      rememberPerson(coach?.name);
+      return coach;
+    } catch {
+      return null;
+    }
   },
   updateMyClient: (patch) => req('/me/client', { method: 'PATCH', body: JSON.stringify(patch) }),
   getMyActiveWorkout: () => req('/me/active-workout'),

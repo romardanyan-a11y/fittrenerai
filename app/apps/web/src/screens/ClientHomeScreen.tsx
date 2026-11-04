@@ -15,6 +15,7 @@ import { Header } from '../components/Header.js';
 import { Card, Avatar, ProgressBar, Button, LoadError, Sheet } from '../components/ui.js';
 import { HabitsCard, habitsCount } from '../components/Habits.js';
 import { DayPreview } from '../components/DayPreview.js';
+import { dayMinutes, useWorkoutPace } from '../lib/timeBox.js';
 import { StaleWorkoutBanner } from '../components/CoachDay.js';
 import { photoUrl } from '../lib/media.js';
 import { Icon } from '../components/Icon.js';
@@ -36,6 +37,9 @@ import { isBarbellExercise } from '../components/LoadedBar.js';
 import type { ProgramDay } from '@fit/shared';
 import { DayTabs, GymCard, HomeEditSheet, NutritionBoard, WaterBlock, dayKey, useHomeLayout, type DayOffset, type HomeBlock } from '../components/DayBoard.js';
 import { useAchievementsBaseline } from '../components/Medals.js';
+import { YesterdayMeals } from '../components/energy/YesterdayMeals.js';
+import { HomeWeightBlock } from '../components/BodyWeightCard.js';
+import { Odometer } from '../components/Odometer.js';
 import { MissedSessionCard } from '../components/MissedSession.js';
 import { MonthRecapCard } from '../components/MonthRecap.js';
 import { WeekReviewCard } from '../components/WeekReview.js';
@@ -43,7 +47,9 @@ import { Notices } from '../components/Notices.js';
 import { UsualSlotCard } from '../components/UsualSlot.js';
 import { MeasureNudge } from '../components/MeasureNudge.js';
 import { StreakChip, StreakSheet, StreakCelebration, useStreakCelebration } from '../components/DailyStreak.js';
-import { ProgramDayPickSheet, programWeekDays, earlierUndone, type PickDay } from '../components/ProgramDayPick.js';
+import { dayChipLabel, programWeekDays, type PickDay } from '../components/ProgramDayPick.js';
+
+import { SlowLoading } from '../components/MyClientGate.js';
 
 /** Фолбэк для превью тренера (👁): демо-клиент Анна. Реальный клиент берётся из /me/client. */
 const FALLBACK_CLIENT_ID = 'cl_anna';
@@ -67,7 +73,7 @@ export function ClientHomeScreen() {
   const isSelf = useIsSelf();
   const { data: me, isLoading, isError, error, refetch } = useQuery({ queryKey: ['me-client'], queryFn: () => api.getMyClient() });
   // пока карточка грузится — ничего не мигаем (иначе мелькнёт домашний экран перед опеннингом)
-  if (isLoading) return null;
+  if (isLoading) return <SlowLoading />;
   // карточка не пришла — честный экран с «Повторить», а не пустая главная без данных
   if (isError && me === undefined) {
     return (
@@ -97,7 +103,8 @@ function ClientHomeInner() {
   const toast = useApp((st) => st.toast);
   const isSelf = useIsSelf();
   const [dayPreview, setDayPreview] = useState(false);
-  const [dayPick, setDayPick] = useState(false);
+  // тренировка, выбранная буквой на карточке дня; null — по расписанию или по порядку
+  const [chosen, setChosen] = useState<{ week: number; day: number } | null>(null);
   const [streakOpen, setStreakOpen] = useState(false);
   // «Вчера · Сегодня · Завтра» и свой порядок блоков (облик «Монохром», 02.11.2026)
   const [dayOffset, setDayOffset] = useState<DayOffset>(0);
@@ -135,7 +142,8 @@ function ClientHomeInner() {
   // «Добить: …» — недоделанное с прошлой тренировки: наверху, отдельно от назначенного тренером
   const carry = assignedAll.filter((a) => a.carryOver);
   const assigned = assignedAll.filter((a) => !a.carryOver);
-  function startPlanned(id: string) {
+  function startPlanned(id: string, dayTitle?: string | null) {
+    if (blockedByRunning(dayTitle)) return;
     checkInGate(() => void startPlannedNow(id));
   }
   async function startPlannedNow(id: string) {
@@ -148,7 +156,7 @@ function ClientHomeInner() {
       toast('Не удалось начать тренировку');
     }
   }
-  const { data: program, isFetched: programReady } = useQuery({
+  const { data: program, isFetched: programReady, isError: programFailed, error: programError, refetch: refetchProgram } = useQuery({
     queryKey: ['program', clientId],
     queryFn: () => api.getProgram(clientId),
   });
@@ -202,6 +210,25 @@ function ClientHomeInner() {
     refetchOnWindowFocus: true,
   });
 
+  // Идёт тренировка (в телефоне или на сервере): «Начать» не подменяет её другой, а возвращает в неё;
+  // другой день — уведомление «Сначала заверши …». Раньше открывалась идущая — без единого слова (разбор 03.11.2026, №9).
+  const storedWorkout = useWorkout((s) => s.workout);
+  const runningNow = storedWorkout && storedWorkout.status !== 'completed' ? storedWorkout : null;
+  const dayName = (t?: string | null) => (t ?? '').split(':')[0]!.split(' · ')[0]!.trim().toLowerCase();
+  const runningTitle = runningNow?.title ?? activeWorkout?.title ?? null;
+  const isRunning = !!runningNow || !!activeWorkout;
+  const sameAsRunning = (dayTitle: string) => isRunning && !!runningTitle && dayName(dayTitle) === dayName(runningTitle);
+  /** true — старт перехвачен: либо вернули в идущую, либо объяснили, почему другую нельзя */
+  function blockedByRunning(dayTitle?: string | null): boolean {
+    if (!isRunning) return false;
+    if (dayTitle && sameAsRunning(dayTitle)) {
+      go(`/clients/${runningNow?.clientId ?? activeWorkout?.clientId ?? clientId}/workout`);
+    } else {
+      toast(`Сначала заверши «${runningTitle ? dayName(runningTitle).replace(/^./, (c) => c.toUpperCase()) : 'тренировку'}»`);
+    }
+    return true;
+  }
+
   const lastNote = chatInfo?.last ?? null;
   // «сегодняшний» день программы: по расписанию — тренировка, назначенная на сегодня
   // (нет её — сегодня отдых); без расписания (плавающий график) — следующая по порядку
@@ -238,6 +265,7 @@ function ClientHomeInner() {
       : null;
 
   function startToday() {
+    if (blockedByRunning(todayDay?.title)) return;
     checkInGate(() => void startTodayNow());
   }
   async function startTodayNow() {
@@ -257,9 +285,13 @@ function ClientHomeInner() {
   // на карточке — сегодняшняя запись или (сегодня отдых) ближайшая следующая
   const shown = booked ?? restHero?.session ?? null;
   const pickDays = program && (todayDay || restHero) && !doneToday ? programWeekDays(program, shown) : [];
-  const undone = booked ? earlierUndone(pickDays) : null;
+  const shownPos = shown ? { week: shown.week, day: shown.day } : curWeek ? { week: curWeek.week, day: todayIdx + 1 } : null;
+  const picked = chosen ?? shownPos;
+  const pickedDay = chosen ? pickDays.find((d) => d.week === chosen.week && d.day === chosen.day) ?? null : null;
+  // день выбран буквой — на карточке он: название, состав, гриф и кнопка
+  const pickedPlan = pickedDay ? program?.weeks.find((w) => w.week === pickedDay.week)?.days[pickedDay.day - 1] ?? null : null;
   function pickDay(d: PickDay) {
-    setDayPick(false);
+    if (blockedByRunning(d.title)) return;
     if (booked && d.week === booked.week && d.day === booked.day) { startToday(); return; }
     if (!booked && restHero && d.week === restHero.session.week && d.day === restHero.session.day) { startPlanned(restHero.session.id); return; }
     // пропущенную свою тренировку — переносим на сегодня: следующие сдвигаются, и расписание
@@ -294,9 +326,21 @@ function ClientHomeInner() {
   // ── карточка дня: белая, с неделей кружками и одной кнопкой (облик «Монохром») ──
   const timeOf = (iso: string) => new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
   const minutes = program?.meta?.minutesPerSession ?? null;
-  const corner = pickDays.length > 1
-    ? { label: undone ? 'Есть несделанная' : 'Другой день', warn: !!undone, onClick: () => { haptics.selection(); setDayPick(true); } }
-    : undefined;
+  // минуты на карточке — по своему темпу, когда есть три настоящие тренировки; иначе из программы
+  const pace = useWorkoutPace(clientId);
+  const dayChips = pickDays.length > 1 ? pickDays.map((d) => {
+    const selected = picked?.week === d.week && picked.day === d.day;
+    return {
+      key: `${d.week}-${d.day}`,
+      label: dayChipLabel(d.title, d.day),
+      done: d.status === 'done',
+      selected,
+      optional: d.optional,
+      aria: `${d.title}${d.optional ? ', по желанию' : ''}${d.status === 'done' ? ', сделана' : ''}`,
+      onClick: () => { haptics.selection(); setChosen({ week: d.week, day: d.day }); },
+    };
+  }) : undefined;
+  const pickedTag = pickedDay ? (pickedDay.optional ? 'По желанию' : pickedDay.status === 'done' ? 'Уже сделана на этой неделе' : 'Выбранная тренировка') : null;
   const freeWorkout = { label: 'Свободная тренировка', icon: 'play' as const, onClick: () => go(`/clients/${clientId}/workout`) };
   const toPlan = () => { haptics.selection(); go('/me/program', 'tab'); };
   const weekProps = { week: momentum ?? null, onWeek: toPlan };
@@ -327,12 +371,12 @@ function ClientHomeInner() {
       <GymCard
         {...weekProps}
         ariaLabel="Тренировка на сегодня"
-        tag={['Тренировка дня', booked ? `в ${timeOf(booked.scheduledAt)}` : minutes ? `~${minutes} мин` : null].filter(Boolean).join(' · ')}
-        title={todayDay.title.split(':')[0]!.trim()}
-        sub={daySummary(todayDay)}
-        barKg={firstBarKg(todayDay)}
-        action={{ label: 'Начать', icon: 'play', onClick: () => void startToday() }}
-        corner={corner}
+        tag={pickedTag ?? ['Тренировка дня', booked ? `в ${timeOf(booked.scheduledAt)}` : ((m) => (m ? `~${m} мин` : null))(dayMinutes(pickedPlan ?? todayDay, pace, minutes))].filter(Boolean).join(' · ')}
+        title={(pickedPlan ?? todayDay).title.split(':')[0]!.trim()}
+        sub={daySummary(pickedPlan ?? todayDay)}
+        barKg={firstBarKg(pickedPlan ?? todayDay)}
+        action={{ label: sameAsRunning((pickedPlan ?? todayDay).title) ? 'Вернуться к тренировке' : 'Начать', icon: 'play', onClick: () => { if (pickedDay) pickDay(pickedDay); else void startToday(); } }}
+        days={dayChips}
         onOpen={() => setDayPreview(true)}
       />
     );
@@ -341,17 +385,20 @@ function ClientHomeInner() {
       <GymCard
         {...weekProps}
         ariaLabel="Сегодня отдых — ближайшая тренировка"
-        tag="Сегодня отдых"
-        title={restHero.day.title.split(':')[0]!.trim()}
-        barKg={firstBarKg(restHero.day)}
-        sub={`следующая — ${fmtWhen(restHero.session.scheduledAt)}`}
-        action={{ label: 'Сделать сегодня', ghost: true, onClick: () => void startPlanned(restHero.session.id) }}
-        corner={corner}
+        tag={pickedTag ?? 'Сегодня отдых'}
+        title={(pickedPlan ?? restHero.day).title.split(':')[0]!.trim()}
+        barKg={firstBarKg(pickedPlan ?? restHero.day)}
+        sub={pickedPlan ? daySummary(pickedPlan) : `следующая — ${fmtWhen(restHero.session.scheduledAt)}`}
+        action={{ label: sameAsRunning((pickedPlan ?? restHero.day).title) ? 'Вернуться к тренировке' : 'Сделать сегодня', ghost: true, onClick: () => { if (pickedDay) pickDay(pickedDay); else void startPlanned(restHero.session.id, restHero.day.title); } }}
+        days={dayChips}
         onOpen={() => setDayPreview(true)}
       />
     );
   } else if (scheduled) {
     hero = <GymCard {...weekProps} ariaLabel="Сегодня отдых" tag="Сегодня отдых" title="Мышцы растут, пока ты отдыхаешь" />;
+  } else if (programFailed && program === undefined) {
+    // сервер не ответил — это не «программы нет»: иначе человек составил бы новую поверх своей
+    hero = <LoadError error={programError} what="программу" onRetry={() => void refetchProgram()} />;
   } else if (programReady) {
     // программы нет: занимающемуся сам её составит ИИ; клиент тренера может составить сам —
     // тренер увидит и поправит (владелец 19.10.2026), назначит свою — она заменит эту
@@ -372,21 +419,21 @@ function ClientHomeInner() {
   const goal = momentum ? Math.max(momentum.week.goal, momentum.week.done) : 0;
   const trainingRing: Ring | null = momentum && goal > 0 ? {
     key: 'week', label: 'Тренировки', tone: 'red',
-    value: <>{momentum.week.done}<small>/{goal}</small></>,
+    value: <><Odometer value={momentum.week.done} decorative /><small>/{goal}</small></>,
     frac: momentum.week.done / goal,
     aria: `Тренировки на этой неделе: ${momentum.week.done} из ${goal} — открыть план`,
     onClick: toPlan,
   } : null;
   const readinessRing: Ring | null = avg != null ? {
     key: 'ready', label: 'Готовность', tone: 'green',
-    value: <>{avg}<small>%</small></>,
+    value: <><Odometer value={avg} decorative /><small>%</small></>,
     frac: avg / 100,
     aria: `Готовность мышц ${avg} процентов — открыть карту тела`,
     onClick: () => { haptics.selection(); show('body', { clientId }); },
   } : null;
   const habitsRing: Ring | null = habits ? {
     key: 'habits', label: 'Привычки', tone: 'yellow',
-    value: <>{habits.done}<small>/{habits.total}</small></>,
+    value: <><Odometer value={habits.done} decorative /><small>/{habits.total}</small></>,
     frac: habits.total ? habits.done / habits.total : 0,
     aria: `Привычки: отмечено ${habits.done} из ${habits.total} — перейти к привычкам`,
     onClick: () => { haptics.selection(); document.querySelector('[data-tour="habits"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); },
@@ -446,9 +493,12 @@ function ClientHomeInner() {
       <>
         <h2 className="board-title">Питание</h2>
         <NutritionBoard clientId={clientId} offset={0} onOpen={openFood} onLog={logFood} />
+        {/* вчерашний приём — одним касанием прямо с главной (R05.3) */}
+        <YesterdayMeals clientId={clientId} />
       </>
     ),
     water: <WaterBlock clientId={clientId} />,
+    weight: <HomeWeightBlock clientId={clientId} />,
     habits: (
       <div data-tour="habits">
         {/* привычки дня — есть что отметить каждый день, а не только в дни тренировок */}
@@ -537,7 +587,20 @@ function ClientHomeInner() {
           {checkInRingSheet}
           {shownBlocks[0] && <div className="air">{blocks[shownBlocks[0]]}</div>}
 
-          {todayDay && dayPreview && (
+          {pickedPlan && pickedDay && dayPreview && (
+            <DayPreview
+              day={pickedPlan}
+              dayNumber={pickedDay.day}
+              week={pickedDay.week}
+              phase={program?.weeks.find((w) => w.week === pickedDay.week)?.phase ?? null}
+              minutes={minutes}
+              clientId={clientId}
+              canSwap={isSelf}
+              onStart={() => { setDayPreview(false); pickDay(pickedDay); }}
+              onClose={() => setDayPreview(false)}
+            />
+          )}
+          {!pickedPlan && todayDay && dayPreview && (
             <DayPreview
               day={todayDay}
               dayNumber={booked ? booked.day : todayIdx + 1}
@@ -550,7 +613,7 @@ function ClientHomeInner() {
               onClose={() => setDayPreview(false)}
             />
           )}
-          {!todayDay && restHero && dayPreview && (
+          {!pickedPlan && !todayDay && restHero && dayPreview && (
             <DayPreview
               day={restHero.day}
               dayNumber={restHero.session.day}
@@ -559,11 +622,10 @@ function ClientHomeInner() {
               minutes={minutes}
               clientId={clientId}
               canSwap={isSelf}
-              onStart={() => { setDayPreview(false); void startPlanned(restHero.session.id); }}
+              onStart={() => { setDayPreview(false); void startPlanned(restHero.session.id, restHero.day.title); }}
               onClose={() => setDayPreview(false)}
             />
           )}
-          <ProgramDayPickSheet open={dayPick} onClose={() => setDayPick(false)} days={pickDays} onPick={pickDay} shownLabel={booked ? 'сегодня по расписанию' : 'следующая по расписанию'} onWholeProgram={() => { setDayPick(false); go('/me/program', 'tab'); }} />
 
           {/* последнее сообщение тренера — касание открывает переписку */}
           {!isSelf && lastNote && (

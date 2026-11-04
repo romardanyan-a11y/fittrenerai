@@ -17,3 +17,4 @@ export * from './curated-technique.js';
 export * from './volume-landmarks.js';
 export * from './habits.js';
 export * from './book-programs.js';
+export * from './glossary.js';

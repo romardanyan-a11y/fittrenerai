@@ -5,35 +5,52 @@ import heroPlatesWebp from '../../assets/plates/hero-plates.webp';
 import heroPlatesPng from '../../assets/plates/hero-plates.png';
 
 const W = 1080;
-const MAX_H = 1500;
+const MAX_H = 1900;
 const STORY_H = 1920;
 /** поле кадра и внутреннее поле карточек */
 export const PAD = 48;
 const IN = 56;
 
 /**
- * Цвета мира для картинок в Telegram — светлая тема «Мела и грифа» с цветами блинов
- * (DESIGN.md, Plate Palette): меловой белый фон, белые карточки, тушь текста. Цвет —
- * по смыслу блина: карточка-шапка как карточка дня на главной (зелёная — сделано,
- * красная — главное), рекорды — жёлтым, рост — «готов» для текста.
+ * Цвета картинок в Telegram — облик «Монохром» (DESIGN.md, 02.11.2026): ровный серый фон,
+ * белые карточки, серые подложки, текст тушью. Шапка — тушью с блинами настоящих цветов
+ * (единственное яркое место кадра). Цвет только по смыслу: зелёный — прирост, жёлтый —
+ * рекорды, тон «устал» — спад. Красных и зелёных шапок больше нет.
  */
 export const CARD = {
-  chalk: '#f7f7f6',
+  /** фон кадра — как фон приложения (--bg светлой темы) */
+  chalk: '#f1f1f0',
   white: '#ffffff',
-  well: '#f0f0ee',
-  ink: '#171819',
-  ink2: '#414446',
-  ink3: '#626466',
-  heroRed: '#d92827',
-  heroGreen: '#1d7f46',
-  good: '#1e6e31',
+  /** подложка (--surface-2) */
+  well: '#e9e9e7',
+  /** тушь (--text светлой темы) и заливка шапки */
+  ink: '#15161a',
+  ink2: '#3c3e44',
+  ink3: '#5c5e65',
+  /** шапка-карточка */
+  hero: '#15161a',
+  /** прирост — «готов» для текста на белом */
+  good: '#1e7f45',
+  tintGreen: '#e6f4eb',
+  /** спад — тон «устал» */
   tired: '#b32a22',
+  /** рекорды */
+  record: '#f0b429',
   yellowText: '#8a5b00',
   tintYellow: '#fdf4dc',
-  tintGreen: '#e6f4eb',
 } as const;
-export const UI_FONT = 'Moderustic, system-ui, -apple-system, sans-serif';
-const TITLE_FONT = "'Fira Sans Condensed', Moderustic, system-ui, sans-serif";
+/** Onest — шрифт приложения; системный — только пока файл не доехал. */
+export const UI_FONT = "Onest, system-ui, -apple-system, 'Segoe UI', sans-serif";
+
+/** Шрифт холста: начертание и размер в пикселях. */
+export const f = (weight: number, size: number) => `${weight} ${size}px ${UI_FONT}`;
+
+/** Плотный трекинг заголовка, где холст умеет letterSpacing (Chrome, Safari 17+). */
+export function setTracking(ctx: CanvasRenderingContext2D, px: number): void {
+  try {
+    (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = `${px}px`;
+  } catch { /* старый webview — без трекинга */ }
+}
 
 /** Высота карточки-шапки — как карточка дня на главной (около трети кадра). */
 export const HERO_H = 600;
@@ -71,11 +88,12 @@ export function wrapText(ctx: CanvasRenderingContext2D, text: string, x: number,
  */
 export async function loadCardFonts(): Promise<void> {
   if (typeof document === 'undefined' || !('fonts' in document)) return;
+  const sample = 'Верх тела Подходы 0123456789 Setly Личные рекорды';
   const all = Promise.all([
-    document.fonts.load(`900 120px 'Fira Sans Condensed'`, 'ВЕРХ ТЕЛА'),
-    document.fonts.load('800 84px Moderustic', 'Подходы 0123456789'),
-    document.fonts.load('700 34px Moderustic', 'Личные рекорды'),
-    document.fonts.load('500 28px Moderustic', 'подходы'),
+    document.fonts.load(`800 120px Onest`, sample),
+    document.fonts.load(`700 84px Onest`, sample),
+    document.fonts.load(`600 34px Onest`, sample),
+    document.fonts.load(`500 28px Onest`, sample),
   ]).catch(() => undefined);
   await Promise.race([all, new Promise((r) => setTimeout(r, 3000))]);
 }
@@ -121,11 +139,11 @@ export function whiteCard(ctx: CanvasRenderingContext2D, x: number, y: number, w
 }
 
 /**
- * Карточка-шапка — как карточка дня на главной (Day Card): заливка блина со скруглением,
- * блины справа за краем с тенью. Пропорции — от главной: ширина карточки ≈ 93,7 cw,
- * блины высотой 82 % карточки, на 24 cw правее и 7 cw ниже края.
+ * Карточка-шапка: тушь (графит) со скруглением, блины справа за краем с тенью. Пропорции —
+ * от главной: ширина карточки ≈ 93,7 cw, блины высотой 82 % карточки, на 24 cw правее и
+ * 7 cw ниже края. Блины — настоящих цветов: на этом кадре они единственное яркое.
  */
-export function drawHeroCard(ctx: CanvasRenderingContext2D, plates: HTMLImageElement | null, x: number, y: number, w: number, h: number, fill: string) {
+export function drawHeroCard(ctx: CanvasRenderingContext2D, plates: HTMLImageElement | null, x: number, y: number, w: number, h: number, fill: string = CARD.hero) {
   const cw = w / 93.7;
   ctx.save();
   roundRect(ctx, x, y, w, h, 56);
@@ -135,7 +153,7 @@ export function drawHeroCard(ctx: CanvasRenderingContext2D, plates: HTMLImageEle
   if (plates) {
     const ph = h * 0.82;
     const pw = ph * (plates.naturalWidth / plates.naturalHeight);
-    ctx.shadowColor = fill === CARD.heroRed ? 'rgba(40, 0, 0, 0.45)' : 'rgba(0, 0, 0, 0.35)';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
     ctx.shadowBlur = cw * 4;
     ctx.shadowOffsetX = -cw * 2;
     ctx.shadowOffsetY = cw * 2;
@@ -145,39 +163,51 @@ export function drawHeroCard(ctx: CanvasRenderingContext2D, plates: HTMLImageEle
 }
 
 /**
- * Текст карточки-шапки, прижатый к низу: подпись → название сжатым чёрным начертанием
- * прописными → строка деталей. Название держится левее блинов (66 % ширины); длинное
- * слово уменьшает весь заголовок, но не меньше 0,62. Сверху слева — знак приложения.
+ * Текст карточки-шапки, прижатый к низу: подпись → название Onest 700 обычными словами →
+ * строка деталей. Название держится левее блинов (56 % ширины); длинное слово уменьшает
+ * весь заголовок, но не меньше 0,6. Сверху слева — знак приложения.
  */
 export function drawHeroText(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, t: { kicker: string; title: string; meta?: string | null }) {
   const left = x + IN;
-  const maxW = w * 0.66;
+  // Onest шире прежнего сжатого начертания: колонка текста уже, чтобы не заходить на блины
+  const maxW = w * 0.56;
   ctx.fillStyle = '#fff';
-  ctx.font = `800 36px ${UI_FONT}`;
+  ctx.font = f(650, 36);
   ctx.fillText(APP_NAME, left, y + IN + 30);
 
   let bottom = y + h - IN;
   if (t.meta) {
-    ctx.font = `600 30px ${UI_FONT}`;
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
-    ctx.fillText(fit(ctx, t.meta, w * 0.62), left, bottom);
+    ctx.font = f(500, 30);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+    ctx.fillText(fit(ctx, t.meta, w * 0.56), left, bottom);
     bottom -= 64;
   }
-  const upper = t.title.toUpperCase();
-  let size = 128;
-  ctx.font = `900 ${size}px ${TITLE_FONT}`;
-  const longest = Math.max(...upper.split(' ').map((word) => ctx.measureText(word).width));
-  if (longest > maxW) {
-    size = Math.round(size * Math.max(0.62, maxW / longest));
-    ctx.font = `900 ${size}px ${TITLE_FONT}`;
+  const title = t.title.trim();
+  // длинное название уменьшаем целиком, пока не уложится в три строки; не помогло — многоточие
+  let size = 112;
+  let lines: string[] = [];
+  for (;;) {
+    ctx.font = f(700, size);
+    setTracking(ctx, -size * 0.025);
+    const longest = Math.max(...title.split(' ').map((word) => ctx.measureText(word).width));
+    lines = splitLines(ctx, title, maxW);
+    // подпись над названием не должна наезжать на знак приложения
+    const kickerTop = bottom - (Math.min(lines.length, 3) - 1) * size * 1.02 - size * 0.74 - 22 - 26;
+    if ((longest <= maxW && lines.length <= 3 && kickerTop > y + IN + 30 + 14) || size <= 56) break;
+    size -= 4;
   }
-  const lines = splitLines(ctx, upper, maxW).slice(0, 3);
-  const lh = size * 0.86;
+  if (lines.length > 3) {
+    lines = lines.slice(0, 3);
+    lines[2] = fit(ctx, `${lines[2]}…`, maxW);
+  }
+  lines = lines.map((line) => fit(ctx, line, maxW));
+  const lh = size * 1.02;
   ctx.fillStyle = '#fff';
   lines.forEach((line, i) => ctx.fillText(line, left, bottom - (lines.length - 1 - i) * lh));
-  const top = bottom - (lines.length - 1) * lh - size * 0.84;
-  ctx.font = `700 30px ${UI_FONT}`;
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+  setTracking(ctx, 0);
+  const top = bottom - (lines.length - 1) * lh - size * 0.74;
+  ctx.font = f(600, 30);
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
   ctx.fillText(t.kicker, left, top - 22);
 }
 
@@ -238,9 +268,33 @@ export function finishCanvas(content: HTMLCanvasElement, height: number, story =
 const comma = (n: number) => String(n).replace('.', ',');
 
 /**
+ * Отпечаток на холсте: те же столбики, что в «Итоге». Столбик держится не тоньше 4 px, а зазоры
+ * ужимаются: 60 подходов всё равно должны влезть в ширину карточки.
+ */
+export function drawWorkoutPrint(ctx: CanvasRenderingContext2D, print: NonNullable<WorkoutReport['print']>, x: number, y: number, w: number, h: number) {
+  const bars = print.bars;
+  if (!bars.length) return;
+  const breaks = bars.filter((b, i) => i > 0 && bars[i - 1]!.exercise !== b.exercise).length;
+  const dense = bars.length > 28;
+  const gap = dense ? 4 : 8;
+  const extra = dense ? 8 : 18;
+  const room = w - gap * (bars.length - 1) - extra * breaks;
+  const barW = Math.min(80, Math.max(4, room / bars.length));
+  let cx = x;
+  bars.forEach((b, i) => {
+    if (i > 0 && bars[i - 1]!.exercise !== b.exercise) cx += extra;
+    const bh = Math.max(8, b.h * h);
+    roundRect(ctx, cx, y + h - bh, barW, bh, Math.min(8, barW / 2));
+    ctx.fillStyle = b.record ? CARD.record : CARD.ink;
+    ctx.fill();
+    cx += barW + gap;
+  });
+}
+
+/**
  * Рисует открытку-итог тренировки на офскрин-канвасе — для отправки в Telegram
- * (item Ф4.4.7). Облик — как «Сегодня сделано» на главной: зелёная карточка с блинами,
- * под ней цифры тушью на белых карточках, рекорды — жёлтым («рекорды»). Высота — по
+ * (item Ф4.4.7). Облик «Монохром»: шапка тушью с блинами, под ней цифры
+ * тушью на белых карточках, рекорды — жёлтым («рекорды»). Высота — по
  * содержимому (пустого мелового низа нет); для истории — тот же кадр по центру 9:16.
  */
 export async function renderReportCard(report: WorkoutReport, opts: { story?: boolean } = {}): Promise<Blob> {
@@ -254,8 +308,10 @@ export async function renderReportCard(report: WorkoutReport, opts: { story?: bo
 
   const date = new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
   const streak = report.streakWeeks > 1 ? `${report.streakWeeks} ${pluralRu(report.streakWeeks, 'неделя', 'недели', 'недель').replace(/^\S+ /, '')} подряд` : null;
-  const heroH = report.prs.length > 0 ? 560 : HERO_H;
-  drawHeroCard(ctx, plates, PAD, PAD, inner, heroH, CARD.heroGreen);
+  const hasPrint = !!report.print?.bars.length;
+  // отпечаток — главное на открытке: шапка уступает ему место
+  const heroH = hasPrint ? 440 : report.prs.length > 0 ? 560 : HERO_H;
+  drawHeroCard(ctx, plates, PAD, PAD, inner, heroH);
   drawHeroText(ctx, PAD, PAD, inner, heroH, { kicker: 'Тренировка сделана', title: report.title, meta: [date, streak].filter(Boolean).join(' · ') });
 
   const kpis: [string, string][] = [
@@ -273,31 +329,48 @@ export async function renderReportCard(report: WorkoutReport, opts: { story?: bo
   const tileW = (inner - gap * (cols - 1)) / cols;
   const tileH = 168;
   let y = PAD + heroH + gap;
+  if (hasPrint) {
+    const printH = 260;
+    const cardH = printH + 92 + (report.prs.length ? 44 : 0) + IN;
+    whiteCard(ctx, PAD, y, inner, cardH);
+    ctx.fillStyle = CARD.ink2;
+    ctx.font = f(600, 30);
+    ctx.fillText('Отпечаток тренировки', PAD + IN, y + 68);
+    drawWorkoutPrint(ctx, report.print!, PAD + IN, y + 92, inner - IN * 2, printH);
+    if (report.prs.length) {
+      ctx.fillStyle = CARD.ink3;
+      ctx.font = f(500, 26);
+      ctx.fillText('Жёлтый столбик — рекорд', PAD + IN, y + 92 + printH + 44);
+    }
+    y += cardH + gap;
+  }
   kpis.forEach(([val, label], i) => {
     const x = PAD + (i % cols) * (tileW + gap);
     const ty = y + Math.floor(i / cols) * (tileH + gap);
     whiteCard(ctx, x, ty, tileW, tileH);
     ctx.fillStyle = CARD.ink;
-    ctx.font = `800 ${cols === 3 ? 68 : 76}px ${UI_FONT}`;
+    ctx.font = f(700, cols === 3 ? 68 : 76);
+    setTracking(ctx, -2);
     ctx.fillText(val, x + 40, ty + 92);
+    setTracking(ctx, 0);
     ctx.fillStyle = CARD.ink2;
-    ctx.font = `500 28px ${UI_FONT}`;
+    ctx.font = f(500, 28);
     ctx.fillText(label, x + 40, ty + 134);
   });
   y += Math.ceil(kpis.length / cols) * (tileH + gap);
 
   if (report.prs.length > 0) {
     // высоту карточки рекордов узнаём, только разложив строки
-    ctx.font = `500 30px ${UI_FONT}`;
-    const rows = report.prs.slice(0, 4).map((pr) => splitLines(ctx, `${pr.exercise} — ${comma(pr.e1rm)} кг на раз`, inner - IN * 2));
+    ctx.font = f(500, 30);
+    const rows = report.prs.slice(0, hasPrint ? 3 : 4).map((pr) => splitLines(ctx, `${pr.exercise} — ${comma(pr.e1rm)} кг на раз`, inner - IN * 2));
     const cardH = IN + 64 + 24 + rows.reduce((s, r) => s + r.length * 42 + 8, 0) + IN - 24;
     whiteCard(ctx, PAD, y, inner, cardH);
     iconBadge(ctx, 'trophy', PAD + IN + 32, y + IN + 32, 64, CARD.tintYellow, CARD.yellowText);
     ctx.fillStyle = CARD.ink;
-    ctx.font = `800 34px ${UI_FONT}`;
+    ctx.font = f(650, 34);
     ctx.fillText(report.prs.length === 1 ? 'Личный рекорд' : `Личные рекорды · ${report.prs.length}`, PAD + IN + 88, y + IN + 44);
     let ry = y + IN + 64 + 24 + 30;
-    ctx.font = `500 30px ${UI_FONT}`;
+    ctx.font = f(500, 30);
     ctx.fillStyle = CARD.ink2;
     for (const lines of rows) {
       for (const line of lines) { ctx.fillText(line, PAD + IN, ry); ry += 42; }

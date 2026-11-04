@@ -11,6 +11,7 @@ import { Panel, Card, Button, Stepper, SectionTitle, ListCard, ListRow } from '.
 import { TrendChart } from '../../components/TrendChart.js';
 import { SwipeToDelete } from '../../components/SwipeToDelete.js';
 import { Icon, type IconName } from '../../components/Icon.js';
+import { QuickWeight } from '../../components/BodyWeightCard.js';
 
 /** Иконки для стандартных зон; у своих зон — общая линейка. */
 const ZONE_ICONS: Record<string, IconName> = { weightKg: 'scale' };
@@ -78,10 +79,12 @@ export function MeasurePanel({ clientId: ownId, embedded }: { clientId?: string;
   useEffect(() => {
     if (seeded.current || zones.length === 0 || !historyReady) return;
     seeded.current = true;
-    const last = history[0];
-    setForm(Object.fromEntries(zones.map((z) => [
-      z.key, (last ? zoneValue(last, z.key) : null) ?? zoneDefault(z.key),
-    ])));
+    // по каждой зоне — её последнее значение: запись одного веса не должна сбросить обхваты
+    // к заглушкам, иначе «Сохранить замер» записал бы грудь 100 см
+    setForm(Object.fromEntries(zones.map((z) => {
+      const last = history.find((m) => zoneValue(m, z.key) != null);
+      return [z.key, (last ? zoneValue(last, z.key) : null) ?? zoneDefault(z.key)];
+    })));
   }, [history, zones, historyReady]);
 
   // новая зона появилась в наборе — сразу даём ей стартовое значение
@@ -157,6 +160,14 @@ export function MeasurePanel({ clientId: ownId, embedded }: { clientId?: string;
   const body = (
     <>
       <input ref={photoInputRef} type="file" accept="image/*" capture="environment" hidden onChange={onPickPhoto} />
+      {/* вес пишут чаще обхватов: прошлое значение уже в поле, одно касание. Внутри «Прогресса»
+          та же строка стоит в карточке «Вес тела» прямо над замерами */}
+      {!embedded && (
+        <Card style={{ marginBottom: 12 }}>
+          <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-dim)', marginBottom: 10 }}>Вес сегодня</div>
+          <QuickWeight clientId={clientId} onSaved={(kg) => setForm((f) => ({ ...f, weightKg: kg }))} />
+        </Card>
+      )}
       <Card>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
           <span style={{ fontSize: 14, fontWeight: 600, color: 'var(--text-dim)' }}>
@@ -307,9 +318,8 @@ function MeasureRow({ m, prev, zones, first, onDelete }: { m: BodyMeasurement; p
   const w = m.weightKg;
   const pw = prev?.weightKg ?? null;
   const delta = w != null && pw != null ? Math.round((w - pw) * 10) / 10 : null;
-  // weight-loss feel: lower weight = green (−), higher = red (+)
-  const down = delta != null && delta < 0;
-  const deltaColor = delta == null ? 'var(--text-mute)' : down ? 'var(--ready)' : delta > 0 ? 'var(--fatigued)' : 'var(--text-mute)';
+  // без цвета: кому-то +0,3 кг — беда, а кому-то цель; красный только у беды, а колебания воды ею не бывают
+  const deltaColor = 'var(--text-mute)';
   const deltaText = delta == null ? '—' : delta === 0 ? '0' : `${delta > 0 ? '+' : '−'}${String(Math.abs(delta)).replace('.', ',')}`;
 
   return (

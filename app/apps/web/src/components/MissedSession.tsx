@@ -77,14 +77,14 @@ export function MissedSessionCard({ clientId, program, mineOnly = false }: {
       </div>
       {/* три в ряд; на узком телефоне «Пропустить» не влезала в треть — переносятся во второй ряд */}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
-        <Button variant="surface" disabled={busy} onClick={() => void run({ action: 'done' }, 'Отмечено: сделана')} style={{ flex: '1 1 88px', minHeight: 44, padding: '0 10px', fontSize: 14, borderRadius: 999 }}>
+        <Button variant="surface" disabled={busy} onClick={() => void run({ action: 'done' }, 'Отмечено: сделана')} style={{ flex: '1 1 104px', minHeight: 44, padding: '0 10px', fontSize: 14, borderRadius: 999 }}>
           <Icon name="check" size={15} strokeWidth={2.6} style={{ color: 'var(--plate-green-text)' }} />
           Сделал
         </Button>
-        <Button variant="surface" disabled={busy} onClick={() => void run({ action: 'skip' }, 'Пропущена')} style={{ flex: '1 1 88px', minHeight: 44, padding: '0 10px', fontSize: 14, borderRadius: 999 }}>
+        <Button variant="surface" disabled={busy} onClick={() => void run({ action: 'skip' }, 'Пропущена')} style={{ flex: '1 1 104px', minHeight: 44, padding: '0 10px', fontSize: 14, borderRadius: 999 }}>
           Пропустить
         </Button>
-        <Button variant="surface" disabled={busy} onClick={() => { haptics.selection(); setMoveOpen(true); }} style={{ flex: '1 1 88px', minHeight: 44, padding: '0 10px', fontSize: 14, borderRadius: 999 }}>
+        <Button variant="surface" disabled={busy} onClick={() => { haptics.selection(); setMoveOpen(true); }} style={{ flex: '1 1 104px', minHeight: 44, padding: '0 10px', fontSize: 14, borderRadius: 999 }}>
           Перенести
         </Button>
       </div>

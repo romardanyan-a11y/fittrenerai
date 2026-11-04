@@ -60,9 +60,33 @@ export function readClientInviteCode(code: string): string | null {
   return got.length === want.length && crypto.timingSafeEqual(got, want) ? id : null;
 }
 
-/** inv — клиентский инвайт тренера, ref — «приведи тренера», fr — «позови друга» у занимающегося сам. */
-export function makeShortCode(kind: 'inv' | 'ref' | 'fr', id: string): string {
-  return `${kind}_${packId(id)}${sign(kind, id)}`;
+/** Подпись с учётом версии: версия 0 — та же, что раньше, поэтому разосланные ссылки продолжают работать. */
+const signVersion = (kind: string, id: string, version: number) => sign(kind, version > 0 ? `${id}#${version}` : id);
+
+/**
+ * inv — клиентский инвайт тренера, ref — «приведи тренера», fr — «позови друга» у занимающегося сам.
+ * version — версия приглашения в кабинете тренера: «Сменить ссылку» её увеличивает, и старые коды
+ * больше ни к чему не подходят. Сама версия в код не кладётся: длина прежняя, в лимит Telegram.
+ */
+export function makeShortCode(kind: 'inv' | 'ref' | 'fr', id: string, version = 0): string {
+  return `${kind}_${packId(id)}${signVersion(kind, id, version)}`;
+}
+
+/** Кто в коде и подходит ли подпись к версии, которая сейчас записана у тренера. */
+export function readVersionedCode(kind: 'inv', code: string): { id: string; signedFor(version: number): boolean } | null {
+  if (!code.startsWith(`${kind}_`) || code.includes('.')) return null;
+  const body = code.slice(kind.length + 1);
+  if (body.length <= SIG_LEN) return null;
+  const id = unpackId(body.slice(0, -SIG_LEN));
+  if (!id) return null;
+  const got = Buffer.from(body.slice(-SIG_LEN));
+  return {
+    id,
+    signedFor(version) {
+      const want = Buffer.from(signVersion(kind, id, version));
+      return got.length === want.length && crypto.timingSafeEqual(got, want);
+    },
+  };
 }
 
 /** id из короткого кода или null (чужой вид кода, битая подпись, старый длинный формат). */

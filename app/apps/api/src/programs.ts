@@ -17,17 +17,18 @@ import {
   type GeneratedWorkout, type GeneratedPlan, type ProgramDay, type ProgramExercise,
   isTimedExercise, timedSeconds,
 } from '@fit/shared';
+import { adaptProgram as adaptPlan, applyAdapt, type AdaptSession } from '@fit/domain';
 import { BASE_WEIGHTS, EXERCISES, isCoreExercise, isCommonExercise, popularRank, bookProgram, BOOK_NAME } from '@fit/shared/data';
 import { z } from 'zod';
-import { ok, fail, ctx, canAccessClient, ownClientId, type Ctx } from './http.js';
+import { ok, fail, ctx, canAccessClient, canEditProgram, isCoach, ownClientId, type Ctx } from './http.js';
 import { mediaIdFor, programDto, PROGRAM_BODY_LIMIT, GIFS_ON } from './features.js';
-import { checkAndCountUsage } from './entitlements.js';
+import { checkAndCountUsage, refundUsage } from './entitlements.js';
 import { track } from './analytics.js';
 import { tgCall, openAppKeyboard } from './telegram-bot.js';
 import { localDate } from './time.js';
 import { countsForProgress } from './gyms.js';
-import { scheduleProgram, unscheduleProgram, carryScheduleToNewProgram, scheduledProgramWeek } from './program-schedule.js';
-import { generateMicrocycleAI, type AiCallMeta, type GenerateContext, type MicrocycleCandidate } from './ai.js';
+import { scheduleProgram, unscheduleProgram, carryScheduleToNewProgram, scheduledProgramWeek, firstSlotDate } from './program-schedule.js';
+import { generateMicrocycleAI, programAdaptAI, type AiCallMeta, type GenerateContext, type MicrocycleCandidate } from './ai.js';
 import { guardedParts, riskyForParts, softenForGuard, normMuscle, pickIsolationFor, exercisesForMinutes, GUARD_PART_RU } from '@fit/domain';
 
 /**
@@ -50,19 +51,6 @@ const parse = <S extends z.ZodTypeAny>(schema: S, body: unknown): z.infer<S> | n
   return r.success ? r.data : null;
 };
 const BAD = () => fail('BAD_REQUEST', 'Некорректные данные запроса');
-const isCoach = (c: Ctx) => c.role === 'owner' || c.role === 'coach';
-
-/**
- * Клиент тренера может составить программу себе сам (владелец 19.10.2026: «тренер увидит,
- * исправит, если что»): только на своей карточке и только пока программы нет или она его
- * собственная (meta.by === 'client'). Программу, которую назначил тренер, клиент не перепишет.
- */
-async function canEditProgram(c: Ctx, clientId: string): Promise<boolean> {
-  if (isCoach(c)) return true;
-  if (c.role !== 'client' || (await ownClientId(c)) !== clientId) return false;
-  const p = await prisma.clientProgram.findFirst({ where: { tenantId: c.tenantId, clientId }, select: { meta: true } });
-  return !p || (p.meta as { by?: string } | null)?.by === 'client';
-}
 
 /** Дома нет штанги и тренажёров — тот же список, что в features.ts/server.ts. */
 const HOME_EQUIPMENT = [
@@ -1616,6 +1604,133 @@ export function registerPrograms(app: FastifyInstance) {
       return fail(r.error, r.error === 'PROGRAM_NOT_FOUND' ? 'нет активной программы' : 'not found');
     }
     return ok(r);
+  });
+
+  /* ---- подстроить идущую программу: новые дни, веса по факту, заметки (domain/program-adapt.ts) ---- */
+  const AdaptSchema = z.object({
+    weekdays: z.array(z.number().int().min(0).max(6)).min(1).max(7),
+    optionalDays: z.array(z.number().int().min(1).max(7)).max(6),
+    time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
+    tz: z.string().max(64).optional(),
+    /** какие правки весов принять; нет — все */
+    weights: z.array(z.string().max(64)).max(200).optional(),
+  });
+  async function adaptPreview(tenantId: string, clientId: string, body: z.infer<typeof AdaptSchema>, now = new Date()) {
+    const program = await prisma.clientProgram.findFirst({ where: { tenantId, clientId } });
+    if (!program) return null;
+    const weeks = program.plan as ProgramWeek[];
+    const old = program.schedule as { time?: string; tz?: string | null } | null;
+    const time = body.time ?? old?.time ?? '18:00';
+    const tz = body.tz ?? old?.tz ?? null;
+    const weekdays = [...new Set(body.weekdays)];
+    const startDate = firstSlotDate(weekdays, time, tz, now);
+    const done = await prisma.workout.findMany({
+      where: {
+        tenantId, clientId, status: 'completed', programWeek: { not: null },
+        OR: [{ completedAt: { gte: program.createdAt } }, { source: 'import' }],
+      },
+      orderBy: { completedAt: 'desc' },
+      select: { programWeek: true, programDay: true },
+    });
+    const ids = [...new Set(weeks.flatMap((w) => w.days.flatMap((d) => d.exercises.map((e) => e.exerciseId))))];
+    const [catalog, sets, noted] = await Promise.all([
+      prisma.exercise.findMany({ where: { id: { in: ids } }, select: { id: true, muscles: { select: { involvement: true, muscleGroup: { select: { slug: true } } } } } }),
+      prisma.workoutSet.findMany({
+        where: {
+          tenantId, completed: true, actualWeightKg: { gt: 0 }, actualReps: { gt: 0 },
+          workoutExercise: { exerciseId: { in: ids }, workout: { clientId, status: 'completed', completedAt: { gte: new Date(now.getTime() - 120 * 86_400_000) } } },
+        },
+        select: { actualWeightKg: true, actualReps: true, rpe: true, workoutExercise: { select: { exerciseId: true, workoutId: true, workout: { select: { completedAt: true } } } } },
+        take: 3000,
+      }),
+      prisma.workoutExercise.findMany({
+        where: { tenantId, exerciseId: { in: ids }, notes: { not: null }, workout: { clientId, status: 'completed' } },
+        select: { exerciseId: true, notes: true, exercise: { select: { nameRu: true } }, workout: { select: { completedAt: true } } },
+        orderBy: { workout: { completedAt: 'desc' } },
+        take: 30,
+      }),
+    ]);
+    const muscles = new Map(catalog.map((e) => [e.id, {
+      primary: e.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug),
+      secondary: e.muscles.filter((m) => m.involvement !== 'primary').map((m) => m.muscleGroup.slug),
+    }]));
+    // лучший подход каждой тренировки по упражнению, свежие первыми
+    const best = new Map<string, AdaptSession>();
+    for (const s of sets) {
+      const at = s.workoutExercise.workout.completedAt;
+      if (!at) continue;
+      const key = `${s.workoutExercise.exerciseId}:${s.workoutExercise.workoutId}`;
+      const row: AdaptSession = { at: at.toISOString(), weight: Number(s.actualWeightKg), reps: s.actualReps ?? 0, rpe: s.rpe == null ? null : Number(s.rpe) };
+      const cur = best.get(key);
+      if (!cur || e1rmFromSet(row.weight, row.reps) > e1rmFromSet(cur.weight, cur.reps)) best.set(key, row);
+    }
+    const history: Record<string, AdaptSession[]> = {};
+    for (const [key, row] of best) (history[key.split(':')[0]!] ??= []).push(row);
+    for (const list of Object.values(history)) list.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+    const last = done[0];
+    const preview = adaptPlan({
+      weeks,
+      lastDone: last ? { week: last.programWeek!, day: last.programDay! } : null,
+      doneDays: [...new Set(done.map((w) => `${w.programWeek}:${w.programDay}`))],
+      weekdays, optionalDays: body.optionalDays,
+      startWeekday: new Date(`${startDate}T12:00:00Z`).getUTCDay(),
+      musclesOf: (id) => muscles.get(id) ?? null,
+      history,
+      notes: noted.flatMap((n) => (n.notes?.trim() && n.workout.completedAt ? [{ exerciseId: n.exerciseId, name: n.exercise.nameRu, text: n.notes.trim(), at: n.workout.completedAt.toISOString() }] : [])),
+      nowMs: now.getTime(),
+    });
+    return { program, weeks, preview, time, tz, weekdays, startDate };
+  }
+
+  app.post('/clients/:id/program/adapt/preview', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    if (!(await canEditProgram(c, id))) return fail('FORBIDDEN', 'программу ведёт тренер');
+    const body = parse(AdaptSchema, req.body);
+    if (!body) return BAD();
+    const r = await adaptPreview(c.tenantId, id, body);
+    return r ? ok(r.preview) : fail('PROGRAM_NOT_FOUND', 'нет активной программы');
+  });
+
+  app.post('/clients/:id/program/adapt/apply', async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    if (!(await canEditProgram(c, id))) return fail('FORBIDDEN', 'программу ведёт тренер');
+    const body = parse(AdaptSchema, req.body);
+    if (!body) return BAD();
+    const r = await adaptPreview(c.tenantId, id, body);
+    if (!r) return fail('PROGRAM_NOT_FOUND', 'нет активной программы');
+    if (!r.preview.ok) return fail('WEEKDAYS_MISMATCH', `Выберите ${r.preview.needDays} дн. — по дню на тренировку`);
+    const accepted = body.weights ? r.preview.weights.filter((w) => body.weights!.includes(w.exerciseId)) : r.preview.weights;
+    const plan = applyAdapt(r.weeks, r.preview, body.optionalDays, accepted);
+    await prisma.clientProgram.update({ where: { id: r.program.id }, data: { plan: plan as object[] } });
+    // будущие записи стоят с прежними названиями и порядком: снимаем и ставим заново
+    await unscheduleProgram(c.tenantId, id);
+    const scheduled = await scheduleProgram(c.tenantId, id, {
+      weekdays: r.weekdays, time: r.time, mode: 'self', startDate: r.startDate, tz: r.tz ?? undefined, restart: false,
+    });
+    if ('error' in scheduled) return fail(scheduled.error, 'не получилось поставить в расписание');
+    track('program_adapted', { userId: c.userId, props: { days: r.weekdays.length, weights: accepted.length, warnings: r.preview.warnings.length } });
+    return ok({ first: scheduled.first });
+  });
+
+  app.post('/clients/:id/program/adapt/ai', { config: { rateLimit: { max: 6, timeWindow: '1 minute' } } }, async (req) => {
+    const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+    const { id } = req.params as { id: string };
+    if (!(await canEditProgram(c, id))) return fail('FORBIDDEN', 'программу ведёт тренер');
+    const body = parse(AdaptSchema, req.body);
+    if (!body) return BAD();
+    const r = await adaptPreview(c.tenantId, id, body);
+    if (!r?.preview.ok) return fail('BAD_REQUEST', 'сначала выбери дни');
+    const client = await prisma.client.findFirst({ where: { id, tenantId: c.tenantId }, select: { fullName: true, primaryGoal: true } });
+    const usage = await checkAndCountUsage(c.tenantId, 'ai_week_review_count', 'ai_week_review_monthly_limit');
+    if (!usage.allowed) return fail('LIMIT_REACHED', `Разборы ИИ на этот месяц закончились (${usage.limit}). Новые — с 1-го числа.`);
+    const text = await programAdaptAI({ name: client?.fullName.split(' ')[0] ?? '', goal: client?.primaryGoal ?? null, preview: r.preview });
+    if (!text) {
+      await refundUsage(c.tenantId, 'ai_week_review_count');
+      return fail('AI_UNAVAILABLE', 'ИИ-тренер сейчас недоступен — подсказки выше посчитаны по твоим тренировкам');
+    }
+    return ok({ text });
   });
 
   // чем заменить упражнение дня программы — с картинками и пересчитанным весом

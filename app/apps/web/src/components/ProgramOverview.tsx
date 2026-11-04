@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import type { ClientProgram, ProgramDay } from '@fit/shared';
 import { MESO_EMPHASIS_RU, programVolumeRows, volumeBreakdown, dayForMuscle, type PrescriptionLevel, type VolumeRow } from '@fit/domain';
 import { haptics } from '../platform/telegram.js';
+import { useApp } from '../store/app.js';
 import { programWeeksSummary, type ProgramPhase } from '../lib/program.js';
 import { Card, Button } from './ui.js';
 import { Icon } from './Icon.js';
@@ -147,6 +148,7 @@ export function ProgramVolumeCard({ meta, days, shares, week, deload, edited, le
   /** добрать мышце объём: открыть «Добавить упражнение» в этом дне (номер с 0) */
   onAdd?: (muscle: string, day: number) => void;
 }) {
+  const forClient = useApp((s) => s.viewRole === 'client');
   // мышца, у которой раскрыт разбор «откуда подходы»
   const [open, setOpen] = useState<string | null>(null);
   const v = meta?.volume;
@@ -244,9 +246,13 @@ export function ProgramVolumeCard({ meta, days, shares, week, deload, edited, le
       {/* ниже нормы — одной строкой: что и как добрать */}
       {live && (() => {
         const low = rows.filter((r) => !deload && r.min > 0 && r.sets < r.min - 1);
+        // кнопка «Добавить» бывает только там, где программу можно менять: клиенту с программой тренера про неё не говорим
+        const where = forClient ? 'нажми на мышцу: видно, откуда подходы' : 'нажмите на мышцу: видно, откуда подходы';
+        const add = onAdd ? ', и можно добавить упражнение' : '';
         return low.length > 0 ? (
           <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 8, lineHeight: 1.45 }}>
-            Ниже нормы: {low.map((r) => r.label).join(', ')} — нажмите на мышцу: видно, откуда подходы, и можно добавить упражнение.
+            Ниже нормы: {low.map((r) => r.label).join(', ')} — {where}{add}.
+            {!onAdd && forClient ? ' Если нужно больше, напиши тренеру.' : ''}
           </div>
         ) : null;
       })()}

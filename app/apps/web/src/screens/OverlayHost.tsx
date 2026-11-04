@@ -1,3 +1,4 @@
+import { AdaptProgramPanel } from '../components/AdaptProgram.js';
 import { lazy, Suspense } from 'react';
 import { useOverlay } from '../store/ui.js';
 // FirstProgramScreen и так в основном файле (первый вход занимающегося сам),
@@ -47,6 +48,8 @@ const QuickStartSheet = lazy(() => import('./sheets/QuickStartSheet.js').then((m
 const CalendarSheet = lazy(() => import('./sheets/CalendarSheet.js').then((m) => ({ default: m.CalendarSheet })));
 const AvailabilityPanel = lazy(() => import('./panels/AvailabilityPanel.js').then((m) => ({ default: m.AvailabilityPanel })));
 const BookingSheet = lazy(() => import('./sheets/BookingSheet.js').then((m) => ({ default: m.BookingSheet })));
+const ExerciseStatsPanel = lazy(() => import('./panels/ExerciseStatsPanel.js').then((m) => ({ default: m.ExerciseStatsPanel })));
+const GlossaryPanel = lazy(() => import('./panels/GlossaryPanel.js').then((m) => ({ default: m.GlossaryPanel })));
 const CoachChatPanel = lazy(() => import('./panels/CoachChatPanel.js').then((m) => ({ default: m.CoachChatPanel })));
 
 /** Renders the single active panel/sheet driven by the overlay store. */
@@ -78,6 +81,7 @@ export function OverlayHost() {
       {open === 'import' && <ImportSheet />}
       {open === 'weekly-report' && <WeeklyReportSheet />}
       {open === 'week-recap' && <WeekReviewPanel />}
+      {open === 'adapt-program' && <AdaptProgramPanel />}
       {open === 'weekly-review' && <WeeklyReviewSheet />}
       {open === 'tech' && <TechniqueSheet />}
       {open === 'attach' && <AttachVideoSheet />}
@@ -94,6 +98,8 @@ export function OverlayHost() {
       {open === 'availability' && <AvailabilityPanel />}
       {open === 'booking' && <BookingSheet />}
       {open === 'newProgram' && <NewProgramOverlay />}
+      {open === 'exercise-stats' && <ExerciseStatsPanel />}
+      {open === 'glossary' && <GlossaryPanel />}
     </Suspense>
   );
 }

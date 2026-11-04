@@ -29,7 +29,7 @@ export function LoadHeatmap({
   const sessionLoad = useMemo(() => {
     const acc: Record<string, number> = {};
     for (const ex of workout?.exercises ?? []) {
-      const done = ex.sets.filter((s) => s.done);
+      const done = ex.sets.filter((s) => s.done && s.setType !== 'warmup');
       if (done.length === 0) continue;
       const effort = done.reduce((a, s) => a + rpeFactor(s.rpe ?? null) * volumeFactor(s.reps), 0);
       // Честная разбивка: жим лёжа — это не только грудь, но и трицепс с передней

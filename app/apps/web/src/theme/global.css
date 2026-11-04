@@ -1540,7 +1540,7 @@ h1.display,
 .sch-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: clamp(23px, 6.8vw, 30px);
+  font-size: var(--t-display, clamp(23px, 6.8vw, 30px));
   font-weight: 650;
   line-height: 1.05;
   letter-spacing: -0.03em;
@@ -1764,7 +1764,7 @@ h1.display,
    красной заливки. Текст белый: на всех трёх заливках держит 4,5:1. */
 .hc-hero {
   position: relative;
-  margin: calc(var(--cw) * 0.8) calc(var(--cw) * 3.13) 0;
+  margin: calc(var(--cw) * 0.8) var(--gutter, calc(var(--cw) * 3.13)) 0;
   min-height: calc(var(--cw) * 56);
   overflow: hidden;
   border-radius: max(18px, calc(var(--cw) * 4.4));
@@ -1917,7 +1917,7 @@ h1.display,
    меньше 10 px: на телефоне неделя и самочувствие стояли через 7 px, а блоки ниже через 12 —
    ритм рвался. Край общий с блоками ниже (.hc-flow) */
 .hc-card {
-  margin: max(10px, calc(var(--cw) * 1.8)) calc(var(--cw) * 3.13) 0;
+  margin: max(10px, calc(var(--cw) * 1.8)) var(--gutter, calc(var(--cw) * 3.13)) 0;
   padding: calc(var(--cw) * 2.2) calc(var(--cw) * 3) calc(var(--cw) * 2.2);
   border-radius: max(14px, calc(var(--cw) * 3.1));
   background: var(--surface);
@@ -2188,16 +2188,8 @@ textarea::placeholder {
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: var(--tint-blue);
-  color: var(--plate-blue);
-}
-.checkin-row.red .checkin-icon {
-  background: var(--tint-red);
-  color: var(--plate-red);
-}
-.checkin-row.yellow .checkin-icon {
-  background: var(--tint-yellow);
-  color: var(--plate-yellow-text);
+  background: var(--surface-2);
+  color: var(--text);
 }
 .checkin-label {
   width: 26%;
@@ -2243,17 +2235,11 @@ textarea::placeholder {
   transition: background 0.15s ease;
 }
 .checkin-seg.on {
-  background: var(--plate-blue);
-}
-.checkin-row.red .checkin-seg.on {
-  background: var(--plate-red);
-}
-.checkin-row.yellow .checkin-seg.on {
-  background: var(--plate-yellow);
+  background: var(--text);
 }
 /* потоки обычного содержимого между блоками «Мела и грифа» — с прежними боковыми полями */
 .hc-flow {
-  padding: 0 calc(var(--cw) * 3.13);
+  padding: 0 var(--gutter, calc(var(--cw) * 3.13));
 }
 .hc-flow:not(:empty) {
   margin-top: 10px;
@@ -2789,8 +2775,8 @@ textarea::placeholder {
 .recipe-tag {
   padding: 1px 8px;
   border-radius: 999px;
-  background: var(--tint-green);
-  color: var(--plate-green-text);
+  background: var(--surface-2);
+  color: var(--text-dim);
   font-size: 13px;
   font-weight: 600;
 }
@@ -3029,7 +3015,6 @@ textarea::placeholder {
   line-height: 1.2;
   color: rgba(242, 242, 240, 0.72);
 }
-.board-label { letter-spacing: 0.06em; }
 .board-aside { text-align: right; }
 .board-main {
   display: flex;
@@ -4557,10 +4542,11 @@ body::before {
 }
 .wx-prog-value {
   display: block;
-  /* как вес в карточке дня («42,5 кг»): у Alumni Sans запятая отъезжала («56 ,7») */
-  font-family: var(--font-title);
+  /* Onest, как все числа Монохрома (сжатый Fira остался от «Мела и грифа») */
+  font-family: var(--font-ui);
   font-size: 38px;
-  font-weight: 700;
+  font-weight: 650;
+  letter-spacing: -0.03em;
   line-height: 1;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -4673,10 +4659,11 @@ body::before {
   }
 }
 
-/* ---------- «Итоги месяца» (09.10.2026): карточка-приглашение и сторис на весь экран ----------
-   Карточка — графит с блинами за краем (под красной карточкой дня); сторис — слайд на цифру цветом
-   блина по смыслу: тренировки — красный, тонны — жёлтый (рекорды), выросло — зелёный (сделано),
-   финал — тушь. Цифры — Fira Sans Condensed 900 огромными, как табло в зале. */
+/* ---------- «Итоги месяца»: карточка-приглашение и сторис на весь экран ----------
+   Монохром (04.11.2026): все слайды — графит и Onest, цифры плотные и крупные. Цвет только у числа
+   роста («прирост» — зелёный «готов»); красного, жёлтого и зелёных заливок нет. Тренировки месяца —
+   сеткой дней точками: светлая точка — день с тренировкой, тусклая — без. Блинов на слайдах нет:
+   на главной в это время уже есть один яркий предмет — заряженный гриф. */
 .mr-card {
   position: relative;
   margin-top: 12px;
@@ -4693,36 +4680,36 @@ body::before {
   overflow: hidden;
   border: 0;
   border-radius: 24px;
-  /* графит, а не красный: под красной карточкой дня вторая красная спорила бы с главным действием */
-  background: #171819;
-  /* в тёмной теме графит сливался с фоном — тонкий светлый контур держит край */
+  /* графит: в тёмной теме контур держит край, чтобы карточка не сливалась с фоном */
+  background: #15161a;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
-  color: #fff;
+  color: #f2f3f5;
   text-align: left;
 }
 .mr-card-kicker {
   font-size: 14px;
-  font-weight: 600;
-  opacity: 0.92;
+  font-weight: 500;
+  opacity: 0.72;
 }
 .mr-card-title {
   position: relative;
   z-index: 1;
-  max-width: 62%;
-  font-family: var(--font-title);
-  font-size: 34px;
-  font-weight: 700;
-  line-height: 0.95;
-  text-transform: uppercase;
+  max-width: 88%;
+  font-family: var(--font-display);
+  font-size: clamp(26px, 7.4vw, 32px);
+  font-weight: 650;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
   text-wrap: balance;
 }
 .mr-card-meta {
   position: relative;
   z-index: 1;
-  max-width: 62%;
+  max-width: 88%;
   margin-top: 6px;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 500;
+  opacity: 0.86;
 }
 .mr-card-cta {
   position: relative;
@@ -4731,25 +4718,13 @@ body::before {
   align-items: center;
   gap: 4px;
   margin-top: 12px;
-  min-height: 40px;
+  min-height: 44px;
   padding: 0 16px 0 18px;
   border-radius: 999px;
-  background: #fff;
-  color: #171819;
+  background: #f2f3f5;
+  color: #15161a;
   font-size: 14px;
   font-weight: 650;
-}
-.mr-card-plates,
-.mr-plates {
-  position: absolute;
-  right: -70px;
-  bottom: -26px;
-  height: 150px;
-  width: auto;
-  max-width: none;
-  pointer-events: none;
-  user-select: none;
-  filter: drop-shadow(-6px 6px 12px rgba(40, 0, 0, 0.45));
 }
 .mr-card-close {
   position: absolute;
@@ -4761,9 +4736,84 @@ body::before {
   border: 0;
   border-radius: 999px;
   background: none;
-  color: #fff;
+  color: #f2f3f5;
   display: grid;
   place-items: center;
+}
+
+/* месяц точками: сетка 7 столбцов, понедельник слева */
+.mr-month {
+  width: 100%;
+  max-width: 308px;
+  margin-top: 22px;
+}
+.mr-wd,
+.mr-dots {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+}
+.mr-wd {
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: rgba(242, 243, 245, 0.55);
+  text-align: center;
+}
+.mr-dots {
+  row-gap: 14px;
+  justify-items: center;
+}
+.mr-dot {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: rgba(242, 243, 245, 0.16);
+}
+.mr-dot.gap {
+  background: none;
+}
+.mr-dot.on {
+  background: #f2f3f5;
+  animation: mr-dot-in 0.4s var(--ease-quick) both;
+}
+@keyframes mr-dot-in {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+}
+/* с мини-сеткой справа текст уже, чтобы они не сходились */
+.mr-card-open.has-dots .mr-card-title,
+.mr-card-open.has-dots .mr-card-meta {
+  max-width: calc(100% - 128px);
+}
+/* мини-сетка в карточке-приглашении — справа, как знак месяца */
+.mr-month.mini {
+  position: absolute;
+  right: 22px;
+  bottom: 20px;
+  width: 104px;
+  margin: 0;
+}
+.mr-month.mini .mr-dots {
+  row-gap: 4px;
+}
+.mr-month.mini .mr-dot {
+  width: 8px;
+  height: 8px;
+}
+.mr-month.mini .mr-dot.on {
+  animation: none;
+}
+@media (max-width: 359px) {
+  .mr-month.mini {
+    display: none;
+  }
+  .mr-card-open.has-dots .mr-card-title,
+  .mr-card-open.has-dots .mr-card-meta {
+    max-width: 88%;
+  }
 }
 
 .mr-story {
@@ -4774,19 +4824,9 @@ body::before {
   flex-direction: column;
   padding: calc(14px + env(safe-area-inset-top, 0px)) 22px calc(28px + env(safe-area-inset-bottom, 0px));
   overflow: hidden;
-  color: #fff;
-  background: var(--hero-red);
-  transition: background 0.45s var(--ease-out), color 0.45s var(--ease-out);
-}
-.mr-story.yellow {
-  background: var(--plate-yellow);
-  color: var(--yellow-ink);
-}
-.mr-story.green {
-  background: var(--hero-green);
-}
-.mr-story.ink {
-  background: #171819;
+  color: #f2f3f5;
+  background: #12151b;
+  font-family: var(--font-display);
 }
 .mr-bars {
   position: relative;
@@ -4800,7 +4840,7 @@ body::before {
   height: 4px;
   border-radius: 2px;
   overflow: hidden;
-  background: color-mix(in srgb, currentColor 30%, transparent);
+  background: rgba(242, 243, 245, 0.25);
 }
 .mr-bars i {
   display: block;
@@ -4858,51 +4898,47 @@ body::before {
   }
 }
 .mr-kicker {
-  font-size: 15px;
-  font-weight: 650;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 16px;
+  font-weight: 500;
+  color: rgba(242, 243, 245, 0.7);
 }
 .mr-big {
-  font-family: var(--font-title);
-  font-size: clamp(120px, 42vw, 220px);
-  font-weight: 700;
-  line-height: 0.82;
-  letter-spacing: -0.02em;
+  font-size: clamp(110px, 38vw, 190px);
+  font-weight: 650;
+  line-height: 0.9;
+  letter-spacing: -0.05em;
   font-variant-numeric: tabular-nums;
 }
 .mr-word {
-  font-family: var(--font-title);
-  font-size: 34px;
-  font-weight: 700;
-  text-transform: uppercase;
-  line-height: 1;
+  font-size: 30px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
 }
 .mr-title {
-  font-family: var(--font-title);
-  font-size: clamp(32px, 10vw, 48px);
-  font-weight: 700;
-  line-height: 0.98;
-  text-transform: uppercase;
+  font-size: clamp(30px, 9vw, 44px);
+  font-weight: 650;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
   text-wrap: balance;
 }
 .mr-line {
   margin-top: 10px;
   font-size: 18px;
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1.3;
 }
 .mr-line.small {
   font-size: 15px;
-  font-weight: 600;
+  color: rgba(242, 243, 245, 0.7);
 }
 .mr-chip {
   margin-top: 14px;
   padding: 8px 14px;
   border-radius: 999px;
-  background: color-mix(in srgb, currentColor 14%, transparent);
+  background: rgba(242, 243, 245, 0.1);
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 500;
 }
 .mr-gains {
   list-style: none;
@@ -4919,9 +4955,9 @@ body::before {
   gap: 12px;
   padding: 14px 16px;
   border-radius: 18px;
-  background: rgba(255, 255, 255, 0.14);
+  background: rgba(242, 243, 245, 0.08);
   font-size: 16px;
-  font-weight: 600;
+  font-weight: 500;
   animation: mr-in 0.5s var(--ease-out) both;
 }
 .mr-gains li:nth-child(2) { animation-delay: 0.08s; }
@@ -4932,20 +4968,17 @@ body::before {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* цвет только у числа роста: «готов» тёмной темы на графите */
 .mr-gains b {
-  font-family: var(--font-title);
-  font-size: 26px;
-  font-weight: 700;
+  font-size: 24px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: #3fb673;
   white-space: nowrap;
 }
 .mr-gains small {
   font-size: 14px;
-}
-.mr-plates {
-  right: -110px;
-  bottom: -150px;
-  height: 300px;
-  position: absolute;
+  font-weight: 500;
 }
 .mr-actions {
   position: relative;
@@ -4956,6 +4989,7 @@ body::before {
   width: 100%;
   margin-top: 28px;
 }
+/* главная кнопка — белая таблетка с тёмным текстом; «Готово» — без заливки */
 .mr-share {
   display: flex;
   align-items: center;
@@ -4964,8 +4998,9 @@ body::before {
   min-height: 56px;
   border: 0;
   border-radius: 999px;
-  background: var(--hero-red);
-  color: #fff;
+  background: #f2f3f5;
+  color: #15161a;
+  font-family: inherit;
   font-size: 16px;
   font-weight: 650;
 }
@@ -4973,60 +5008,19 @@ body::before {
   min-height: 52px;
   border: 0;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.12);
-  color: #fff;
+  background: none;
+  color: rgba(242, 243, 245, 0.8);
+  font-family: inherit;
   font-size: 16px;
-  font-weight: 600;
+  font-weight: 500;
 }
 @media (prefers-reduced-motion: reduce) {
   .mr-story,
   .mr-slide,
-  .mr-gains li {
+  .mr-gains li,
+  .mr-dot.on {
     animation: none;
     transition: none;
-  }
-}
-
-/* «Держи, чтобы подтвердить» (09.10.2026): заливка темнее красного бежит слева направо за
-   время удержания; отпустил раньше — откатывается, подпись «Держи, чтобы завершить» */
-.hold-btn {
-  position: relative;
-  overflow: hidden;
-  isolation: isolate;
-  touch-action: manipulation;
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-touch-callout: none;
-}
-.hold-fill {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: rgba(0, 0, 0, 0.22);
-  transform: scaleX(0);
-  transform-origin: 0 50%;
-  transition: transform 0.25s var(--ease-out);
-}
-.hold-btn.holding .hold-fill {
-  transform: scaleX(1);
-  transition: transform var(--hold-ms, 700ms) linear;
-}
-.hold-label {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-}
-.hold-btn.nudge .hold-label {
-  animation: hold-nudge 0.4s var(--ease-out);
-}
-@keyframes hold-nudge {
-  20%, 60% { transform: translateX(-4px); }
-  40%, 80% { transform: translateX(4px); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .hold-btn.nudge .hold-label {
-    animation: none;
   }
 }
 

@@ -1,3 +1,4 @@
+import { runUnfinishedWorkouts, registerUnfinishedWorkouts } from './unfinished-workouts.js';
 import type { FastifyInstance } from 'fastify';
 import { prisma } from '@fit/db';
 import { birthdayInfo, pluralRu, yearsRu } from '@fit/domain';
@@ -11,6 +12,7 @@ import { runStreakReminders } from './streak.js';
 import { runAdminDigest, runCoachOnboardingNudges } from './analytics.js';
 import { NOT_SELF_PROGRAM, holdUntilFirstWorkout, resolveMissed, type MissedAction } from './program-schedule.js';
 import { onWorkoutCompleted } from './features.js';
+import { safeEqual } from './security.js';
 
 /**
  * Уведомления бота по времени: напоминание клиенту за пару часов до тренировки,
@@ -543,6 +545,8 @@ async function runAllNotifications(now: Date, log?: (e: unknown) => void) {
     }),
     weeklyRecap: await safe(() => runWeeklyRecaps(now)),
     comeback: await safe(() => runComebackNudges(now)),
+    // тренировка начата и не завершена — спросить, а через сутки сохранить самим
+    unfinished: await safe(() => runUnfinishedWorkouts(now)),
     // не начавшим — «первая тренировка ждёт» (до первой тренировки теряется больше всего людей)
     firstWorkout: await safe(() => runFirstWorkoutNudges(now)),
     // понедельник и 1-е число — «новый старт» тем, кто пропал на 15–60 дней
@@ -588,13 +592,14 @@ export function registerReminders(app: FastifyInstance) {
   onBotCallback('rr', (q, id) => onReminderAnswer(q, id, 'reschedule'));
   onBotCallback('ms', (q, payload) => onMissedAnswer(q, payload, 'ms'));
   onBotCallback('mt', (q, payload) => onMissedAnswer(q, payload, 'mt'));
+  registerUnfinishedWorkouts();
 
   app.post('/reminders/run', async (req, reply) => {
     // Секрет не задан → функции нет. Отвечаем 404, а не 401: наружу не видно,
     // что такая ручка вообще существует.
     if (!KEY) return reply.code(404).send({ error: 'not found' });
     const given = req.headers['x-reminders-key'];
-    if (typeof given !== 'string' || given !== KEY) return reply.code(404).send({ error: 'not found' });
+    if (typeof given !== 'string' || !safeEqual(given, KEY)) return reply.code(404).send({ error: 'not found' });
 
     const result = await runScheduledNotifications(new Date(), (e) => app.log.error({ e }, 'notifications failed'));
     app.log.info({ reminders: result }, 'reminders run');

@@ -61,6 +61,11 @@ export interface MonthRecap {
   prevTonnageKg: number;
   /** где лучший подход месяца выше, чем месяцем раньше (расчётный максимум, от 2,5 кг) */
   gains: Array<{ exerciseId: string; name: string; gainKg: number }>;
+  /**
+   * Дни месяца с тренировками «YYYY-MM-DD», по порядку, без повторов — для сетки «месяц
+   * точками». Необязательное: старые ответы и демо без дат показывают итоги без сетки.
+   */
+  days?: string[];
 }
 
 /** Первый день месяца, на n месяцев раньше: «2026-10-01», -1 → «2026-09». */
@@ -106,6 +111,7 @@ export function monthRecap(workouts: MomentumWorkout[], today: string): MonthRec
   return {
     month, workouts: inMonth.length, prevWorkouts: inBefore.length,
     tonnageKg: tonnage(inMonth), prevTonnageKg: tonnage(inBefore), gains: gains.slice(0, 3),
+    days: [...new Set(inMonth.map((x) => x.date))].sort(),
   };
 }
 

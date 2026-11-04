@@ -65,6 +65,7 @@ model User {
 // Opaque session tokens, persisted in DB (survive restarts / work across instances)
 model Session {
   id        String   @id @default(uuid())
+  /// sha256 токена (hex), сам токен знает только приложение человека
   token     String   @unique
   userId    String
   tenantId  String
@@ -120,6 +121,8 @@ model CoachProfile {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
+  /// Версия ссылки-приглашения: «Сменить ссылку» увеличивает её, старые ссылки и короткий код перестают работать.
+  inviteVersion     Int      @default(0)
   /// Утренний план в Telegram («Сегодня 3 тренировки: 10:00 Анна…»). Выключается во вкладке «Я».
   morningPlan       Boolean  @default(true)
   /// Дата (YYYY-MM-DD в APP_TIMEZONE), за которую утренний план уже ушёл — чтобы не прислать дважды.
@@ -513,6 +516,10 @@ model Workout {
   clientRespondedAt DateTime?
   startedAt   DateTime?
   completedAt DateTime?
+  /// последнее действие в идущей тренировке — приходит с телефона вместе с отметками
+  lastActiveAt DateTime?
+  /// бот написал, что тренировка не завершена, — один раз
+  unfinishedNoticeAt DateTime?
   source      String? // manual | ai_generated | template | copied | program
   /// день программы, из которого запланирована тренировка («программа → расписание»):
   /// упражнения подставляются на старте — из программы, какой она стала к этому дню

@@ -1,3 +1,4 @@
+import { MyClientGate } from '../components/MyClientGate.js';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api/index.js';
@@ -8,7 +9,7 @@ import { useTransitionNav } from '../lib/transitions.js';
 import { useMyClient } from '../lib/me.js';
 import { programProgress, todaysProgramSession, nextProgramDay, legacyPhase, repsLabel, phaseAbout, type ProgramPhase } from '../lib/program.js';
 import { Header } from '../components/Header.js';
-import { Card, Button, Pill, SectionTitle, ScreenTitle, EmptyState, Skeleton, Sheet, ListCard, ListRow } from '../components/ui.js';
+import { Card, Button, Pill, SectionTitle, ScreenTitle, EmptyState, Skeleton, Sheet, ListCard, ListRow, LoadError } from '../components/ui.js';
 import { Icon } from '../components/Icon.js';
 import { PHASE_RU } from '../components/PhaseChart.js';
 import { ProgramWeeksTable } from '../components/ProgramOverview.js';
@@ -17,6 +18,7 @@ import { weeksWord } from './sheets/AiGeneratorSheet.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
 import { ProgramScheduleCard } from '../components/ProgramScheduleCard.js';
 import { DayPreview } from '../components/DayPreview.js';
+import { dayMinutes, useWorkoutPace } from '../lib/timeBox.js';
 import { useCheckInGate } from '../components/CheckIn.js';
 import { MissedSessionCard } from '../components/MissedSession.js';
 import { PlanHero, WeekMuscles, WorkoutHistory, dayGroups } from '../components/PlanParts.js';
@@ -28,12 +30,17 @@ import { PlanHero, WeekMuscles, WorkoutHistory, dayGroups } from '../components/
  * расписание и правит (инструменты те же, что у тренера).
  */
 export function MyProgramScreen() {
+  return <MyClientGate what="программу">{() => <MyProgramScreenInner />}</MyClientGate>;
+}
+
+function MyProgramScreenInner() {
   const isSelf = useIsSelf();
   const viewRole = useApp((s) => s.viewRole);
   const show = useOverlay((s) => s.show);
   const go = useTransitionNav();
   const { clientId, me } = useMyClient();
-  const { data: program, isLoading } = useQuery({ queryKey: ['program', clientId], queryFn: () => api.getProgram(clientId) });
+  const { data: program, isLoading, isError, error, refetch } = useQuery({ queryKey: ['program', clientId], queryFn: () => api.getProgram(clientId) });
+  const pace = useWorkoutPace(clientId);
   const [picked, setPicked] = useState<number | null>(null);
   // ▶ у дня — сначала «Тренировка дня» (упражнения, минуты, замена), из неё — старт
   const [preview, setPreview] = useState<{ week: number; day: number } | null>(null);
@@ -103,6 +110,9 @@ export function MyProgramScreen() {
             <Skeleton height={64} radius={18} />
             <Skeleton height={64} radius={18} />
           </div>
+        ) : isError && program === undefined ? (
+          // сервер не ответил — это не «программы нет»: иначе человек составил бы новую поверх своей
+          <LoadError error={error} what="программу" onRetry={() => void refetch()} />
         ) : !program ? (
           // программы нет — составить может и клиент тренера (владелец 19.10.2026): тренер увидит
           (isSelf || viewRole === 'client') ? (
@@ -161,7 +171,7 @@ export function MyProgramScreen() {
               done={doneSet}
               next={heroNext}
               nextLabel={heroLabel}
-              minutes={program.meta?.minutesPerSession ?? null}
+              minutes={dayMinutes(heroNext ? program.weeks.find((w) => w.week === heroNext.week)?.days[heroNext.day - 1] : null, pace, program.meta?.minutesPerSession ?? null)}
               onStart={() => { if (heroNext) startDay(heroNext.week, heroNext.day); }}
             />
             <p style={{ margin: '10px 2px 0', fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.45 }}>
@@ -183,7 +193,7 @@ export function MyProgramScreen() {
                   day={d}
                   index={i}
                   done={doneSet.has(`${shownWeek}:${i + 1}`)}
-                  minutes={program.meta?.minutesPerSession ?? null}
+                  minutes={dayMinutes(d, pace, program.meta?.minutesPerSession ?? null)}
                   today={booked ? booked.week === shownWeek && booked.day === i + 1 : floating && nextSeq.week === shownWeek && nextSeq.day === i + 1}
                   todayLabel={floating ? 'следующая' : 'сегодня'}
                   onStart={() => setPreview({ week: shownWeek, day: i + 1 })}
@@ -259,7 +269,15 @@ export function MyProgramScreen() {
       {isSelf && program && (
         <Sheet local open={editOpen} onClose={() => setEditOpen(false)} title="Изменить программу">
           <ListCard style={{ background: 'var(--surface-2)' }}>
-            <ListRow first onClick={() => { setEditOpen(false); show('program', { clientId }); }}>
+            <ListRow first onClick={() => { setEditOpen(false); show('adapt-program', { clientId }); }}>
+              <EditIcon name="calendar" />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>Подстроить</div>
+                <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>новые дни, «по желанию», веса по факту</div>
+              </div>
+              <Icon name="chevron" size={16} color="var(--text-mute)" />
+            </ListRow>
+            <ListRow onClick={() => { setEditOpen(false); show('program', { clientId }); }}>
               <EditIcon name="edit" />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>Настроить эту</div>
@@ -311,7 +329,7 @@ export function MyProgramScreen() {
 }
 
 /** Значок строки в шторке — белая плашка на лунке (DESIGN.md, Lists). */
-function EditIcon({ name }: { name: 'edit' | 'sparkles' | 'note' }) {
+function EditIcon({ name }: { name: 'edit' | 'sparkles' | 'note' | 'calendar' }) {
   return (
     <span style={{ width: 36, height: 36, borderRadius: 12, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--surface)', border: '1px solid var(--line)', color: 'var(--text-dim)' }}>
       <Icon name={name} size={17} />

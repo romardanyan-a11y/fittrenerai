@@ -25,7 +25,7 @@ describe('факты об итоге тренировки — только из 
   });
   it('первая вообще и возвращение после перерыва', () => {
     expect(workoutFacts({ tonnageKg: 100, minutes: 30, sets: 5 }, [], 0)).toEqual(['Первая тренировка — начало положено']);
-    expect(workoutFacts({ tonnageKg: 100, minutes: 30, sets: 5 }, [], 12)).toEqual(['Первая тренировка за месяц — с возвращением!']);
+    expect(workoutFacts({ tonnageKg: 100, minutes: 30, sets: 5 }, [], 12)).toEqual(['Первая тренировка за месяц — с возвращением']);
   });
   it('обычная тренировка — без фактов (не выдумываем)', () => {
     expect(workoutFacts({ tonnageKg: 4000, minutes: 40, sets: 10 }, [h(3, 5000), h(7, 6000), h(20, 6500)], 3)).toEqual([]);

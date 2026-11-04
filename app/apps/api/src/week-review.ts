@@ -41,7 +41,7 @@ async function reviewFor(tenantId: string, clientId: string, weekStart: string, 
       where: { tenantId, clientId, status: 'completed', completedAt: { gte: since, lt: until } },
       select: {
         completedAt: true,
-        exercises: { select: { exerciseId: true, exercise: { select: { nameRu: true } }, sets: { select: { actualWeightKg: true, actualReps: true, completed: true } } } },
+        exercises: { select: { exerciseId: true, exercise: { select: { nameRu: true } }, sets: { where: { setType: { not: 'warmup' } }, select: { actualWeightKg: true, actualReps: true, completed: true } } } },
       },
     }),
     prisma.clientProgram.findFirst({ where: { tenantId, clientId }, select: { plan: true, meta: true } }),

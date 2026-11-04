@@ -1,3 +1,6 @@
+import { toInformal } from '@fit/domain';
+import { useApp } from '../store/app.js';
+
 /**
  * Человеческие сообщения об ошибках вместо кодов из API/сети.
  * Коды бросает api/live.ts (NETWORK_ERROR, RATE_LIMITED, коды бэкенда).
@@ -52,7 +55,12 @@ const MESSAGES: Record<string, string> = {
 /** Код ошибки или Error → короткое понятное сообщение на русском. */
 export function errorText(e: unknown, fallback = 'Что-то пошло не так. Попробуйте ещё раз.'): string {
   const code = e instanceof Error ? e.message : typeof e === 'string' ? e : '';
-  return MESSAGES[code] ?? fallback;
+  return inClientVoice(MESSAGES[code] ?? fallback);
+}
+
+/** Клиенту — на «ты» (BRAND.md): сообщения об ошибках написаны на «вы» для тренера. */
+export function inClientVoice(text: string): string {
+  return useApp.getState().viewRole === 'client' ? toInformal(text) : text;
 }
 
 /** true, если ошибка — про недоступную сеть/сервер (для особого «слабая сеть» UX). */

@@ -99,14 +99,14 @@ export type BaselineInput = z.infer<typeof BaselineInputSchema>;
 
 /** Что известно о силе клиента: полный набор (с оценками) и то, что подтверждено. */
 export const StrengthInfoSchema = z.object({
-  baselines: z.record(z.enum(LIFT_KEYS), StrengthBaselineSchema),
+  baselines: z.partialRecord(z.enum(LIFT_KEYS), StrengthBaselineSchema),
   /** Лучшее по истории тренировок — подсказка рядом с полем. */
-  history: z.record(z.enum(LIFT_KEYS), z.number()).default({}),
+  history: z.partialRecord(z.enum(LIFT_KEYS), z.number()).default({}),
   bodyWeightKg: z.number().nullable(),
   sex: z.string().nullable(),
   level: z.string().nullable(),
   /** Параметры прошлого запуска мастера — чтобы открыть его с ними же. */
-  lastRequest: z.record(z.unknown()).nullable().optional(),
+  lastRequest: z.record(z.string(), z.unknown()).nullable().optional(),
 });
 export type StrengthInfo = z.infer<typeof StrengthInfoSchema>;
 

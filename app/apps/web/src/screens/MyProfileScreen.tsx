@@ -1,3 +1,4 @@
+import { MyClientGate } from '../components/MyClientGate.js';
 import { useBotUsername } from '../components/BotMoveCard.js';
 import { shareToTelegram, haptics } from '../platform/telegram.js';
 import { useEffect, useState } from 'react';
@@ -33,6 +34,10 @@ const word = (n: number, one: string, few: string, many: string) =>
   n % 10 === 1 && n % 100 !== 11 ? one : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? few : many;
 
 export function MyProfileScreen() {
+  return <MyClientGate what="профиль">{() => <MyProfileScreenInner />}</MyClientGate>;
+}
+
+function MyProfileScreenInner() {
   const bot = useBotUsername();
   const { data: friends } = useQuery({ queryKey: ['friend-link'], queryFn: () => api.getFriendLink(), staleTime: 10 * 60_000 });
   async function inviteFriend() {
@@ -99,7 +104,7 @@ export function MyProfileScreen() {
     });
     if (!code?.trim()) return;
     try {
-      const s = await api.redeemInvite(code.trim());
+      const s = await api.redeemInvite(code.trim(), { consented: true });
       qc.clear();
       setSession(s);
       go('/me', 'tab');
@@ -165,7 +170,7 @@ export function MyProfileScreen() {
               {/* уровень — когда есть опыт, как и на главной: «Уровень 1» с нулём XP ни о чём */}
               {game && game.xp > 0 ? `Уровень ${game.level} · ${game.title}` : isSelf ? 'Занимаюсь сам' : coach?.name ? `Тренер: ${coach.name}` : 'Профиль'}
             </p>
-            <h1 className="display" style={{ fontSize: 28, fontWeight: 600, lineHeight: 1.1, margin: 0, overflowWrap: 'anywhere' }}>{name}</h1>
+            <h1 className="display" style={{ fontSize: 'var(--t-display)', fontWeight: 'var(--w-black)' as unknown as number, letterSpacing: 'var(--tr-tight)', lineHeight: 1.05, margin: 0, overflowWrap: 'anywhere' }}>{name}</h1>
           </div>
           {/* тап по аватару — анкета: там фото, имя и дата рождения */}
           <button
@@ -239,6 +244,14 @@ export function MyProfileScreen() {
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>Полезное</div>
               <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>статьи о тренировках и еде</div>
+            </div>
+            <Icon name="chevron" size={16} color="var(--text-mute)" />
+          </ListRow>
+          <ListRow onClick={() => show('glossary')}>
+            <RowIcon name="search" />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>Словарик</div>
+              <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>запас, суперсет, разгрузка простыми словами</div>
             </div>
             <Icon name="chevron" size={16} color="var(--text-mute)" />
           </ListRow>

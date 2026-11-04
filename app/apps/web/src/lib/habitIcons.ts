@@ -8,6 +8,7 @@ import type { IconName } from '../components/Icon.js';
  */
 export const HABIT_ICON: Record<string, IconName> = {
   sleep: 'sleep', protein: 'protein', water: 'drop', steps: 'steps', noalc: 'nope', creatine: 'pill', caffeine: 'cup',
+  custom_omega3: 'pill', custom_vitd: 'pill', custom_magnesium: 'pill', custom_whey: 'protein', custom_multivit: 'pill',
   custom_nosugar: 'nope', custom_veggies: 'apple', custom_protbreakfast: 'protein', custom_bed23: 'moon',
   custom_noscreen: 'sleep', custom_walkout: 'steps', custom_stretch: 'timer', custom_fooddiary: 'note',
   custom_nofastfood: 'nope', custom_nosmoke: 'nope', custom_morningwater: 'drop', custom_breathe: 'timer',

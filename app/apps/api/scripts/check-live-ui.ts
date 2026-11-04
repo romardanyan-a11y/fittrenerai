@@ -568,7 +568,7 @@ try {
     webLoginIds.push(row.id);
     const from = { id: tgBase, first_name: 'Тренер' };
     await fetch(`${API}/telegram/webhook`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ update_id: 1, message: { message_id: 1, chat: { id: tgBase }, from, text: `/start login_${row.id}` } }) });
-    await fetch(`${API}/telegram/webhook`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ update_id: 2, callback_query: { id: 'cb-web', from, data: `wl:${row.id}:${answer}`, message: { message_id: 2, chat: { id: tgBase }, text: 'Вход на сайт' } } }) });
+    await fetch(`${API}/telegram/webhook`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ update_id: 2, callback_query: { id: 'cb-web', from, data: `wl:${row.id}:${answer === 'ok' ? row.code : 'no'}`, message: { message_id: 2, chat: { id: tgBase }, text: 'Вход на сайт' } } }) });
   };
   await click(wp, 'Войти через Telegram');
   await expectText(wp, /Подтвердите вход в Telegram/, 'ждём «Войти» с кодом');

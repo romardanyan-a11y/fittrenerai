@@ -83,6 +83,12 @@ export async function openMedia(id: string): Promise<{ file: string; size: numbe
   }
 }
 
+/** Удалить файл с диска; уже нет — не ошибка. */
+export async function deleteMedia(id: string): Promise<void> {
+  if (!DIR || !isLocalId(id)) return;
+  await unlink(fileOf(id)).catch(() => undefined);
+}
+
 /** Кусок файла для Range-запроса (Safari без него не играет видео). */
 export function readMedia(file: string, range?: { start: number; end: number }) {
   return createReadStream(file, range);

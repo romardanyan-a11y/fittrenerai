@@ -193,7 +193,7 @@ export function ClientsScreen() {
             красная «Добавить клиента» под списком, и вторая наверху не нужна. */}
         {/* подпись — своей строкой: рядом с «Добавить» на 320px она рвалась на две */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 14 }}>
-          <h1 className="display" style={{ fontSize: 28, fontWeight: 600, lineHeight: 1.1, margin: '10px 0 0', minWidth: 0 }}>Клиенты</h1>
+          <h1 className="display" style={{ fontSize: 'var(--t-display)', fontWeight: 'var(--w-black)' as unknown as number, letterSpacing: 'var(--tr-tight)', lineHeight: 1.05, margin: '2px 0 0', minWidth: 0 }}>Клиенты</h1>
           {allClients.length >= FEW_CLIENTS && (
             <Button variant="surface" onClick={() => show('invite')} aria-label="Добавить клиента" style={{ minHeight: 44, padding: '0 16px', flexShrink: 0 }}>
               <Icon name="plus" size={16} strokeWidth={2.4} />

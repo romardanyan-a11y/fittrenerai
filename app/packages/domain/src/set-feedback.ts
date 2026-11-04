@@ -50,6 +50,11 @@ export interface SetFeedbackInput {
   setIndex: number;
   /** вес — на одну гантель (гирю, руку): подсказка «проверь вес» говорит, как его писать */
   perHand?: boolean;
+  /**
+   * Это последний подход упражнения (впереди несделанных нет): совет «следующий подход
+   * полегче» говорить некому — только про следующий раз (разбор 03.11.2026, №15).
+   */
+  last?: boolean;
 }
 
 const fmt = (kg: number) => String(Math.round(kg * 10) / 10).replace('.', ',');
@@ -66,9 +71,13 @@ function repsWord(n: number): string {
 }
 
 /** Подсказки по технике: из темпа и запаса плана, дыхание, корпус или «сожми мышцу». */
-export function techniqueCues(o: { tempo: string | null; targetRpe: number | null; compound: boolean; timed?: boolean }): string[] {
-  // подсказка приходит ПОСЛЕ подхода — значит, про следующий: «дотерпи» вдогонку закончившейся планке звучало странно
-  if (o.timed) return ['Дыши ровно, не задерживай дыхание', 'Держи корпус прямым — таз не проваливается', 'В следующем подходе последние секунды — самые полезные: дотерпи до конца'];
+export function techniqueCues(o: { tempo: string | null; targetRpe: number | null; compound: boolean; timed?: boolean; last?: boolean }): string[] {
+  // подсказка приходит ПОСЛЕ подхода — значит, про следующий: «дотерпи» вдогонку закончившейся планке звучало странно;
+  // а после последнего подхода следующего нет — тогда про последние секунды не говорим
+  if (o.timed) {
+    const base = ['Дыши ровно, не задерживай дыхание', 'Держи корпус прямым — таз не проваливается'];
+    return o.last ? base : [...base, 'В следующем подходе последние секунды — самые полезные: дотерпи до конца'];
+  }
   const cues: string[] = [];
   const [ecc, pause, con] = (o.tempo ?? '').split('-');
   const e = Number(ecc);
@@ -88,7 +97,7 @@ export function techniqueCues(o: { tempo: string | null; targetRpe: number | nul
 }
 
 export function setFeedback(i: SetFeedbackInput): SetFeedback {
-  const cues = techniqueCues({ tempo: i.tempo, targetRpe: i.targetRpe, compound: i.compound, timed: i.timed });
+  const cues = techniqueCues({ tempo: i.tempo, targetRpe: i.targetRpe, compound: i.compound, timed: i.timed, last: i.last });
   const cue = cues[(Math.max(1, i.setIndex) - 1) % cues.length]!;
   if (!(i.reps > 0)) return { kind: 'cue', title: 'Подход засчитан', hint: cue };
 
@@ -96,7 +105,7 @@ export function setFeedback(i: SetFeedbackInput): SetFeedback {
   if (i.timed || !(i.weight > 0)) {
     const unit = i.timed ? 'с' : repsWord(i.reps);
     if (i.best != null && i.reps > i.best) {
-      return { kind: 'record', title: i.timed ? `Рекорд: ${i.reps} с!` : `Рекорд: ${i.reps} ${unit}!`, hint: `было ${i.best}` };
+      return { kind: 'record', title: i.timed ? `Рекорд: ${i.reps} с` : `Рекорд: ${i.reps} ${unit}`, hint: `было ${i.best}` };
     }
     if (i.prev && i.reps > i.prev.reps) return { kind: 'better', title: `Лучше прошлого раза: +${i.reps - i.prev.reps}${i.timed ? ' с' : ''}`, hint: cue };
     if (i.prev && i.reps < i.prev.reps - 2) return { kind: 'less', title: 'Меньше, чем в прошлый раз — бывает', hint: 'Не гонись за цифрой: сегодня главное — чисто.' };
@@ -117,20 +126,27 @@ export function setFeedback(i: SetFeedbackInput): SetFeedback {
     };
   }
   if (i.best != null && i.best > 0 && curRec > i.best * 1.005) {
-    return { kind: 'record', title: `Новый рекорд! ≈ ${fmt(curRec)} кг на раз`, hint: `было ${fmt(i.best)} кг — ${fmt(i.weight)} × ${i.reps}`, ...(easy ? { adjust: 'up' as const } : {}) };
+    return { kind: 'record', title: `Новый рекорд: около ${fmt(curRec)} кг на раз`, hint: `было ${fmt(i.best)} кг — ${fmt(i.weight)} × ${i.reps}`, ...(easy && !i.last ? { adjust: 'up' as const } : {}) };
   }
   if (i.rpe != null && i.rpe >= 10 && i.targetRpe != null && i.targetRpe <= 8.5) {
-    return { kind: 'failure', title: 'Это был отказ', hint: `По плану — заканчивать, когда можешь ещё ${Math.round(rirOf(i.targetRpe))}. Следующий подход чуть легче или на повтор меньше.`, adjust: 'down' };
+    const plan = `По плану — заканчивать, когда можешь ещё ${Math.round(rirOf(i.targetRpe))}.`;
+    return i.last
+      ? { kind: 'failure', title: 'Это был отказ', hint: `${plan} В следующий раз вес чуть легче или на повтор меньше.` }
+      : { kind: 'failure', title: 'Это был отказ', hint: `${plan} Следующий подход чуть легче или на повтор меньше.`, adjust: 'down' };
   }
   if (i.plannedReps && i.reps <= i.plannedReps - 2) {
-    return { kind: 'short', title: `${i.reps} из ${i.plannedReps} — вес тяжеловат`, hint: 'Следующий подход можно на 5 % легче: полный подход лучше рваного.', adjust: 'down' };
+    return i.last
+      ? { kind: 'short', title: `${i.reps} из ${i.plannedReps} — вес тяжеловат`, hint: 'В следующий раз вес можно чуть ниже: полный подход лучше рваного.' }
+      : { kind: 'short', title: `${i.reps} из ${i.plannedReps} — вес тяжеловат`, hint: 'Следующий подход можно на 5 % легче: полный подход лучше рваного.', adjust: 'down' };
   }
   if (easy) {
-    return { kind: 'easy', title: `${i.reps} из ${i.plannedReps} — вес лёгкий`, hint: 'Следующие подходы можно тяжелее: так вес растёт вместе с тобой.', adjust: 'up' };
+    return i.last
+      ? { kind: 'easy', title: `${i.reps} из ${i.plannedReps} — вес лёгкий`, hint: 'В следующий раз вес можно тяжелее: так он растёт вместе с тобой.' }
+      : { kind: 'easy', title: `${i.reps} из ${i.plannedReps} — вес лёгкий`, hint: 'Следующие подходы можно тяжелее: так вес растёт вместе с тобой.', adjust: 'up' };
   }
   if (prev && cur > prev * 1.005) {
     // без «+3,2 кг к максимуму»: расчётный максимум новичку ни о чём не говорит, а «было → стало» видно сразу
-    return { kind: 'better', title: 'Лучше прошлого раза!', hint: `было ${fmt(i.prev!.weight)} × ${i.prev!.reps}, сейчас ${fmt(i.weight)} × ${i.reps}` };
+    return { kind: 'better', title: 'Лучше прошлого раза', hint: `было ${fmt(i.prev!.weight)} × ${i.prev!.reps}, сейчас ${fmt(i.weight)} × ${i.reps}` };
   }
   if (prev && cur < prev * 0.95) {
     return { kind: 'less', title: 'Меньше, чем в прошлый раз — бывает', hint: 'Не гонись за цифрой: чистая техника сегодня — рост завтра.' };
