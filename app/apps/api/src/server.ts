@@ -1279,7 +1279,8 @@ app.post('/workouts/:id/cancel', async (req) => {
   if (w.scheduledAt && w.scheduledAt.getTime() > Date.now() - 12 * 3600_000) {
     await prisma.$transaction([
       prisma.workoutSet.updateMany({ where: { workoutExercise: { workoutId: id } }, data: { completed: false, actualReps: null, actualWeightKg: null, rpe: null } }),
-      prisma.workout.update({ where: { id }, data: { status: 'planned', startedAt: null } }),
+      // простой и вопрос бота — про этот запуск: следующий старт считает их заново, а старая кнопка «Сохранить» гаснет
+      prisma.workout.update({ where: { id }, data: { status: 'planned', startedAt: null, lastActiveAt: null, unfinishedNoticeAt: null } }),
     ]);
     return ok({ status: 'planned' });
   }

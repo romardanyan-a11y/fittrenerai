@@ -225,131 +225,6 @@ button.air-day {
   font-weight: 700;
 }
 
-/* фото тренировки: текст только снизу, на затемнении (BRAND.md → «Знак и имя») */
-.air-hero {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  min-height: clamp(300px, 86vw, 380px);
-  border-radius: var(--r-xl);
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  color: #fff;
-  background: #2a2c30;
-  box-shadow: 0 12px 30px rgba(18, 20, 23, 0.18);
-  cursor: pointer;
-}
-.air-hero:has(.row-open:focus-visible) {
-  outline: 3px solid var(--text);
-  outline-offset: 2px;
-}
-.air-hero-img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  z-index: -2;
-}
-.air-hero::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: linear-gradient(180deg, rgba(0, 0, 0, 0) 30%, rgba(0, 0, 0, 0.45) 58%, rgba(0, 0, 0, 0.8) 100%);
-  pointer-events: none;
-}
-/* две кнопки поднимают текст выше — затемнение начинается раньше */
-.air-hero:has(.air-btn + .air-btn)::after {
-  background: linear-gradient(180deg, rgba(0, 0, 0, 0) 12%, rgba(0, 0, 0, 0.55) 40%, rgba(0, 0, 0, 0.85) 100%);
-}
-.air-hero-title,
-.air-hero-sub {
-  text-shadow: 0 1px 12px rgba(0, 0, 0, 0.35);
-}
-.air-hero-top {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 14px 14px 0;
-}
-.air-tag {
-  display: inline-flex;
-  align-items: center;
-  min-height: 30px;
-  padding: 5px 12px;
-  border-radius: 999px;
-  /* непрозрачная: проверка контраста не умеет складывать полупрозрачный фон с фото */
-  background: #fff;
-  color: #121417;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.2;
-}
-button.air-corner {
-  min-height: 36px;
-  flex-shrink: 0;
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-  background: rgba(18, 20, 23, 0.45);
-  color: #fff;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
-}
-button.air-corner.warn {
-  background: var(--plate-yellow);
-  color: var(--yellow-ink);
-  box-shadow: none;
-}
-.air-hero-body {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 0 16px 16px;
-}
-.air-hero-title {
-  margin: 0;
-  font-size: clamp(26px, 7.6vw, 32px);
-  font-weight: 600;
-  letter-spacing: -0.025em;
-  line-height: 1.08;
-  text-wrap: balance;
-  overflow-wrap: anywhere;
-}
-.air-hero-sub {
-  font-size: 15px;
-  line-height: 1.35;
-  color: rgba(255, 255, 255, 0.92);
-}
-.air-btn {
-  margin-top: 10px;
-  min-height: 52px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 8px;
-  border-radius: 999px;
-  background: #fff;
-  color: #121417;
-  font-size: 16px;
-  font-weight: 600;
-  transition: transform 0.15s var(--ease-out);
-}
-.air-btn:active {
-  transform: scale(0.97);
-}
-.air-btn + .air-btn {
-  margin-top: 8px;
-}
-.air-btn.ghost {
-  background: rgba(255, 255, 255, 0.16);
-  color: #fff;
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4);
-}
-
 .air-card {
   background: var(--surface);
   border-radius: var(--r-lg);
@@ -419,14 +294,6 @@ button.air-ring-cell:active {
   color: var(--text-dim);
   text-align: center;
   line-height: 1.2;
-}
-
-/* фотокарточка вне колонки .air (главная тренера) — с теми же полями, что у соседних блоков */
-.home-chalk .air-hero {
-  margin: 12px var(--gutter) 0;
-}
-.home-chalk .air .air-hero {
-  margin: 0;
 }
 
 /* неделя на главной ведёт в «План» (29.10.2026): отклик нажатия, как у карточек */
@@ -626,6 +493,10 @@ button.air-ring-cell:active {
   box-shadow: var(--card-shadow);
   cursor: pointer;
   position: relative;
+}
+.gym-card:has(.row-open:focus-visible) {
+  outline: 3px solid var(--text);
+  outline-offset: 2px;
 }
 .gym-card-tag {
   display: flex;
@@ -1051,8 +922,10 @@ button.air-ring-cell:active {
   width: 100%;
   height: auto;
 }
+/* на широком экране карточка 880 px: без предела гриф занимал больше неё самой */
 .gym-card .loaded-bar {
-  margin-top: 12px;
+  max-width: 420px;
+  margin: 12px auto 0;
 }
 .lb-shaft { fill: var(--text-mute); }
 .lb-sleeve { fill: var(--text-dim); }

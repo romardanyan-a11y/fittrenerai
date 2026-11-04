@@ -33,8 +33,7 @@ import { WeeklyReportCard } from '../components/WeeklyReport.js';
 import { whatsNewDot } from '../components/WhatsNew.js';
 import { HomeHead } from '../components/ChalkHome.js';
 import { Rings, daySummary, type Ring } from '../components/AirHome.js';
-import { isBarbellExercise } from '../components/LoadedBar.js';
-import type { ProgramDay } from '@fit/shared';
+import { firstBarKg } from '../components/LoadedBar.js';
 import { DayTabs, GymCard, HomeEditSheet, NutritionBoard, WaterBlock, dayKey, useHomeLayout, type DayOffset, type HomeBlock } from '../components/DayBoard.js';
 import { useAchievementsBaseline } from '../components/Medals.js';
 import { YesterdayMeals } from '../components/energy/YesterdayMeals.js';
@@ -54,11 +53,6 @@ import { SlowLoading } from '../components/MyClientGate.js';
 /** Фолбэк для превью тренера (👁): демо-клиент Анна. Реальный клиент берётся из /me/client. */
 const FALLBACK_CLIENT_ID = 'cl_anna';
 const FALLBACK_NAME = 'Анна Соколова';
-
-/** Вес первой штанги дня: её и рисуем заряженным грифом. */
-function firstBarKg(day: ProgramDay): number | null {
-  return day.exercises.find((e) => e.weightKg && isBarbellExercise(e.name, e.exerciseId))?.weightKg ?? null;
-}
 
 
 /**

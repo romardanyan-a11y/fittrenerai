@@ -7,7 +7,9 @@ import type { ClientProgram, ProgramDay } from '@fit/shared';
 import { Icon } from './Icon.js';
 import { Card, ListCard, ListRow, Button, SectionTitle } from './ui.js';
 import { Odometer } from './Odometer.js';
-import { PhotoHero, dayPhoto, Rings, type Ring } from './AirHome.js';
+import { Rings, type Ring } from './AirHome.js';
+import { GymCard } from './DayBoard.js';
+import { firstBarKg } from './LoadedBar.js';
 import { fmtTime } from '../lib/dates.js';
 import { errorText } from '../lib/errors.js';
 import { useTransitionNav } from '../lib/transitions.js';
@@ -15,7 +17,6 @@ import { useWorkout, workoutClock } from '../store/workout.js';
 import { useApp } from '../store/app.js';
 import { haptics } from '../platform/telegram.js';
 import { ResponseBadge } from './ResponseBadge.js';
-import { upcomingProgramDay } from '../lib/program.js';
 
 /*
  * День тренера: записи на сегодня и дни рождения. Жили вверху «Клиентов», теперь —
@@ -52,35 +53,52 @@ export function useTodaySessions() {
 function sessionDay(program: ClientProgram | null | undefined, s: ScheduledSession): ProgramDay {
   const slot = program?.upcoming?.find((u) => u.id === s.id);
   const byId = slot ? program?.weeks.find((w) => w.week === slot.week)?.days[slot.day - 1] : undefined;
-  // по названию — сначала следующий день программы (веса этой недели, как в карточке клиента
-  // и при старте), потом любой с тем же названием
-  const up = upcomingProgramDay(program);
-  const byTitle = byId ?? (up?.day.title === s.title ? up.day : program?.weeks.flatMap((w) => w.days).find((d) => d.title === s.title));
-  return byTitle ?? ({ title: s.title, exercises: [] } as unknown as ProgramDay);
+  if (byId) return byId;
+  // по названию — как при старте (claimAndFillPlanned): первый такой день после последнего сделанного,
+  // иначе последний. Гриф на карточке — подсказка, что вешать: вес должен совпасть с тренировкой
+  const last = program?.lastDone;
+  const after = (x: { week: number; day: number }) => !last || x.week > last.week || (x.week === last.week && x.day > last.day);
+  const same = (program?.weeks ?? [])
+    .flatMap((w) => w.days.map((d, i) => ({ week: w.week, day: i + 1, d })))
+    .filter((x) => x.d.title?.trim() === s.title?.trim());
+  return (same.find(after) ?? same[same.length - 1])?.d ?? ({ title: s.title, exercises: [] } as unknown as ProgramDay);
 }
 
+/** Дольше кнопку старта не прячем: карточка покажется без грифа. */
+const PROGRAM_WAIT_MS = 1500;
+
 /**
- * Ближайшая тренировка — та же цветная карточка, что «Тренировка дня» на главной клиента
- * (BarHero): красная заливка, блины справа, крупно — кто придёт, ниже — что делаем и вес
- * первого подхода, белая таблетка «Начать тренировку». Разбор экранов тренера 08.10.2026:
- * у тренера была своя, беднее — кнопка-прямоугольник, аватар на блинах, без веса.
+ * Ближайшая тренировка — та же белая карточка, что «Тренировка дня» на главной клиента: кто придёт,
+ * что делаем, заряженный гриф и чёрная кнопка. Фото ушло (решение владельца 04.11.2026): кадр
+ * подбирался по тренировке, и имя Анны ложилось поверх мужчины; в расписании фото BRAND.md не велит.
  * Касание по карточке — карточка клиента.
  */
 export function NextSessionHero({ s, now, onStart, onOpen }: { s: ScheduledSession; now: number; onStart: () => void; onOpen: () => void }) {
-  const { data: program } = useQuery({ queryKey: ['program', s.clientId], queryFn: () => api.getProgram(s.clientId), staleTime: 60_000 });
+  const { data: program, isPending } = useQuery({ queryKey: ['program', s.clientId], queryFn: () => api.getProgram(s.clientId), staleTime: 60_000 });
+  // Гриф едет отдельным запросом. Появись он над готовой кнопкой, кнопка уехала бы из-под пальца, и касание
+  // открыло бы карточку клиента вместо старта. Поэтому пока программа едет, на их месте заглушка; не успела —
+  // карточка без грифа, и опоздавшая программа его уже не добавит
+  const [gaveUpOn, setGaveUpOn] = useState<string | null>(null);
+  useEffect(() => {
+    if (!isPending) return;
+    const t = window.setTimeout(() => setGaveUpOn(s.clientId), PROGRAM_WAIT_MS);
+    return () => window.clearTimeout(t);
+  }, [isPending, s.clientId]);
+  const gaveUp = gaveUpOn === s.clientId;
+  const pending = isPending && !gaveUp;
   // коротко: части строки не переносятся, и «придёт — подтверждено в боте» вылезало на 320 px
   const response = s.clientResponse === 'confirmed' ? 'придёт' : s.clientResponse === 'reschedule' ? 'просит перенести' : null;
   return (
     <div data-tour="coach-next">
-      {/* облик «Воздух» (вариант Б, 19.10.2026): ближайшая тренировка — фотокарточкой */}
-      <PhotoHero
-        photo={dayPhoto(sessionDay(program, s))}
+      <GymCard
         ariaLabel={`Следующая тренировка: ${s.clientName}`}
         tag={`${fmtTime(s.scheduledAt)} · ${startsIn(s.scheduledAt, now)}`}
         title={s.clientName}
         sub={[s.title, response].filter(Boolean).join(' · ')}
+        barKg={gaveUp ? null : firstBarKg(sessionDay(program, s))}
+        pending={pending}
         action={{ label: 'Начать тренировку', icon: 'play', onClick: onStart }}
-        onOpen={onOpen}
+        onOpen={pending ? undefined : onOpen}
         openLabel={`Открыть карточку клиента: ${s.clientName}`}
       />
     </div>

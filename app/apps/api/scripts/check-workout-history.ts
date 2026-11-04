@@ -144,11 +144,14 @@ await prisma.clientPackage.update({ where: { id: pkg.id }, data: { usedSessions:
 console.log('удалить проведённую тренировку:');
 expect('клиент тренера очную не удаляет', (await call(clientToken, `/workouts/${w1.id}`, 'DELETE')).error?.code, 'FORBIDDEN');
 expect('идущую удалить нельзя', (await call(coachToken, `/workouts/${current.id}`, 'DELETE')).error?.code, 'NOT_COMPLETED');
+// возврат — только по записи о списании: её ставит onWorkoutCompleted, а эта тренировка создана напрямую
+await prisma.workout.update({ where: { id: w1.id }, data: { packageId: pkg.id } });
 const del = await call<{ packageReturned: boolean }>(coachToken, `/workouts/${w1.id}`, 'DELETE');
 const after = await prisma.clientPackage.findUnique({ where: { id: pkg.id } });
 expect('тренер удалил: тренировки нет, занятие вернулось (3 → 2)', [del.data?.packageReturned, await prisma.workout.count({ where: { id: w1.id } }), after?.usedSessions], [true, 0, 2]);
 const delOwn = await call<{ ok: boolean }>(clientToken, `/workouts/${w2.id}`, 'DELETE');
 expect('клиент удалил свою онлайн', [delOwn.data?.ok, await prisma.workout.count({ where: { id: w2.id } })], [true, 0]);
+expect('  за неё не списывали — пакет тот же', (await prisma.clientPackage.findUnique({ where: { id: pkg.id } }))?.usedSessions, 2);
 
 await prisma.tenant.deleteMany({ where: { id: { in: created.tenants } } });
 await prisma.user.deleteMany({ where: { id: { in: created.users } } });

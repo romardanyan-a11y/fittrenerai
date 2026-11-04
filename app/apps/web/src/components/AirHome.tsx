@@ -14,12 +14,12 @@ import photoUpper from '../assets/hero/coach-client.webp';
 import photoDone from '../assets/hero/after-workout.webp';
 
 /**
- * Главная в облике «Воздух» (владелец 19.10.2026 выбрал вариант Б: основа — Bevel, тренировка
- * дня — фотокарточкой, как у Future и Ladder, неделя — кружками, как у Ladder). Макет:
- * https://claude.ai/artifact/7YqXa9XpD67A4zyGcA1ZbD.
+ * Части главной из облика «Воздух» (владелец 19.10.2026: основа — Bevel, неделя — кружками, как у
+ * Ladder). Макет: https://claude.ai/artifact/7YqXa9XpD67A4zyGcA1ZbD. Фотокарточка дня ушла: у клиента
+ * 02.11.2026, у тренера 04.11.2026 — теперь GymCard из DayBoard.
  */
 
-/** Фото «Живого зала» под тренировку: ноги — присед, спина — подтягивания, остальное — жим. */
+/** Фото «Живого зала» для каталога программ: присед, подтягивания, жим, растяжка, улыбка после тренировки. */
 export const PHOTOS = {
   legs: { src: photoLegs, pos: '50% 38%' },
   back: { src: photoBack, pos: '50% 30%' },
@@ -28,18 +28,6 @@ export const PHOTOS = {
   done: { src: photoDone, pos: '50% 22%' },
 } as const;
 export type PhotoKey = keyof typeof PHOTOS;
-
-export function dayPhoto(day: ProgramDay | null | undefined): PhotoKey {
-  if (!day) return 'legs';
-  // сначала название дня, потом первое упражнение: «Верх тела» с тягой вторым — всё равно жим
-  for (const text of [day.title, day.exercises[0]?.name ?? '']) {
-    const t = text.toLowerCase();
-    if (/ног|ягод|присед|выпад|бёдр|бедр|низ/.test(t)) return 'legs';
-    if (/спин|тяг|подтяг/.test(t)) return 'back';
-    if (/верх|груд|жим|плеч|рук|бицепс|трицепс/.test(t)) return 'upper';
-  }
-  return 'upper';
-}
 
 const fmtKg = (n: number) => String(Math.round(n * 10) / 10).replace('.', ',');
 
@@ -89,60 +77,6 @@ export function WeekStrip({ m, onOpen }: { m: Momentum; onOpen?: () => void }) {
           </div>
         );
       })}
-    </section>
-  );
-}
-
-type Action = { label: string; onClick: () => void; icon?: 'play' | 'sparkles' | 'refresh' };
-
-/**
- * Карточка дня — фото во всю ширину, внизу на затемнении название и одна белая кнопка.
- * Сверху слева белая таблетка «что это», справа — необязательная «Другой день».
- * Касание мимо кнопок открывает тренировку целиком.
- */
-export function PhotoHero({ photo, tag, title, sub, action, secondary, corner, onOpen, openLabel, ariaLabel }: {
-  photo: PhotoKey;
-  tag: string;
-  title: string;
-  sub?: string | null;
-  action?: Action & { ghost?: boolean };
-  secondary?: Action;
-  corner?: { label: string; onClick: () => void; warn?: boolean };
-  onOpen?: () => void;
-  openLabel?: string;
-  ariaLabel: string;
-}) {
-  const p = PHOTOS[photo];
-  return (
-    <section className="air-hero" aria-label={ariaLabel} onClick={onOpen} data-clip-ok>
-      <img className="air-hero-img" src={p.src} alt="" style={{ objectPosition: p.pos }} draggable={false} />
-      {onOpen && (
-        <button type="button" className="row-open" aria-label={openLabel ?? 'Посмотреть тренировку целиком'} onClick={(e) => { e.stopPropagation(); onOpen(); }} />
-      )}
-      <div className="air-hero-top">
-        <span className="air-tag">{tag}</span>
-        {corner && (
-          <button type="button" className={corner.warn ? 'air-tag air-corner warn' : 'air-tag air-corner'} onClick={(e) => { e.stopPropagation(); corner.onClick(); }}>
-            {corner.label}
-          </button>
-        )}
-      </div>
-      <div className="air-hero-body">
-        <h2 className="air-hero-title">{title}</h2>
-        {sub && <div className="air-hero-sub">{sub}</div>}
-        {action && (
-          <button type="button" className={action.ghost ? 'air-btn ghost' : 'air-btn'} onClick={(e) => { e.stopPropagation(); action.onClick(); }}>
-            {action.icon && <Icon name={action.icon} size={17} strokeWidth={2.4} />}
-            {action.label}
-          </button>
-        )}
-        {secondary && (
-          <button type="button" className="air-btn ghost" onClick={(e) => { e.stopPropagation(); secondary.onClick(); }}>
-            {secondary.icon && <Icon name={secondary.icon} size={16} strokeWidth={2.4} />}
-            {secondary.label}
-          </button>
-        )}
-      </div>
     </section>
   );
 }

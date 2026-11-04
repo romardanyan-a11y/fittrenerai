@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { platesFor } from '@fit/domain';
+import type { ProgramDay } from '@fit/shared';
 import { EXERCISES } from '@fit/shared/data';
 import { prefersReducedMotion } from '../lib/motion.js';
 
@@ -40,6 +41,11 @@ export function isBarbellExercise(name: string, exerciseId?: string | null): boo
   const cat = exerciseId ? EXERCISES.find((e) => e.id === exerciseId) : undefined;
   if (cat) return cat.equipment.includes('barbell');
   return /штанг/i.test(name);
+}
+
+/** Вес первой штанги дня — заряженный гриф на карточке тренировки; штанги нет — null. */
+export function firstBarKg(day: ProgramDay): number | null {
+  return day.exercises.find((e) => e.weightKg && isBarbellExercise(e.name, e.exerciseId))?.weightKg ?? null;
 }
 
 /** Блины на сторону, или null: пустой гриф рисовать незачем. */

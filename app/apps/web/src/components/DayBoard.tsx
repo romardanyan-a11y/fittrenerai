@@ -6,7 +6,7 @@ import { storageGet, storageSet } from '../lib/storage.js';
 import { prefersReducedMotion } from '../lib/motion.js';
 import { haptics } from '../platform/telegram.js';
 import { Icon, type IconName } from './Icon.js';
-import { Card, LoadError, Sheet } from './ui.js';
+import { Card, LoadError, Sheet, Skeleton } from './ui.js';
 import { WeekStrip } from './AirHome.js';
 import { WaterCard } from './WaterCard.js';
 import { LoadedBar } from './LoadedBar.js';
@@ -74,7 +74,7 @@ export function DayTabs({ value, onChange }: { value: DayOffset; onChange: (v: D
 type Action = { label: string; onClick: () => void; icon?: IconName; ghost?: boolean };
 
 /** Тренировка дня: что, с чего начать, неделя кружками и одна кнопка тушью. Касание мимо кнопок — тренировка целиком. */
-export function GymCard({ tag, title, sub, action, secondary, corner, onOpen, openLabel, ariaLabel, week, onWeek, barKg, days }: {
+export function GymCard({ tag, title, sub, action, secondary, corner, onOpen, openLabel, ariaLabel, week, onWeek, barKg, days, pending }: {
   tag: string;
   title: string;
   sub?: string | null;
@@ -90,6 +90,8 @@ export function GymCard({ tag, title, sub, action, secondary, corner, onOpen, op
   barKg?: number | null;
   /** тренировки недели буквами: выбрать нужную прямо здесь, без шторок (владелец 03.11.2026) */
   days?: Array<{ key: string; label: string; aria: string; done: boolean; selected: boolean; optional: boolean; onClick: () => void }>;
+  /** гриф ещё неизвестен: на месте грифа и кнопки — заглушки той же высоты, кнопку показываем уже на своём месте */
+  pending?: boolean;
 }) {
   return (
     <section className="gym-card" aria-label={ariaLabel} onClick={onOpen} data-clip-ok>
@@ -122,9 +124,16 @@ export function GymCard({ tag, title, sub, action, secondary, corner, onOpen, op
           ))}
         </div>
       )}
-      {barKg ? <LoadedBar weightKg={barKg} /> : null}
+      {pending && (
+        <div aria-hidden>
+          {/* пропорции грифа — viewBox 240 × 60 в LoadedBar */}
+          <div className="loaded-bar"><Skeleton radius={12} style={{ height: 'auto', aspectRatio: '4 / 1' }} /></div>
+          <Skeleton height={50} radius={999} style={{ marginTop: 12 }} />
+        </div>
+      )}
+      {!pending && barKg ? <LoadedBar weightKg={barKg} /> : null}
       {week && <WeekStrip m={week} onOpen={onWeek} />}
-      {action && (
+      {action && !pending && (
         <button type="button" className={action.ghost ? 'gym-btn quiet' : 'gym-btn'} onClick={(e) => { e.stopPropagation(); action.onClick(); }}>
           {action.icon && <Icon name={action.icon} size={17} strokeWidth={2.4} />}
           {action.label}

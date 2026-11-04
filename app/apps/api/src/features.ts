@@ -34,7 +34,7 @@ import type { ResolvedStrength } from './programs.js';
 import { adjustWorkoutForDay, toggleLoadAdjust, loadAdjustDto } from './day-adjust.js';
 import { activePause, pausesOf } from './pauses.js';
 import { clientDailyStreak } from './streak.js';
-import { workoutFacts, pluralRu, isGymDependent, periodDaysLeft } from '@fit/domain';
+import { workoutFacts, pluralRu, isGymDependent, periodDaysLeft, sessionOnComplete, sessionOnDelete } from '@fit/domain';
 
 /**
  * Growth features (LAUNCH_PLAN §4): training packages, program templates,
@@ -626,7 +626,7 @@ export function registerFeatures(app: FastifyInstance) {
     if (!w.gymId && gymNow) await prisma.workout.update({ where: { id }, data: { gymId: gymNow } });
     // planned → in_progress ровно один раз; тренировка из программы получает упражнения дня,
     // а веса — поправку на самочувствие сегодня
-    if (w.status === 'planned' && (await claimAndFillPlanned(c.tenantId, id))) {
+    if (w.status === 'planned' && (await claimAndFillPlanned(c.tenantId, id, new Date(), c.role === 'client'))) {
       await adjustWorkoutForDay(c.tenantId, id, w.clientId).catch(() => null);
     }
     const full = await loadWorkout(id, c.tenantId);
@@ -803,38 +803,37 @@ export function registerFeatures(app: FastifyInstance) {
   /**
    * Удалить прошлую тренировку (владелец 09.10.2026: «нужно добавить возможность удалять и
    * редактировать прошлые тренировки»). Рекорды, прогресс, серия, награды и программа
-   * считаются по тренировкам на лету — пересчитаются сами. Занятие, списанное за неё из
-   * пакета, возвращается; у абонемента на срок — минус посещение. Клиент тренера удаляет
-   * только то, что делал сам (онлайн); очную — тренер.
+   * считаются по тренировкам на лету — пересчитаются сами. Занятие возвращается в тот пакет, из
+   * которого списала именно эта тренировка (Workout.packageId); у абонемента на срок — минус посещение
+   * по той же записи. Записи нет — не списывали, пакет не трогаем. Клиент тренера удаляет только то,
+   * что делал сам (онлайн); очную — тренер.
    */
   app.delete('/workouts/:id', async (req) => {
     const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
     const { id } = req.params as { id: string };
     const w = await prisma.workout.findFirst({
       where: { id, tenantId: c.tenantId },
-      // занятие списывается только за рабочие подходы (onWorkoutCompleted): одна разминка — не занятие
-      select: { id: true, clientId: true, status: true, mode: true, source: true, completedAt: true, exercises: { select: { sets: { where: { completed: true, ...WORKING_SET }, select: { id: true }, take: 1 } } } },
+      select: { id: true, clientId: true, status: true, mode: true, packageId: true },
     });
     if (!w) return fail('WORKOUT_NOT_FOUND', 'not found');
     if (!(await canAccessClient(c, w.clientId))) return fail('FORBIDDEN', 'нельзя удалить чужую тренировку');
     if (w.status !== 'completed') return fail('NOT_COMPLETED', 'удалить можно только проведённую тренировку');
     if (c.role === 'client' && w.mode !== 'online') return fail('FORBIDDEN', 'очную тренировку удаляет тренер');
-    const counted = w.source !== 'carryover' && w.exercises.some((e) => e.sets.length > 0);
     let returned = false;
     await prisma.$transaction(async (tx) => {
-      if (counted && w.completedAt) {
-        // тот же пакет, что списал занятие при завершении: действующий, купленный до тренировки
+      if (w.packageId) {
+        // пакет, заменённый новым (archived), не оживляем: отметки в нём уже недоступны
         const pkg = await tx.clientPackage.findFirst({
-          where: { tenantId: c.tenantId, clientId: w.clientId, status: { in: ['active', 'exhausted'] }, usedSessions: { gt: 0 }, purchasedAt: { lte: w.completedAt } },
-          orderBy: { purchasedAt: 'desc' },
+          where: { id: w.packageId, tenantId: c.tenantId, status: { in: ['active', 'exhausted'] }, usedSessions: { gt: 0 } },
         });
-        if (pkg && (pkg.endsAt || pkg.autoDeduct)) {
+        const back = sessionOnDelete(pkg);
+        if (pkg && back !== 'none') {
           const used = pkg.usedSessions - 1;
           await tx.clientPackage.update({
             where: { id: pkg.id },
-            data: pkg.endsAt ? { usedSessions: { increment: -1 } } : { usedSessions: { increment: -1 }, status: used >= pkg.totalSessions ? 'exhausted' : 'active' },
+            data: back === 'visit' ? { usedSessions: { increment: -1 } } : { usedSessions: { increment: -1 }, status: used >= pkg.totalSessions ? 'exhausted' : 'active' },
           });
-          returned = !pkg.endsAt;
+          returned = back === 'session';
         }
       }
       // подходы, упражнения и видео к подходам уходят каскадом
@@ -2685,15 +2684,33 @@ async function historyRecords(
 /**
  * Списать занятие: прибавка считается в базе, поэтому две тренировки разом не теряют ни одну.
  * Последнее занятие закрывает пакет. Пустой ответ — занятий уже нет, списывать нечего.
+ * Откуда списали, пишем на тренировку одной транзакцией: по этой записи занятие вернётся при удалении.
  */
-async function burnPackageSession(pkg: { id: string; totalSessions: number }) {
-  const burned = await prisma.clientPackage.updateMany({
-    where: { id: pkg.id, status: 'active', usedSessions: { lt: pkg.totalSessions } },
-    data: { usedSessions: { increment: 1 } },
+async function burnPackageSession(pkg: { id: string; totalSessions: number }, workoutId: string) {
+  return prisma.$transaction(async (tx) => {
+    const burned = await tx.clientPackage.updateMany({
+      where: { id: pkg.id, status: 'active', usedSessions: { lt: pkg.totalSessions } },
+      data: { usedSessions: { increment: 1 } },
+    });
+    if (burned.count === 0) return null;
+    await tx.clientPackage.updateMany({ where: { id: pkg.id, usedSessions: { gte: pkg.totalSessions } }, data: { status: 'exhausted' } });
+    await tx.workout.update({ where: { id: workoutId }, data: { packageId: pkg.id } });
+    return tx.clientPackage.findUnique({ where: { id: pkg.id } });
   });
-  if (burned.count === 0) return null;
-  await prisma.clientPackage.updateMany({ where: { id: pkg.id, usedSessions: { gte: pkg.totalSessions } }, data: { status: 'exhausted' } });
-  return prisma.clientPackage.findUnique({ where: { id: pkg.id } });
+}
+
+/** Посещение абонемента на срок: занятия не списываются, запись на тренировке — та же, что у пакета. */
+async function countPeriodVisit(tenantId: string, clientId: string, workoutId: string) {
+  // продажа архивирует прошлый, поэтому действующий абонемент один; новейший — на случай старых данных
+  const period = await prisma.clientPackage.findFirst({
+    where: { tenantId, clientId, status: 'active', endsAt: { not: null } },
+    orderBy: { purchasedAt: 'desc' }, select: { id: true },
+  });
+  if (!period) return;
+  await prisma.$transaction(async (tx) => {
+    await tx.clientPackage.update({ where: { id: period.id }, data: { usedSessions: { increment: 1 } } });
+    await tx.workout.update({ where: { id: workoutId }, data: { packageId: period.id } });
+  });
 }
 
 export async function onWorkoutCompleted(tenantId: string, workoutId: string): Promise<WorkoutReport | null> {
@@ -2715,16 +2732,28 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
     // (раньше случайное «Завершить» при 0 из 6 сжигало оплаченное занятие; приложение теперь
     // такое не пускает, а это — страховка для старых версий и других путей)
     const nothingDone = !w.exercises.some((e) => e.sets.some(isWorkingDone));
-    const toBurn = w.source === 'carryover' || nothingDone ? null : await prisma.clientPackage.findFirst({
+    // автосохранение через сутки (unfinished-workouts.ts) занятие не списывает: человек ничего не подтверждал
+    const session = sessionOnComplete({ carryover: w.source === 'carryover', workDone: !nothingDone, autoSaved: w.autoSaved });
+    const toBurn = session !== 'burn' ? null : await prisma.clientPackage.findFirst({
       where: { tenantId, clientId: w.clientId, status: 'active', autoDeduct: true },
     });
-    const pkg = toBurn ? await burnPackageSession(toBurn) : null;
+    const pkg = toBurn ? await burnPackageSession(toBurn, w.id) : null;
     // абонемент на срок (autoDeduct выключен) — посещения считаем, ничего не списываем
-    if (!pkg && w.source !== 'carryover' && !nothingDone) {
-      await prisma.clientPackage.updateMany({
-        where: { tenantId, clientId: w.clientId, status: 'active', endsAt: { not: null } },
-        data: { usedSessions: { increment: 1 } },
-      });
+    if (!pkg && session !== 'none') await countPeriodVisit(tenantId, w.clientId, w.id);
+    // было ли занятие, знает только тренер: говорим ему, а отметить он может сам. Абонемент на срок
+    // сюда не идёт: посещение уже посчитано. Сбой отправки сохранение не ломает
+    if (session === 'ask_coach') {
+      const coachTg = client.coach?.user?.telegramUserId;
+      const pack = coachTg && coachTg !== client.user?.telegramUserId && client.status !== 'archived' ? await prisma.clientPackage.findFirst({
+        where: { tenantId, clientId: w.clientId, status: 'active', autoDeduct: true, endsAt: null }, select: { id: true },
+      }) : null;
+      if (pack) {
+        await tgCall('sendMessage', {
+          chat_id: coachTg,
+          text: `${client.fullName} — тренировка «${w.title ?? 'Без названия'}» сохранена автоматически: сам клиент её не завершил. Занятие не списано — если оно было, нажмите «Отметить занятие» в пакете.`,
+          reply_markup: openAppKeyboard('Открыть профиль клиента', `/clients/${w.clientId}`),
+        }).catch(() => undefined);
+      }
     }
 
     // 2) build the report

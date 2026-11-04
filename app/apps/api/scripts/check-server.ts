@@ -318,9 +318,7 @@ console.log('удаление возвращает то, что списало �
   const warm = await db.workout.create({ data: finishedRow({}, 'warmup') });
   const burn = await post(`/workouts/${warm.id}/complete`, {}, token);
   expect('одна разминка занятие не списала', [burn.error, used()], [null, 5]);
-  // в сервере подходы отбирает база, здесь подделка: кладём то, что база бы вернула по условию запроса
-  warm.exercises[0].sets = warm.exercises[0].sets.filter((s: { setType: string }) => s.setType !== 'warmup');
-  rowsOf('workout').find((x) => x.id === warm.id)!.exercises = warm.exercises;
+  expect('и записи о списании на ней нет', rowsOf('workout').find((x) => x.id === warm.id)!.packageId ?? null, null);
   const gone = await del(`/workouts/${warm.id}`, token);
   expect('удаление такой тренировки занятие не возвращает', [gone.error, gone.data?.packageReturned, used()], [null, false, 5]);
   const real = await db.workout.create({ data: finishedRow() });
@@ -329,8 +327,6 @@ console.log('удаление возвращает то, что списало �
   const back = await del(`/workouts/${real.id}`, token);
   expect('её удаление возвращает', [back.error, back.data?.packageReturned, used()], [null, true, 5]);
   rowsOf('clientPackage').find((p) => p.id === pack.id)!.status = 'cancelled';
-  const src = fs.readFileSync(new URL('../src/features.ts', import.meta.url), 'utf8');
-  expect('условие удаления то же, что у списания', /sets: \{ where: \{ completed: true, \.\.\.WORKING_SET \}, select: \{ id: true \}, take: 1 \}/.test(src), true);
 }
 
 console.log('диапазон повторов и разгрузка из программы:');

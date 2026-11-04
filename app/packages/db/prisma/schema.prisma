@@ -520,6 +520,15 @@ model Workout {
   lastActiveAt DateTime?
   /// бот написал, что тренировка не завершена, — один раз
   unfinishedNoticeAt DateTime?
+  /// запись начал сам клиент на своём телефоне (POST /workouts/:id/start): очная остаётся очной,
+  /// но бросит — спасается как своя (unfinished-workouts.ts). Пишется при каждом planned → in_progress
+  startedByClient Boolean @default(false)
+  /// сохранил сервер через сутки простоя, человек ничего не подтверждал: занятие из пакета не
+  /// списываем, а спрашиваем тренера (domain/unfinished-workout.ts)
+  autoSaved Boolean @default(false)
+  /// откуда списано занятие или где посчитано посещение абонемента — пишется в момент списания
+  /// (onWorkoutCompleted). По этой записи удаление возвращает; нет записи — пакет не меняется
+  packageId String?
   source      String? // manual | ai_generated | template | copied | program
   /// день программы, из которого запланирована тренировка («программа → расписание»):
   /// упражнения подставляются на старте — из программы, какой она стала к этому дню
