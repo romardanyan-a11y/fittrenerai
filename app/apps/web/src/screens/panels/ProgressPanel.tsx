@@ -149,7 +149,7 @@ export function ProgressPanel({ asTab, embedded, clientId: ownId }: { asTab?: bo
                 <ToolIcon name="bolt" />
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: 600, fontSize: 'var(--t-md)' }}>Калькулятор максимума</div>
-                  <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>60 × 8 ≈ 76 на раз — и вес на любые повторы</div>
+                  <div style={{ fontSize: 'var(--t-sm)', color: 'var(--text-mute)', marginTop: 1 }}>{forClient ? '60 × 8 — около 76 кг на раз, и вес на любые повторы' : '60 × 8 ≈ 76 на раз — и вес на любые повторы'}</div>
                 </div>
                 <Icon name="chevron" size={16} color="var(--text-mute)" />
               </ListRow>

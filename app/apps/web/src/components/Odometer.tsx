@@ -103,7 +103,8 @@ export const Odometer = memo(function Odometer({ value, decorative, className }:
     shownOnce.current = true;
     const was = leftBefore.current;
     leftBefore.current = null;
-    if (was == null || !root.current) return;
+    // при «меньше движения» число сразу на месте: ни сдвига, ни анимации
+    if (was == null || !root.current || prefersReducedMotion()) return;
     const dx = was - root.current.getBoundingClientRect().left;
     if (Math.abs(dx) < 0.5) return;
     try {

@@ -89,6 +89,7 @@ export function AiGeneratorSheet() {
   const qc = useQueryClient();
   const toast = useApp((s) => s.toast);
   const isSelf = useIsSelf();
+  const forClient = useApp((s) => s.viewRole === 'client');
   // составляет себе сам (занимающийся сам или клиент тренера), а не тренер клиенту
   const forSelf = useApp((s) => isSelf || s.session?.role === 'client');
   const clientId = typeof ctx.clientId === 'string' ? ctx.clientId : '';
@@ -377,8 +378,8 @@ export function AiGeneratorSheet() {
       </Card>
       {hasEstimates && (
         <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 8, lineHeight: 1.45 }}>
-          {isSelf
-            ? '≈ — оценка по анкете. Впиши реальные цифры или напиши в пожеланиях «жму 100 на 5» — пересчитаю в 1ПМ.'
+          {isSelf || forClient
+            ? '«Около» — оценка по анкете. Впиши реальные цифры или напиши в пожеланиях «жму 100 на 5» — пересчитаю в максимум на раз.'
             : '≈ — оценка по анкете. Впишите реальные цифры или напишите в пожеланиях «жмёт 100 на 5» — пересчитаю в 1ПМ.'}
         </div>
       )}

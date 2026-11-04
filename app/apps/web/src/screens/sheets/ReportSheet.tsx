@@ -167,8 +167,8 @@ export function ReportSheet() {
               <span style={{ flex: 1, fontSize: 14, fontWeight: 600 }}>{p.exercise}</span>
               {/* «максимум на раз» словами, а не e1RM (разбор 04.10: аббревиатуры без расшифровки) */}
               <span className="mono" style={{ fontWeight: 650, fontSize: 14 }}>≈ {p.e1rm} кг на раз</span>
-              {p.prevE1rm != null && (
-                <Pill color="var(--ready)" bg="var(--surface-2)">+{p.e1rm - p.prevE1rm}</Pill>
+              {prDelta(p) != null && (
+                <Pill color="var(--ready)" bg="var(--surface-2)">+{String(prDelta(p)).replace('.', ',')}</Pill>
               )}
             </div>
           ))}
@@ -414,10 +414,18 @@ function ReportSlides({ report, muscles, theme, onChat, onStory, onCard, busy }:
   );
 }
 
-/** Прирост рекорда: «+2,5 кг», а без прошлого значения — само значение. */
-const prGain = (pr: WorkoutReport['prs'][number]) => (pr.prevE1rm != null
-  ? `+${String(Math.round((pr.e1rm - pr.prevE1rm) * 2) / 2).replace('.', ',')} кг`
-  : `${String(pr.e1rm).replace('.', ',')} кг`);
+/** Прирост рекорда с шагом 0,5 кг. Нет прошлого значения или после округления ноль — прироста нет. */
+function prDelta(pr: WorkoutReport['prs'][number]): number | null {
+  if (pr.prevE1rm == null) return null;
+  const delta = Math.round((pr.e1rm - pr.prevE1rm) * 2) / 2;
+  return delta > 0 ? delta : null;
+}
+const prValue = (pr: WorkoutReport['prs'][number]) => `${String(pr.e1rm).replace('.', ',')} кг`;
+/** Прирост рекорда: «+2,5 кг», а без него — само значение, «+0 кг» не бывает. */
+function prGain(pr: WorkoutReport['prs'][number]): string {
+  const delta = prDelta(pr);
+  return delta != null ? `+${String(delta).replace('.', ',')} кг` : prValue(pr);
+}
 
 /**
  * Вывод под отпечатком — числом, как велит BRAND.md: рекорд, потом сколько упражнений готовы к
@@ -429,7 +437,7 @@ function printVerdict(report: WorkoutReport): { main: string; sub: string | null
   const first = report.prs[0];
   if (first) {
     return {
-      main: `${prGain(first)} к рекорду: ${first.exercise}`,
+      main: prDelta(first) != null ? `${prGain(first)} к рекорду: ${first.exercise}` : `Рекорд: ${first.exercise}, ${prValue(first)} на раз`,
       sub: report.prs.length > 1 ? `и ещё ${pluralRu(report.prs.length - 1, 'рекорд', 'рекорда', 'рекордов')}` : funLine,
     };
   }

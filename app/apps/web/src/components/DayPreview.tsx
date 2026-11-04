@@ -42,7 +42,12 @@ export function DayPreview({ day, week, dayNumber, phase, minutes, clientId, can
   const pace = useWorkoutPace(clientId);
   const planInput = useMemo(() => dayPlanInput(day), [day]);
   const planNames = useMemo(() => Object.fromEntries(day.exercises.map((e, i) => [`${i}`, e.name])), [day.exercises]);
-  const box = useMemo(() => (boxMinutes ? timeBoxPlan(planInput, boxMinutes, pace) : null), [planInput, boxMinutes, pace]);
+  const sets = day.exercises.reduce((a, e) => a + e.sets, 0);
+  // по своему темпу, если он есть; иначе из анкеты; без неё — ~2,5 минуты на подход с отдыхом
+  const planned = dayMinutes(day, pace, minutes ?? Math.max(20, Math.round((sets * 2.5) / 5) * 5))!;
+  // на экране одно число минут: своего темпа нет — считаем шторку от тех же минут, что в шапке
+  const planPace = useMemo(() => pace ?? (sets > 0 ? { secPerSet: (planned * 60) / sets } : null), [pace, planned, sets]);
+  const box = useMemo(() => (boxMinutes ? timeBoxPlan(planInput, boxMinutes, planPace) : null), [planInput, boxMinutes, planPace]);
 
   useEffect(() => {
     backButton.show(onClose);
@@ -50,9 +55,6 @@ export function DayPreview({ day, week, dayNumber, phase, minutes, clientId, can
   }, [onClose]);
 
   const title = day.title.split(':')[0]!.trim();
-  const sets = day.exercises.reduce((a, e) => a + e.sets, 0);
-  // по своему темпу, если он есть; иначе из анкеты; без неё — ~2,5 минуты на подход с отдыхом
-  const planned = dayMinutes(day, pace, minutes ?? Math.max(20, Math.round((sets * 2.5) / 5) * 5))!;
   const mins = box && !box.unchanged ? box.minutesAfter : planned;
   const groups = day.focus;
   const shownGroups = groups.slice(0, 2).map((g) => MUSCLE_GROUPS.find((m) => m.slug === g)?.nameRu ?? g);
@@ -159,7 +161,7 @@ export function DayPreview({ day, week, dayNumber, phase, minutes, clientId, can
 
       <div style={{ position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: 0, width: '100%', maxWidth: 'var(--frame-w)', padding: '14px 16px calc(12px + env(safe-area-inset-bottom, 0px))', background: 'linear-gradient(to top, var(--bg) 72%, transparent)', zIndex: 2 }}>
         <button
-          onClick={() => { haptics.impact('medium'); setPendingTimeBox(box && !box.unchanged ? boxMinutes : null, week, dayNumber); onStart(); }}
+          onClick={() => { haptics.impact('medium'); setPendingTimeBox(box && !box.unchanged ? boxMinutes : null, week, dayNumber, planPace); onStart(); }}
           // главное действие экрана — красной таблеткой, как кнопка тренировки в доке (One Plate)
           style={{ width: '100%', height: 58, borderRadius: 999, border: 0, background: 'var(--volt)', color: 'var(--volt-ink)', fontSize: 17, fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 9 }}
         >
@@ -174,7 +176,7 @@ export function DayPreview({ day, week, dayNumber, phase, minutes, clientId, can
         onClose={() => setBoxOpen(false)}
         input={planInput}
         names={planNames}
-        pace={pace}
+        pace={planPace}
         initial={boxMinutes}
         onApply={(m) => setBoxMinutes(m)}
       />

@@ -3,7 +3,7 @@ import type { ApiEnvelope, FoodRecognition } from '@fit/shared';
 import { getInitData, isTelegram } from '../platform/telegram.js';
 import { webToken, saveWebToken, clearWebToken } from '../lib/webSession.js';
 import { otherPathAlive, reportUnreachable, switchPath } from '../lib/paths.js';
-import { rememberPeople } from '../lib/privateNames.js';
+import { rememberPeople, rememberPerson } from '../lib/privateNames.js';
 
 // PROD: всегда same-origin '/api' — воркер Cloudflare проксирует на бэкенд.
 // (Прямые запросы на onrender.com из РФ молча душит DPI; same-origin решает и это, и CORS.)
@@ -33,12 +33,22 @@ function deviceTz(): string {
 // запись и ИИ — 75 с: модель думает до минуты, а повторять запись вслепую нельзя.
 const READ_TIMEOUT_MS = 20_000;
 const WRITE_TIMEOUT_MS = 75_000;
-function reqTimeout(ms = WRITE_TIMEOUT_MS): AbortSignal | undefined {
+const nothingToClear = () => undefined;
+function reqDeadline(ms: number): { signal: AbortSignal | undefined; clear: () => void } {
   try {
-    return AbortSignal.timeout(ms);
+    return { signal: AbortSignal.timeout(ms), clear: nothingToClear };
+  } catch { /* iOS до 16: AbortSignal.timeout нет — заводим таймер сами, иначе зависшее чтение держало бы очередь вечно */ }
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), ms);
+    return { signal: controller.signal, clear: () => clearTimeout(timer) };
   } catch {
-    return undefined; // очень старый webview — живём без таймаута
+    return { signal: undefined, clear: nothingToClear }; // совсем старый webview: живём без таймаута
   }
+}
+/** Для загрузок файлов: запасной таймер там сработает вхолостую уже после ответа, снимать незачем. */
+function reqTimeout(ms = WRITE_TIMEOUT_MS): AbortSignal | undefined {
+  return reqDeadline(ms).signal;
 }
 
 /**
@@ -148,26 +158,32 @@ async function req<T>(path: string, init?: ReqInit, retried = false): Promise<T>
 async function reqInner<T>(path: string, reqInit?: ReqInit, retried = false): Promise<T> {
   const { timeoutMs, ...init } = reqInit ?? {};
   const write = !!init.method && init.method !== 'GET';
+  const timeout = reqDeadline(timeoutMs ?? (write ? WRITE_TIMEOUT_MS : READ_TIMEOUT_MS));
   let res: Response;
-  try {
-    res = await fetch(`${BASE}${path}`, {
-      ...init,
-      headers: {
-        // content-type только когда есть тело — иначе Fastify отклоняет пустое JSON-тело (400)
-        ...(init.body != null ? { 'content-type': 'application/json' } : {}),
-        ...(token ? { authorization: `Bearer ${token}` } : {}),
-        ...(init.headers ?? {}),
-      },
-      signal: reqTimeout(timeoutMs ?? (write ? WRITE_TIMEOUT_MS : READ_TIMEOUT_MS)),
-    });
-  } catch {
-    throw new Error('NETWORK_ERROR'); // сервер недоступен / нет сети / таймаут
-  }
   let body: ApiEnvelope<T>;
+  // таймер снимается только после тела: ответ бывает завис и на нём, как с AbortSignal.timeout
   try {
-    body = (await res.json()) as ApiEnvelope<T>;
-  } catch {
-    throw new Error(res.status === 429 ? 'RATE_LIMITED' : 'BAD_RESPONSE');
+    try {
+      res = await fetch(`${BASE}${path}`, {
+        ...init,
+        headers: {
+          // content-type только когда есть тело — иначе Fastify отклоняет пустое JSON-тело (400)
+          ...(init.body != null ? { 'content-type': 'application/json' } : {}),
+          ...(token ? { authorization: `Bearer ${token}` } : {}),
+          ...(init.headers ?? {}),
+        },
+        signal: timeout.signal,
+      });
+    } catch {
+      throw new Error('NETWORK_ERROR'); // сервер недоступен / нет сети / таймаут
+    }
+    try {
+      body = (await res.json()) as ApiEnvelope<T>;
+    } catch {
+      throw new Error(res.status === 429 ? 'RATE_LIMITED' : 'BAD_RESPONSE');
+    }
+  } finally {
+    timeout.clear();
   }
   // Ошибка не нашего формата ({ statusCode, error: 'Internal Server Error' }) — сервер
   // упал раньше, чем ответил сам (таймаут базы, лимит запросов, прокси). Кода там нет,
@@ -470,7 +486,13 @@ export const liveApi: Api = {
     }
   },
   getMyCoach: async () => {
-    try { return await req('/me/coach'); } catch { return null; }
+    try {
+      const coach = await req<Awaited<ReturnType<Api['getMyCoach']>>>('/me/coach');
+      rememberPerson(coach?.name);
+      return coach;
+    } catch {
+      return null;
+    }
   },
   updateMyClient: (patch) => req('/me/client', { method: 'PATCH', body: JSON.stringify(patch) }),
   getMyActiveWorkout: () => req('/me/active-workout'),

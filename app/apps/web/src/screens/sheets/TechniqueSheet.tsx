@@ -190,7 +190,7 @@ export function TechniqueSheet() {
                     <span className="mono" style={{ flex: 1, fontWeight: 600, fontSize: 14 }}>
                       {p.weight} × {p.reps}
                     </span>
-                    <Pill bg="var(--surface)" color="var(--text-dim)">≈ {p.e1rm} на раз</Pill>
+                    <Pill bg="var(--surface)" color="var(--text-dim)">{forClient ? `около ${String(p.e1rm).replace('.', ',')} кг на раз` : `≈ ${p.e1rm} на раз`}</Pill>
                   </div>
                 ))}
               </div>

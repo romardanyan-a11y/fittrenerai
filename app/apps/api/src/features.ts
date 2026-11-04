@@ -9,7 +9,7 @@ import {
   SET_TYPE_FACTOR, analyzeWorkout as analyzeWorkoutRules,
   strengthLevel, LIFTS, LIFT_RU, type Lift, type StrengthLevel,
   computeMomentum, type MomentumWorkout, liftTrends, estimate1rm, exerciseTrend, comparable,
-  refineMuscles, muscleShares, workoutPrint, workoutReportExtras,
+  refineMuscles, muscleShares, workoutPrint, workoutReportExtras, isDeloadWeek,
 } from '@fit/domain';
 import { BASE_WEIGHTS, PROGRAM_TEMPLATES, EXERCISES, MUSCLE_GROUPS, PD_MEDIA_MAP, PD_SIMILAR_MAP, EK_MEDIA_MAP, PD_EXERCISE_MAP, SIMILAR_MEDIA_MAP, CURATED_PD_MEDIA, CORE_XDB_MEDIA } from '@fit/shared/data';
 import type { MuscleSlug } from '@fit/shared';
@@ -812,7 +812,8 @@ export function registerFeatures(app: FastifyInstance) {
     const { id } = req.params as { id: string };
     const w = await prisma.workout.findFirst({
       where: { id, tenantId: c.tenantId },
-      select: { id: true, clientId: true, status: true, mode: true, source: true, completedAt: true, exercises: { select: { sets: { where: { completed: true }, select: { id: true }, take: 1 } } } },
+      // занятие списывается только за рабочие подходы (onWorkoutCompleted): одна разминка — не занятие
+      select: { id: true, clientId: true, status: true, mode: true, source: true, completedAt: true, exercises: { select: { sets: { where: { completed: true, ...WORKING_SET }, select: { id: true }, take: 1 } } } },
     });
     if (!w) return fail('WORKOUT_NOT_FOUND', 'not found');
     if (!(await canAccessClient(c, w.clientId))) return fail('FORBIDDEN', 'нельзя удалить чужую тренировку');
@@ -831,7 +832,7 @@ export function registerFeatures(app: FastifyInstance) {
           const used = pkg.usedSessions - 1;
           await tx.clientPackage.update({
             where: { id: pkg.id },
-            data: pkg.endsAt ? { usedSessions: used } : { usedSessions: used, status: used >= pkg.totalSessions ? 'exhausted' : 'active' },
+            data: pkg.endsAt ? { usedSessions: { increment: -1 } } : { usedSessions: { increment: -1 }, status: used >= pkg.totalSessions ? 'exhausted' : 'active' },
           });
           returned = !pkg.endsAt;
         }
@@ -909,6 +910,8 @@ export function registerFeatures(app: FastifyInstance) {
             id: weId,
             data: {
               exercise: { connect: { id: ex.exerciseId } }, orderIndex: ex.orderIndex, supersetGroup: ex.supersetGroup ?? null,
+              // диапазон был для прежнего упражнения, как и план подходов ниже
+              ...(known.exerciseId !== ex.exerciseId ? { plannedRepsMin: null, plannedRepsMax: null } : {}),
               ...(ex.restSeconds !== undefined ? { restSeconds: ex.restSeconds } : {}),
               ...(ex.note !== undefined ? { notes: ex.note?.trim() || null } : {}),
             },
@@ -1480,12 +1483,18 @@ export function registerFeatures(app: FastifyInstance) {
     const pkg = await prisma.clientPackage.findFirst({ where: { id: packageId, tenantId: c.tenantId } });
     if (!pkg) return fail('PACKAGE_NOT_FOUND', 'not found');
     if (pkg.status === 'archived') return fail('PACKAGE_ARCHIVED', 'пакет заменён более новым — отметки недоступны');
-    // абонемент на срок: отметка — посещение, без потолка и без «закончился»
-    const used = pkg.endsAt ? Math.max(0, pkg.usedSessions + body.dir) : Math.max(0, Math.min(pkg.totalSessions, pkg.usedSessions + body.dir));
-    const p = await prisma.clientPackage.update({
-      where: { id: packageId },
-      data: pkg.endsAt ? { usedSessions: used } : { usedSessions: used, status: used >= pkg.totalSessions ? 'exhausted' : 'active' },
-    });
+    // Изменение считает база: завершение тренировки в ту же секунду тоже прибавляет занятие,
+    // и запись готового числа затёрла бы его. Абонемент на срок: отметка — посещение, без потолка
+    // и без «закончился».
+    const live = { id: packageId, tenantId: c.tenantId, status: { not: 'archived' as const } };
+    const room = body.dir < 0 ? { usedSessions: { gt: 0 } } : pkg.endsAt ? {} : { usedSessions: { lt: pkg.totalSessions } };
+    await prisma.clientPackage.updateMany({ where: { ...live, ...room }, data: { usedSessions: { increment: body.dir } } });
+    if (!pkg.endsAt) {
+      await prisma.clientPackage.updateMany({ where: { ...live, usedSessions: { gte: pkg.totalSessions } }, data: { status: 'exhausted' } });
+      await prisma.clientPackage.updateMany({ where: { ...live, usedSessions: { lt: pkg.totalSessions } }, data: { status: 'active' } });
+    }
+    const p = await prisma.clientPackage.findUnique({ where: { id: packageId } });
+    if (!p) return fail('PACKAGE_NOT_FOUND', 'not found');
     return ok(packageDto(p));
   });
 
@@ -2673,6 +2682,20 @@ async function historyRecords(
   return result;
 }
 
+/**
+ * Списать занятие: прибавка считается в базе, поэтому две тренировки разом не теряют ни одну.
+ * Последнее занятие закрывает пакет. Пустой ответ — занятий уже нет, списывать нечего.
+ */
+async function burnPackageSession(pkg: { id: string; totalSessions: number }) {
+  const burned = await prisma.clientPackage.updateMany({
+    where: { id: pkg.id, status: 'active', usedSessions: { lt: pkg.totalSessions } },
+    data: { usedSessions: { increment: 1 } },
+  });
+  if (burned.count === 0) return null;
+  await prisma.clientPackage.updateMany({ where: { id: pkg.id, usedSessions: { gte: pkg.totalSessions } }, data: { status: 'exhausted' } });
+  return prisma.clientPackage.findUnique({ where: { id: pkg.id } });
+}
+
 export async function onWorkoutCompleted(tenantId: string, workoutId: string): Promise<WorkoutReport | null> {
   try {
     const w = await loadWorkout(workoutId, tenantId);
@@ -2692,16 +2715,10 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
     // (раньше случайное «Завершить» при 0 из 6 сжигало оплаченное занятие; приложение теперь
     // такое не пускает, а это — страховка для старых версий и других путей)
     const nothingDone = !w.exercises.some((e) => e.sets.some(isWorkingDone));
-    const pkg = w.source === 'carryover' || nothingDone ? null : await prisma.clientPackage.findFirst({
+    const toBurn = w.source === 'carryover' || nothingDone ? null : await prisma.clientPackage.findFirst({
       where: { tenantId, clientId: w.clientId, status: 'active', autoDeduct: true },
     });
-    if (pkg) {
-      const used = pkg.usedSessions + 1;
-      await prisma.clientPackage.update({
-        where: { id: pkg.id },
-        data: { usedSessions: used, status: used >= pkg.totalSessions ? 'exhausted' : 'active' },
-      });
-    }
+    const pkg = toBurn ? await burnPackageSession(toBurn) : null;
     // абонемент на срок (autoDeduct выключен) — посещения считаем, ничего не списываем
     if (!pkg && w.source !== 'carryover' && !nothingDone) {
       await prisma.clientPackage.updateMany({
@@ -2829,7 +2846,7 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
       streak > 1 ? `🔥 Серия: ${streak} нед. подряд` : '',
       ...facts.map((f) => `✨ ${f}`),
       recovery,
-      pkg ? `Пакет: осталось ${Math.max(0, pkg.totalSessions - pkg.usedSessions - 1)} из ${pkg.totalSessions} занятий` : '',
+      pkg ? `Пакет: осталось ${Math.max(0, pkg.totalSessions - pkg.usedSessions)} из ${pkg.totalSessions} занятий` : '',
       // снизить цифру мог только тренер (травма, перерыв) — «вы сильнее» тогда было бы враньём
       !adapted.length ? ''
         : adapted.every((a) => a.toKg > a.fromKg) ? '📈 Вы сильнее, чем в начале программы, — веса со следующей недели подросли.'
@@ -2884,6 +2901,9 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
     // 6) «Позови друга»: первая тренировка приглашённого — месяц Setly Pro обоим (referral.ts)
     if (!nothingDone && client.userId) await rewardFriendOnWorkout(client.userId).catch(() => undefined);
 
+    // на разгрузке вес снижен специально: совета на следующий раз из него не делаем
+    const programWeeks = w.programWeek == null ? null : (await prisma.clientProgram.findFirst({ where: { tenantId, clientId: w.clientId }, select: { plan: true } }))?.plan;
+    const deload = Array.isArray(programWeeks) && isDeloadWeek(programWeeks as unknown as Array<{ week: number; phase?: string | null }>, w.programWeek);
     // отпечаток и «на следующий раз»: только из записанных подходов, поэтому у той же тренировки всегда то же
     const { print, nextLoads } = workoutReportExtras(w.exercises.map((we) => ({
       name: we.exercise.nameRu,
@@ -2897,7 +2917,7 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string): P
         weight: Number(s.actualWeightKg ?? 0), reps: s.actualReps ?? 0, rpe: s.rpe != null ? Number(s.rpe) : null,
         done: s.completed, warmup: s.setType === 'warmup', plannedReps: s.plannedReps,
       })),
-    })));
+    })), { deload });
 
     return {
       muscles,

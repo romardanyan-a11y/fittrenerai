@@ -191,7 +191,7 @@ export interface TimeBoxPlan {
   unchanged: boolean;
   /** упражнения, которые уходят целиком: в них ничего не отмечено */
   removedExercises: string[];
-  /** номера подходов (индексы в sets), которые уходят из оставшихся упражнений */
+  /** номера подходов (индексы в sets), которые уходят из оставшихся упражнений; бывает и несделанная разминка */
   removedSets: Record<string, number[]>;
   /** новый отдых там, где он меняется */
   rest: Record<string, number>;
@@ -200,18 +200,19 @@ export interface TimeBoxPlan {
 /**
  * «Мало времени» для живой тренировки и для дня программы. Сжимается только то, что ещё не
  * сделано: отмеченные подходы остаются, разминка в расчёт не идёт. Упражнение, у которого
- * что-то уже отмечено, целиком не уходит: у него снимаются только несделанные подходы.
+ * что-то уже отмечено, хотя бы разминка, целиком не уходит: у него снимаются только несделанные.
  */
 export function timeBoxPlan(exercises: readonly TimeBoxPlanExercise[], minutes: number, pace?: WorkoutPace | null): TimeBoxPlan {
   const rows = exercises.map((ex) => {
     const open: number[] = [];
     let done = 0;
+    let warmedUp = false;
     ex.sets.forEach((s, i) => {
-      if (s.warmup) return;
+      if (s.warmup) { if (s.done) warmedUp = true; return; }
       if (s.done) done += 1;
       else open.push(i);
     });
-    return { ex, open, done };
+    return { ex, open, done, warmedUp };
   });
   const remaining = rows.filter((r) => r.open.length > 0).map((r) => ({
     id: r.ex.id,
@@ -231,11 +232,15 @@ export function timeBoxPlan(exercises: readonly TimeBoxPlanExercise[], minutes: 
     const kept = keep.get(r.ex.id);
     const left = kept?.sets ?? 0;
     removed += r.open.length - left;
-    if (!kept && r.done === 0) {
+    if (!kept && r.done === 0 && !r.warmedUp) {
       removedExercises.push(r.ex.id);
       continue;
     }
-    if (left < r.open.length) removedSets[r.ex.id] = r.open.slice(left).reverse();
+    if (left < r.open.length) {
+      // от упражнения осталась только отмеченная разминка: несделанная не должна держать его открытым
+      const coldWarmups = !left && r.done === 0 ? r.ex.sets.flatMap((s, i) => (s.warmup && !s.done ? [i] : [])) : [];
+      removedSets[r.ex.id] = [...coldWarmups, ...r.open.slice(left)].sort((a, b) => b - a);
+    }
     if (kept && kept.restSeconds !== r.ex.restSeconds) rest[r.ex.id] = kept.restSeconds;
   }
   const setsBefore = rows.reduce((a, r) => a + r.done + r.open.length, 0);

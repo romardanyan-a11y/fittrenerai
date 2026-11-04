@@ -248,6 +248,16 @@ export async function syncSessionTitles(tenantId: string, clientId: string, week
 }
 
 /**
+ * Диапазон повторов дня программы для строки упражнения: «на следующий раз» добирает до верха и
+ * прибавляет вес от низа. У упражнения на время диапазона нет, в «повторах» там секунды.
+ */
+export function plannedRange(te: { repsMin?: number | null; repsMax?: number | null }, timed = false): { plannedRepsMin: number | null; plannedRepsMax: number | null } {
+  return !timed && te.repsMin != null && te.repsMax != null && te.repsMin <= te.repsMax
+    ? { plannedRepsMin: te.repsMin, plannedRepsMax: te.repsMax }
+    : { plannedRepsMin: null, plannedRepsMax: null };
+}
+
+/**
  * Старт запланированной тренировки: planned → in_progress ровно один раз, и тот,
  * кто перевёл, подставляет упражнения дня программы. В одной транзакции: второй
  * одновременный старт (двойной тап) ждёт на строке и видит уже заполненную.
@@ -296,13 +306,14 @@ export async function claimAndFillPlanned(tenantId: string, workoutId: string, n
       const ex = catalog.get(te.exerciseId);
       if (!ex) continue;
       const weId = randomUUID();
+      const timed = isTimedExercise(ex.nameRu, ex.nameEn);
       // отдых из программы — в таймер; у упражнений на время в «повторах» секунды
       exRows.push({
         id: weId, tenantId, workoutId, exerciseId: te.exerciseId, orderIndex: order++, restSeconds: te.restSeconds ?? null,
-        // запас и темп из программы — подсказки по ходу подхода
-        plannedRpe: te.targetRpe ?? null, tempo: te.tempo ?? null,
+        // запас, диапазон повторов и темп из программы — подсказки по ходу подхода и «на следующий раз»
+        plannedRpe: te.targetRpe ?? null, ...plannedRange(te, timed), tempo: te.tempo ?? null,
       });
-      const reps = isTimedExercise(ex.nameRu, ex.nameEn) ? timedSeconds(te.reps, null) : te.reps;
+      const reps = timed ? timedSeconds(te.reps, null) : te.reps;
       for (let i = 0; i < Math.max(1, te.sets); i++) {
         setRows.push({ tenantId, workoutExerciseId: weId, setIndex: i + 1, plannedWeightKg: te.weightKg, plannedReps: reps });
       }

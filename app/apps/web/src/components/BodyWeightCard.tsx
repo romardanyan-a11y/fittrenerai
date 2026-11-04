@@ -145,7 +145,7 @@ export function QuickWeight({ clientId, onSaved }: { clientId: string; onSaved?:
       </div>
       {last && edited == null && (
         <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 6 }}>
-          {loggedToday ? 'Сегодня уже записан' : `В поле вес ${last.date === localDay(new Date(Date.now() - 86_400_000)) ? 'со вчера' : 'с прошлого раза'}: поправь, если изменился`}
+          {loggedToday ? 'Сегодня уже записан' : `В поле вес ${last.date === localDay(new Date(Date.now() - 86_400_000)) ? 'со вчера' : 'с прошлого раза'}: ${forClient ? 'поправь' : 'поправьте'}, если изменился`}
         </div>
       )}
     </form>
@@ -181,8 +181,8 @@ export function BodyWeightCard({ clientId }: { clientId: string }) {
   const today = localDay(new Date());
   const t = bodyWeightTrend(weighInsOf(list), today);
   const dir = weightDirection(client?.primaryGoal);
-  // цвет разницы — по цели: при наборе рост хорош, при снижении — наоборот
-  const deltaTone = t.delta == null || t.delta === 0 || dir === 0 ? 'var(--text)' : Math.sign(t.delta) === dir ? 'var(--c-green-text)' : 'var(--c-red)';
+  // цвет разницы — по цели, как скорость рядом: в сторону цели зелёным, иначе тушью, без упрёка
+  const deltaTone = rateTone(t.delta, dir);
 
   const hint = dir > 0
     // в процентах веса, как у снижения: девушке 58 кг «0,5 кг в неделю» — почти 1 %, это уже в жир

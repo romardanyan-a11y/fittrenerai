@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { workoutReportExtras } from './workout-report.js';
+import { isDeloadWeek, workoutReportExtras } from './workout-report.js';
 
 const set = (weight: number, reps: number, extra: Partial<{ rpe: number | null; done: boolean; warmup: boolean; plannedReps: number | null }> = {}) => ({
   weight, reps, rpe: null, done: true, ...extra,
@@ -52,5 +52,40 @@ describe('workoutReportExtras', () => {
     ]);
     expect(nextLoads).toEqual([]);
     expect(print.bars).toHaveLength(2);
+  });
+});
+
+describe('workoutReportExtras: как в проде', () => {
+  it('план подхода 10, диапазон дня 8–12, сделано по 8 — тот же вес и добрать до 12', () => {
+    const sets = [set(60, 8, { rpe: 8, plannedReps: 10 }), set(60, 8, { rpe: 8, plannedReps: 10 }), set(60, 8, { rpe: 8, plannedReps: 10 })];
+    const { nextLoads } = workoutReportExtras([{ name: 'Жим', equipment: ['barbell'], targetReps: 12, targetRepsMin: 8, targetRpe: 7, sets }]);
+    expect(nextLoads[0]).toEqual(expect.objectContaining({ weight: 60, reps: 12, kind: 'same' }));
+    expect(nextLoads[0]!.why).toMatch(/до 12/);
+  });
+
+  it('разгрузочная неделя: отпечаток есть, совета на следующий раз нет', () => {
+    const exercises = [{ name: 'Жим', equipment: ['barbell'], targetReps: 8, targetRpe: 7, sets: [set(50, 8, { rpe: 8 }), set(50, 8, { rpe: 8 })] }];
+    const plain = workoutReportExtras(exercises);
+    expect(plain.nextLoads).toHaveLength(1);
+    const deload = workoutReportExtras(exercises, { deload: true });
+    expect(deload.nextLoads).toEqual([]);
+    expect(deload.print.bars).toHaveLength(2);
+  });
+});
+
+describe('isDeloadWeek', () => {
+  it('неделя с пометкой разгрузки — да, обычная и не из программы — нет', () => {
+    const weeks = [{ week: 1, phase: 'build' }, { week: 2, phase: 'deload' }];
+    expect(isDeloadWeek(weeks, 2)).toBe(true);
+    expect(isDeloadWeek(weeks, 1)).toBe(false);
+    expect(isDeloadWeek(weeks, null)).toBe(false);
+    expect(isDeloadWeek([], 1)).toBe(false);
+  });
+
+  it('старая программа без пометок: четвёртая из четырёх — лёгкая, как и на экране', () => {
+    const old = [{ week: 1 }, { week: 2 }, { week: 3 }, { week: 4 }];
+    expect(isDeloadWeek(old, 4)).toBe(true);
+    expect(isDeloadWeek(old, 3)).toBe(false);
+    expect(isDeloadWeek([{ week: 1 }, { week: 2 }, { week: 3 }, { week: 4 }, { week: 5 }], 4)).toBe(false);
   });
 });

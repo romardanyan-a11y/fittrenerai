@@ -200,6 +200,122 @@ console.log('карточка без Telegram, которую тренер уд�
   expect('действующая карточка привязывается как раньше', (await requestAttach(makeClientInviteCode(live.id), '3011', 'Ждёт')).status, 'attached');
 }
 
+console.log('занятая личная ссылка карточки:');
+{
+  const card = await db.client.create({ data: { tenantId: ilya.tenant.id, coachId: ilya.coach.id, userId: null, fullName: 'Заведён вручную', status: 'active' } });
+  const code = makeClientInviteCode(card.id);
+  await start(3020, code);
+  const owner = await db.user.findUnique({ where: { telegramUserId: '3020' } });
+  expect('первый по ссылке получает карточку', (await db.client.findUnique({ where: { id: card.id } })).userId, owner.id);
+  const cards = rowsOf('client').length;
+
+  sent.length = 0;
+  await start(3021, code);
+  expect('посторонний: понятный ответ', String(lastTo(3021)?.text).includes('ссылка личная'), true);
+  const stranger = await db.user.findUnique({ where: { telegramUserId: '3021' } });
+  expect('  ни карточки, ни членства, ни учётной записи', [rowsOf('client').length, stranger], [cards, null]);
+  // человек с прошлой жизнью: уже есть в базе, у другого тренера
+  await start(3022, mallory.code);
+  const other = await db.user.findUnique({ where: { telegramUserId: '3022' } });
+  const otherCard = await cardIn(mallory.tenant.id, other.id);
+  await db.client.update({ where: { id: otherCard.id }, data: { heightCm: 180 } });
+  const cards2 = rowsOf('client').length;
+  sent.length = 0;
+  await start(3022, code);
+  expect('  клиент другого тренера: тот же ответ без вопроса о переходе', [String(lastTo(3022)?.text).includes('ссылка личная'), buttons(lastTo(3022)).length], [true, 0]);
+  expect('  остался, где был', [await statusIn(ilya.tenant.id, other.id), await statusIn(mallory.tenant.id, other.id), rowsOf('client').length], [null, 'active', cards2]);
+  expect('  вход со start_param — тоже', (await requestAttach(code, '3022', 'Чужой')).status, 'taken');
+
+  sent.length = 0;
+  await start(3020, code);
+  expect('владелец входит как обычно', [(await requestAttach(code, '3020', 'Свой')).status, String(lastTo(3020)?.text).includes('ссылка личная')], ['attached', false]);
+  expect('  карточка та же', [(await cardIn(ilya.tenant.id, owner.id)).id, rowsOf('client').length], [card.id, cards2]);
+  expect('кнопка «Перейти» по занятой ссылке честно отказывает', await (async () => {
+    sent.length = 0;
+    await press(3022, `cs:${code}:y`);
+    const closed = [...sent].reverse().find((s) => s.method === 'editMessageText' || s.method === 'editMessageReplyMarkup' || s.method === 'sendMessage');
+    return [String(closed?.body.text).includes('ссылка личная'), await statusIn(ilya.tenant.id, other.id)];
+  })(), [true, null]);
+  // гонка: при проверке ссылка свободна, а карточку успел занять другой
+  const racing = await db.client.create({ data: { tenantId: ilya.tenant.id, coachId: ilya.coach.id, userId: null, fullName: 'Гонка', status: 'active' } });
+  const racingCode = makeClientInviteCode(racing.id);
+  const both = await Promise.all([requestAttach(racingCode, '3023', 'Раз'), requestAttach(racingCode, '3024', 'Два')]);
+  const racers = rowsOf('client').filter((c) => c.fullName === 'Раз' || c.fullName === 'Два');
+  expect('двое разом: новых карточек нет, занял один', [racers.length, both.filter((b) => b.status === 'attached').length], [0, 1]);
+  const panel = fs.readFileSync(new URL('../../web/src/screens/panels/InvitePanel.tsx', import.meta.url), 'utf8');
+  expect('окно «Сменить ссылку» говорит про личные ссылки', panel.includes('Личные ссылки из карточек клиентов, которых вы завели сами, продолжат работать'), true);
+  const rotator = await issueToken({ userId: ilya.user.id, tenantId: ilya.tenant.id, role: 'owner' });
+  await app.inject({ method: 'POST', url: '/telegram/invite/rotate', headers: { authorization: `Bearer ${rotator}` } });
+  const waiting = await db.client.create({ data: { tenantId: ilya.tenant.id, coachId: ilya.coach.id, userId: null, fullName: 'Ждёт ссылку', status: 'active' } });
+  expect('  и правда: после смены личная ссылка работает', (await requestAttach(makeClientInviteCode(waiting.id), '3025', 'Ждёт')).status, 'attached');
+}
+
+console.log('«Остаться» после перехода в приложении:');
+{
+  const coachA = await mkCoach('Прежний', 1011);
+  const coachB = await mkCoach('Новый', 1012);
+  await start(3030, coachA.code);
+  const u = await db.user.findUnique({ where: { telegramUserId: '3030' } });
+  await db.client.update({ where: { id: (await cardIn(coachA.tenant.id, u.id)).id }, data: { heightCm: 165 } });
+  await start(3030, coachB.code);
+  const asked = lastTo(3030);
+  const stay = buttons(asked).find((b) => b.text === 'Остаться')!.callback_data!;
+  const shown = () => [...sent].reverse().find((s) => s.method === 'editMessageText' || s.method === 'sendMessage')?.body.text as string;
+  sent.length = 0;
+  await press(3030, stay);
+  expect('не переходил — «всё как было»', String(shown()).includes('всё остаётся как было'), true);
+  // человек нажал «Перейти» в приложении (consented), а потом «Остаться» под старым сообщением бота
+  expect('перешёл в приложении', (await requestAttach(coachB.code, '3030', 'Клиент', { consented: true })).status, 'attached');
+  sent.length = 0;
+  await press(3030, stay);
+  expect('бот говорит правду', [String(shown()).includes('уже сделан'), String(shown()).includes('всё остаётся')], [true, false]);
+  expect('  ничего не откатилось', [await statusIn(coachB.tenant.id, u.id), await statusIn(coachA.tenant.id, u.id)], ['active', 'left']);
+  const token = await issueToken({ userId: coachB.user.id, tenantId: coachB.tenant.id, role: 'owner' });
+  await app.inject({ method: 'POST', url: '/telegram/invite/rotate', headers: { authorization: `Bearer ${token}` } });
+  sent.length = 0;
+  await press(3030, stay);
+  expect('тренер сменил ссылку — всё равно правда', String(shown()).includes('уже сделан'), true);
+  sent.length = 0;
+  await press(3030, 'cs:не_код:n');
+  expect('код ни к кому не ведёт — без обещаний', String(shown()).includes('ничего не меняем'), true);
+}
+
+console.log('незавершённая тренировка: час и кто ведёт:');
+{
+  const { runUnfinishedWorkouts } = await import('../src/unfinished-workouts.js');
+  const noon = new Date('2026-11-04T09:00:00Z'); // Москва 12:00, Лос-Анджелес 01:00, Новосибирск 16:00
+  const late = new Date('2026-11-04T19:00:00Z'); // Москва 22:00, Лос-Анджелес 11:00, Новосибирск 02:00
+  const row = async (tg: string, timeZone: string | null, mode: string, tenantType = 'solo_coach') => db.workout.create({ data: {
+    tenantId: ilya.tenant.id, clientId: 'x', title: tg, status: 'in_progress', mode,
+    startedAt: new Date(noon.getTime() - 5 * 3_600_000), lastActiveAt: new Date(noon.getTime() - 4 * 3_600_000), unfinishedNoticeAt: null,
+    client: { timeZone, tenant: { type: tenantType }, user: { telegramUserId: tg }, coach: { comebackNudges: true } },
+    exercises: [{ sets: [{ updatedAt: noon, completed: true }] }],
+  } });
+  rowsOf('workout').length = 0;
+  const moscow = await row('5001', null, 'online');
+  const la = await row('5002', 'America/Los_Angeles', 'online');
+  const broken = await row('5003', 'Нет/Такого', 'online');
+  const inperson = await row('5004', null, 'inperson');
+  const self = await row('5005', null, 'inperson', 'self');
+  const asked = (w: { id: string }) => rowsOf('workout').find((x) => x.id === w.id)!.unfinishedNoticeAt != null;
+  const atNoon = await runUnfinishedWorkouts(noon);
+  expect('днём по Москве: спросили тех, у кого день', [asked(moscow), asked(la), asked(broken)], [true, false, true]);
+  expect('  очную тренировку тренера не трогаем', asked(inperson), false);
+  expect('  занимающегося сам — как раньше', asked(self), true);
+  expect('  итог', atNoon.asked, 3);
+  const q = lastTo(5001);
+  expect('  вопрос с кнопкой «Сохранить»', [String(q?.text).includes('Сохранить?'), buttons(q)[0]?.text], [true, '✅ Сохранить']);
+  const atNight = await runUnfinishedWorkouts(late);
+  expect('ночью в Москве: дошла очередь Лос-Анджелеса, Москву не будим', [atNight.asked, asked(la)], [1, true]);
+  rowsOf('workout').length = 0;
+}
+
+console.log('модели — только имя:');
+{
+  const src = fs.readFileSync(new URL('../src/weekly-reports.ts', import.meta.url), 'utf8');
+  expect('ответ на отчёт за неделю без фамилии', [/weeklyReplyAI\(\{ name: client\.fullName\.split\(' '\)\[0\]/.test(src), /weeklyReplyAI\(\{ name: client\.fullName,/.test(src)], [true, false]);
+}
+
 console.log('вход на сайт:');
 {
   const login = async () => (await app.inject({ method: 'POST', url: '/auth/web/start' })).json().data as { id: string; secret: string; code: string };

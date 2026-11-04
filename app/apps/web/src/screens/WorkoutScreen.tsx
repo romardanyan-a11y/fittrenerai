@@ -1,13 +1,13 @@
-import { flushWorkoutSync, settleWorkoutSync } from '../lib/workoutSync.js';
+import { flushWorkoutSync, resumeWorkoutSync, settleWorkoutSync } from '../lib/workoutSync.js';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { perHandLabel } from '../lib/perHand.js';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/index.js';
-import { computeDelta, caloriesBurned, formatClock, rpeColor, rpeWord, workoutToTsv, workoutTotals, roundToPlate, pluralRu, duelScore, timeBoxPlan, workoutPace } from '@fit/domain';
+import { computeDelta, caloriesBurned, formatClock, rpeColor, rpeWord, workoutToTsv, workoutTotals, roundToPlate, pluralRu, duelScore, timeBoxPlan } from '@fit/domain';
 import { MUSCLE_GROUPS, EXERCISES } from '@fit/shared/data';
 import type { MuscleSlug } from '@fit/shared';
-import type { ClientProgram, ParsedWorkout, Workout, WorkoutExercise, WorkoutSet, WorkoutSummary } from '@fit/shared';
+import type { ClientProgram, ParsedWorkout, Workout, WorkoutExercise, WorkoutSet } from '@fit/shared';
 import { isTimedExercise, fmtSeconds } from '@fit/shared';
 import { withTransition } from '../lib/transitions.js';
 import { useApp, useIsSelf } from '../store/app.js';
@@ -217,13 +217,11 @@ export function WorkoutScreen() {
     let cancelled = false;
     // выбрал минуты в превью дня: сжимаем только что начатую, программа остаётся как есть
     const applyPendingTimeBox = (w: Workout) => {
-      const minutes = takePendingTimeBox(w);
-      if (!minutes) return;
+      const box = takePendingTimeBox(w);
+      if (!box) return;
       const program = qc.getQueryData<ClientProgram>(['program', id]);
-      const recent = qc.getQueryData<WorkoutSummary[]>(['recent', id, 30]) ?? [];
-      const pace = workoutPace(recent.map((r) => ({ minutes: r.minutes ?? 0, sets: r.setsCount })));
-      const plan = timeBoxPlan(workoutPlanInput(w.exercises, workoutRoles(program, w.programWeek, w.programDay)), minutes, pace);
-      useWorkout.getState().applyTimeBox(minutes, plan);
+      const plan = timeBoxPlan(workoutPlanInput(w.exercises, workoutRoles(program, w.programWeek, w.programDay)), box.minutes, box.pace);
+      useWorkout.getState().applyTimeBox(box.minutes, plan);
     };
     const load = editWorkoutId
       ? api.getWorkout(editWorkoutId)
@@ -253,12 +251,19 @@ export function WorkoutScreen() {
     };
   }, []);
 
+  // не состояние: повтор по «сеть вернулась» живёт в старом замыкании и completing там не видит,
+  // а два завершения разом списали бы занятие и создали подходы дважды
+  const finishRunning = useRef(false);
   async function finishOrSave(opts?: { carryOver?: boolean }) {
-    const current = useWorkout.getState().workout;
-    if (!current || completing) return;
+    const started = useWorkout.getState().workout;
+    if (!started || finishRunning.current) return;
+    finishRunning.current = true;
     setCompleting(true);
     try {
       await settleWorkoutSync();
+      // пока ждали фоновую отправку, тренировку могли закрыть с другого устройства или поправить
+      const current = useWorkout.getState().workout;
+      if (!current || current.id !== started.id) return;
       if (editWorkoutId) {
         // режим правки завершённой тренировки: только сохраняем изменения,
         // НЕ запускаем complete повторно (не жжём занятие пакета, не шлём отчёт заново)
@@ -331,7 +336,9 @@ export function WorkoutScreen() {
         toast('Не удалось сохранить — причина внизу');
       }
     } finally {
+      finishRunning.current = false;
       setCompleting(false);
+      resumeWorkoutSync();
     }
   }
 
@@ -355,12 +362,15 @@ export function WorkoutScreen() {
 
   // Все подходы отмечены — кнопка «Завершить» начинает мягко пульсировать и
   // появляется подсказка: самое время закрыть тренировку и отправить отчёт.
-  const setsNow = workout ? workout.exercises.flatMap((e) => e.sets) : [];
+  // как в ленте: разминка в счёт не идёт, неотмеченная не держит кнопку «Завершить тренировку»
+  const setsNow = workout ? workout.exercises.flatMap((e) => e.sets.filter((st) => !isWarmupSet(st))) : [];
   const everyDone = setsNow.length > 0 && setsNow.every((st) => st.done);
   // следующий несделанный подход по порядку упражнений — главная кнопка внизу листа и «дальше:» в отдыхе
   const nextUp = (() => {
     for (const ex of workout?.exercises ?? []) {
-      const st = ex.sets.find((x) => !x.done);
+      // разминка, пропущенная после начала работы, следующим подходом не считается
+      const workStarted = ex.sets.some((x) => x.done && !isWarmupSet(x));
+      const st = ex.sets.find((x) => !x.done && !(workStarted && isWarmupSet(x)));
       if (st) return { ex, set: st, label: isTimedExercise(ex.name) ? fmtSeconds(st.reps) : `${String(st.weight).replace('.', ',')}×${st.reps}` };
     }
     return null;
@@ -403,9 +413,8 @@ export function WorkoutScreen() {
   }
 
   const bodyKg = client?.currentWeightKg ?? DEFAULT_BODY_KG;
-  const allSets = workout.exercises.flatMap((e) => e.sets);
-  const doneSets = allSets.filter((s) => s.done).length;
-  const totalSets = allSets.length;
+  const doneSets = setsNow.filter((s) => s.done).length;
+  const totalSets = setsNow.length;
   const anySetDone = doneSets > 0;
 
   // метки суперсетов: буква на группу (A, B…), номер участника внутри группы (A1, A2…)
@@ -852,9 +861,12 @@ export function WorkoutScreen() {
           ноль — «открылась случайно?»; часть — сохранить сделанное / остальное потом / позже;
           всё — завершить. «Отменить» — текстом внизу, не кнопкой в общем ряду. */}
       {(() => {
-        const all = workout.exercises.flatMap((e) => e.sets);
-        const done = all.filter((st) => st.done).length;
+        // числа — как в шапке: разминка в счёт не идёт (setsNow, doneSets)
+        const all = setsNow;
+        const done = doneSets;
         const left = all.length - done;
+        // отмечена только разминка — это уже не «открылась случайно»: завершить можно, как и раньше
+        const nothingMarked = !workout.exercises.some((e) => e.sets.some((st) => st.done));
         const note = { fontSize: 14, color: 'var(--text-dim)', lineHeight: 1.45, margin: '-4px 0 14px' } as const;
         const hint = { fontSize: 13, color: 'var(--text-mute)', textAlign: 'center', margin: '-2px 0 4px', lineHeight: 1.4 } as const;
         const link = { minHeight: 44, padding: '0 6px', border: 0, background: 'none', fontSize: 14, fontWeight: 600 } as const;
@@ -874,7 +886,7 @@ export function WorkoutScreen() {
         );
         const open = sheet === 'finish' || sheet === 'exit';
         const onClose = () => { beforeFinish.current = null; setSheet(null); };
-        if (done === 0) {
+        if (nothingMarked) {
           return (
             <Sheet local open={open} onClose={onClose} title="Подходов пока нет">
               <div style={note}>
@@ -897,7 +909,7 @@ export function WorkoutScreen() {
           );
         }
         return (
-          <Sheet local open={open} onClose={onClose} title={`Сделано ${done} из ${all.length}`}>
+          <Sheet local open={open} onClose={onClose} title={all.length > 0 ? `Сделано ${done} из ${all.length}` : 'Отмечена только разминка'}>
             <div style={note}>
               {left > 0 ? `Осталось ${pluralRu(left, 'подход', 'подхода', 'подходов')}.` : 'Все подходы отмечены — можно завершать.'}
             </div>

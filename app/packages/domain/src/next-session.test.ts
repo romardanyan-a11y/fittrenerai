@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nextSessionLoad } from './next-session.js';
+import { nextSessionLoad, UNANSWERED_RPE } from './next-session.js';
 
 const s = (weight: number, reps: number, rpe: number | null = null, done = true) => ({ weight, reps, rpe, done });
 const ex = (sets: ReturnType<typeof s>[], targetReps = 8, targetRpe: number | null = 8, equipment?: string[]) => ({ name: 'Жим лёжа', sets, targetReps, targetRpe, ...(equipment ? { equipment } : {}) });
@@ -138,5 +138,51 @@ describe('nextSessionLoad: устойчивость', () => {
     for (const w of whys) {
       expect(w).not.toMatch(/!|RPE|RIR|1ПМ|(^|[^а-яё])(вы|сделал|сделала)([^а-яё]|$)/i);
     }
+  });
+});
+
+// С телефона каждый отмеченный подход без ответа приходит с тяжестью 8 (store/workout.ts): это не
+// «заявленный запас 2», а отсутствие ответа. Значения ниже — те, что реально лежат в базе.
+describe('nextSessionLoad: подход без ответа считается плановым', () => {
+  const planned = (targetRpe: number) => ex([s(60, 8, UNANSWERED_RPE), s(60, 8, UNANSWERED_RPE), s(60, 8, UNANSWERED_RPE)], 8, targetRpe);
+
+  it('план 3×8, запас по плану 3: все повторы есть, ответов нет — прибавка', () => {
+    const r = nextSessionLoad(planned(7))!;
+    expect(r.kind).toBe('up');
+    expect(r.weight).toBe(62.5);
+  });
+
+  it('то же при плане с запасом 4 и 2,5', () => {
+    expect(nextSessionLoad(planned(6))!.kind).toBe('up');
+    expect(nextSessionLoad(planned(7.5))!.kind).toBe('up');
+  });
+
+  it('ответ «как надо» на первый подход, остальные без ответа — прибавка', () => {
+    expect(nextSessionLoad(ex([s(60, 8, 7), s(60, 8, UNANSWERED_RPE), s(60, 8, UNANSWERED_RPE)], 8, 7))!.kind).toBe('up');
+  });
+
+  it('настоящий ответ «тяжело» на первый подход держит вес, но не снижает его', () => {
+    for (const plan of [6, 7, 7.5]) {
+      const r = nextSessionLoad(ex([s(60, 8, 10), s(60, 8, UNANSWERED_RPE), s(60, 8, UNANSWERED_RPE)], 8, plan))!;
+      expect(r.kind).toBe('same');
+      expect(r.weight).toBe(60);
+    }
+  });
+
+  it('«тяжело» на всех подходах — по-прежнему минус 5 %', () => {
+    expect(nextSessionLoad(ex([s(60, 8, 10), s(60, 8, 10), s(60, 8, 10)], 8, 7))!.kind).toBe('down');
+  });
+
+  it('без ответа повторов мало — прибавки нет', () => {
+    expect(nextSessionLoad(ex([s(60, 7, UNANSWERED_RPE), s(60, 7, UNANSWERED_RPE)], 8, 7))!.kind).toBe('same');
+  });
+});
+
+describe('nextSessionLoad: диапазон повторов', () => {
+  it('диапазон 8–12, сделано по 8 — тот же вес и добрать до 12, а не минус 5 %', () => {
+    const r = nextSessionLoad({ ...ex([s(60, 8, UNANSWERED_RPE), s(60, 8, UNANSWERED_RPE), s(60, 8, UNANSWERED_RPE)], 12, 7), targetRepsMin: 8 })!;
+    expect(r.kind).toBe('same');
+    expect(r.reps).toBe(12);
+    expect(r.why).toMatch(/до 12/);
   });
 });

@@ -24,7 +24,7 @@ import {
 import { ok, fail, ctx, canAccessClient, ownClientId } from './http.js';
 import { checkAndCountUsage, countWithLimit, refundUsage, entitlement, startTrialIfNew } from './entitlements.js';
 import { registerBilling } from './billing.js';
-import { registerTelegram, requestAttach, promptCoachSwitch, inviteCodeFull, setupTelegramWebhook, tgCall, openAppKeyboard, verifyInitData, markMainBotChat, telegramConfigured } from './telegram-bot.js';
+import { registerTelegram, requestAttach, promptCoachSwitch, tellInviteTaken, INVITE_TAKEN_TEXT, inviteCodeFull, setupTelegramWebhook, tgCall, openAppKeyboard, verifyInitData, markMainBotChat, telegramConfigured } from './telegram-bot.js';
 import { registerReferral, attachCoachByReferral } from './referral.js';
 import { registerWeekReview } from './week-review.js';
 import { registerFeatures, onWorkoutCompleted, saveReadinessAfterWorkout, mediaIdFor, GIFS_ON, anketaOf, fillPrev } from './features.js';
@@ -51,6 +51,7 @@ import { registerCoachLink, countRealClients } from './coach-link.js';
 import { registerCoachDay } from './coach-day.js';
 import { registerInsights } from './insights.js';
 import { localDate, localDayRange, addDays, dateWeekday } from './time.js';
+import { plannedRange } from './program-schedule.js';
 import { activePause, pausesOf } from './pauses.js';
 import { readinessCache, READINESS_TTL_MS, invalidateReadiness, type LiveReadiness } from './readiness-cache.js';
 import { adjustWorkoutForDay, setReadinessProvider, loadAdjustDto } from './day-adjust.js';
@@ -181,6 +182,8 @@ async function telegramSession(o: {
       // тот же вопрос там. Согласие — только нажатием, через /auth/redeem-invite
       coachSwitch = { code: invited.code, coachName: invited.coachName, leaving: invited.leaving };
     }
+    // чужая личная ссылка: вход идёт как обычно, причину говорит бот (не ждём его, как и вопрос выше)
+    if (invited.status === 'taken') void tellInviteTaken(tgId).catch((e) => app.log.warn({ e }, 'invite taken notice failed'));
   }
 
   const found = await findOrCreateTelegramUser(tgId, { displayName, telegramPhotoUrl: photoUrl ?? null });
@@ -399,6 +402,8 @@ app.post('/auth/redeem-invite', AUTH_RATE, async (req) => {
       coachSwitch: { code: res.code, coachName: res.coachName, leaving: res.leaving },
     });
   }
+  // код тот же, что у неподошедшей ссылки: экраны говорят «попроси тренера прислать ссылку заново»
+  if (res.status === 'taken') return fail('INVALID_INVITE', INVITE_TAKEN_TEXT);
   const attached = res.status === 'attached' ? res : null;
   if (!attached) return fail('INVALID_INVITE', 'Код приглашения не подошёл. Проверьте ссылку или попросите новую.');
   const membership = await prisma.tenantMembership.findFirst({
@@ -1133,7 +1138,7 @@ app.post('/clients/:id/workouts', async (req) => {
   if (!coach) return fail('COACH_NOT_FOUND', 'coach profile missing');
 
   // источники предзаполнения: шаблон | день месячной программы | повтор прошлой тренировки
-  type Prefill = { title: string; source: string; exercises: { exerciseId: string; sets: number; reps: number; weightKg: number | null; restSeconds?: number | null; targetRpe?: number | null; tempo?: string }[] };
+  type Prefill = { title: string; source: string; exercises: { exerciseId: string; sets: number; reps: number; repsMin?: number | null; repsMax?: number | null; weightKg: number | null; restSeconds?: number | null; targetRpe?: number | null; tempo?: string }[] };
   let prefill: Prefill | null = null;
 
   const tpl = body?.templateId
@@ -1143,7 +1148,7 @@ app.post('/clients/:id/workouts', async (req) => {
     prefill = { title: tpl.title, source: 'template', exercises: tpl.exercises as Prefill['exercises'] };
   } else if (body?.programWeek && body?.programDay) {
     const prog = await prisma.clientProgram.findFirst({ where: { clientId: id, tenantId: c.tenantId } });
-    const day = (prog?.plan as { days: { title: string; exercises: { exerciseId: string; sets: number; reps: number; weightKg: number | null; restSeconds?: number; targetRpe?: number | null; tempo?: string }[] }[] }[] | undefined)
+    const day = (prog?.plan as { days: { title: string; exercises: { exerciseId: string; sets: number; reps: number; repsMin?: number; repsMax?: number; weightKg: number | null; restSeconds?: number; targetRpe?: number | null; tempo?: string }[] }[] }[] | undefined)
       ?.[body.programWeek - 1]?.days[body.programDay - 1];
     if (!day) return fail('PROGRAM_DAY_NOT_FOUND', 'нет такого дня в программе');
     prefill = { title: `${day.title} · нед. ${body.programWeek}`, source: 'template', exercises: day.exercises };
@@ -1180,7 +1185,9 @@ app.post('/clients/:id/workouts', async (req) => {
         ? new Date(Math.min(Date.now(), Math.max(Date.now() - 12 * 3_600_000, Date.parse(body.startedAt))))
         : new Date(),
       scheduledAt: body?.scheduledAt ? new Date(body.scheduledAt) : null,
-      mode: body?.mode ?? (assign ? 'online' : 'inperson'),
+      // клиент сам начал — ведёт её сам, тренера рядом нет: онлайн, как назначенная (на это опираются
+      // спасение незавершённой тренировки, удаление клиентом и метка «без вас» в ленте тренера)
+      mode: c.role === 'client' ? 'online' : body?.mode ?? (assign ? 'online' : 'inperson'),
       source: prefill?.source ?? 'manual',
       // зал — где клиент тренируется сейчас (залов нет — null, как раньше)
       gymId: client.currentGymId ?? client.homeGymId ?? null,
@@ -1198,21 +1205,21 @@ app.post('/clients/:id/workouts', async (req) => {
     // не в основном зале: на тренажёрах — вес этого зала (был здесь) или пусто (новый
     // тренажёр — подобрать), а не вес основного: там другие стеки и рычаги
     const gymHere = await gymHints(c.tenantId, id, w.gymId, client.homeGymId, [...catalog.values()].map((e) => ({ exerciseId: e.id, nameEn: e.nameEn, equipment: e.equipment })), new Date());
-    const exRows: Array<{ id: string; tenantId: string; workoutId: string; exerciseId: string; orderIndex: number; restSeconds: number | null; plannedRpe: number | null; tempo: string | null }> = [];
+    const exRows: Array<{ id: string; tenantId: string; workoutId: string; exerciseId: string; orderIndex: number; restSeconds: number | null; plannedRpe: number | null; plannedRepsMin: number | null; plannedRepsMax: number | null; tempo: string | null }> = [];
     const setRows: Array<{ tenantId: string; workoutExerciseId: string; setIndex: number; plannedWeightKg: number | null; plannedReps: number }> = [];
     let order = 1;
     for (const te of prefill.exercises) {
       const ex = catalog.get(te.exerciseId);
       if (!ex) continue;
       const weId = randomUUID();
+      // упражнение на время: в «повторах» секунды — старые планы писали планке 15 повторов
+      const timed = isTimedExercise(ex.nameRu, ex.nameEn);
       // отдых из программы (3 мин на тяжёлую базу, минута на пресс) — в таймер тренировки
       // запас (RPE) и темп из программы — для подсказок по ходу подхода
       exRows.push({
         id: weId, tenantId: c.tenantId, workoutId: w.id, exerciseId: ex.id, orderIndex: order++, restSeconds: te.restSeconds ?? null,
-        plannedRpe: te.targetRpe ?? null, tempo: te.tempo ?? null,
+        plannedRpe: te.targetRpe ?? null, ...plannedRange(te, timed), tempo: te.tempo ?? null,
       });
-      // упражнение на время: в «повторах» секунды — старые планы писали планке 15 повторов
-      const timed = isTimedExercise(ex.nameRu, ex.nameEn);
       for (let i = 0; i < Math.max(1, te.sets); i++) {
         setRows.push({
           tenantId: c.tenantId, workoutExerciseId: weId, setIndex: i + 1,
@@ -1295,7 +1302,7 @@ app.post('/workouts/:id/complete', async (req) => {
   const nowAt = new Date();
   let completedAt = nowAt;
   let startedAt = w.startedAt;
-  if (w.status !== 'completed' && timing?.endedAt) {
+  if (timing?.endedAt) {
     const end = new Date(timing.endedAt);
     const floor = w.startedAt ?? new Date(nowAt.getTime() - 24 * 3600_000);
     if (end.getTime() <= nowAt.getTime() + 60_000 && end.getTime() >= floor.getTime()) {
@@ -1307,7 +1314,13 @@ app.post('/workouts/:id/complete', async (req) => {
       }
     }
   }
-  await prisma.workout.update({ where: { id }, data: { status: 'completed', completedAt, ...(startedAt && startedAt !== w.startedAt ? { startedAt } : {}) } });
+  // Завершает ровно один вызов: двойное касание и повтор при плохой сети дают тот же ответ, а занятие
+  // не списывается второй раз, отчёт не уходит заново, время завершения не перезаписывается.
+  const claimed = await prisma.workout.updateMany({
+    where: { id, tenantId: c.tenantId, status: { not: 'completed' } },
+    data: { status: 'completed', completedAt, ...(startedAt && startedAt !== w.startedAt ? { startedAt } : {}) },
+  });
+  if (claimed.count === 0) return ok({ ok: true, report: null, carryOverId: null });
   invalidateReadiness(c.tenantId, w.clientId);
 
   // «Сохранить сделанное, остальное добить потом» (просьба владельца: «сегодня что-то
@@ -1315,7 +1328,7 @@ app.post('/workouts/:id/complete', async (req) => {
   // тренировку «Добить: …», она ждёт в «Назначено» у клиента и у тренера.
   const carry = parseBody(z.object({ carryOver: z.boolean().optional() }), req.body ?? {})?.carryOver === true;
   let carryOverId: string | null = null;
-  if (carry && w.status !== 'completed') {
+  if (carry) {
     const left = w.exercises
       .map((we) => ({ we, sets: we.sets.filter((st) => !st.completed && st.setType !== 'warmup').sort((a, b) => a.setIndex - b.setIndex) }))
       .filter((x) => x.sets.length > 0)
@@ -1329,7 +1342,7 @@ app.post('/workouts/:id/complete', async (req) => {
       });
       const exRows = left.map(({ we }, i) => ({
         id: randomUUID(), tenantId: c.tenantId, workoutId: cw.id, exerciseId: we.exerciseId, orderIndex: i + 1,
-        restSeconds: we.restSeconds, plannedRpe: we.plannedRpe, tempo: we.tempo,
+        restSeconds: we.restSeconds, plannedRpe: we.plannedRpe, plannedRepsMin: we.plannedRepsMin, plannedRepsMax: we.plannedRepsMax, tempo: we.tempo,
       }));
       const setRows = left.flatMap(({ sets }, i) => sets.map((st, j) => ({
         tenantId: c.tenantId, workoutExerciseId: exRows[i]!.id, setIndex: j + 1,

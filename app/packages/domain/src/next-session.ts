@@ -25,6 +25,13 @@ export interface NextSessionLoad {
   kind: 'up' | 'same' | 'down';
 }
 
+/**
+ * Что приходит с телефона, если на вопрос о тяжести не ответили: отметка подхода ставит 8
+ * (store/workout.ts). На это число опираются усталость, журнал и «Тяжесть» в списке, поэтому оно
+ * остаётся, а здесь это «ответа нет». «Норм» в списке — та же восьмёрка и значит то же: как задумано.
+ */
+export const UNANSWERED_RPE = 8;
+
 const WORKING_SHARE = 0.9;
 const DROP = 0.95;
 /** План по запасу не задан: подход в отказ всё равно не даёт прибавки. */
@@ -53,12 +60,13 @@ export function nextSessionLoad(ex: NextSessionInput): NextSessionLoad | null {
   const low = ex.targetRepsMin != null && Number.isFinite(ex.targetRepsMin) && ex.targetRepsMin > 0 && ex.targetRepsMin <= target ? ex.targetRepsMin : target;
   const step = stepForEquipment(ex.equipment ?? []);
 
-  const reserves = working
-    .map((s) => s.rpe)
-    .filter((r): r is number => r != null && Number.isFinite(r))
-    .map((r) => Math.max(0, 10 - r));
   const planReserve = ex.targetRpe != null && Number.isFinite(ex.targetRpe) ? 10 - ex.targetRpe : null;
   const needReserve = planReserve ?? DEFAULT_RESERVE;
+  // запас только из настоящих ответов: подход без ответа — плановый и прибавке не мешает
+  const reserveOf = (s: { rpe: number | null }) => (
+    s.rpe == null || !Number.isFinite(s.rpe) || s.rpe === UNANSWERED_RPE ? null : Math.max(0, 10 - s.rpe)
+  );
+  const reserves = working.map(reserveOf).filter((r): r is number => r != null);
   const allReps = working.every((s) => s.reps >= target);
   const enoughReserve = reserves.every((r) => r >= needReserve);
   const typicalReps = median(working.map((s) => s.reps));
@@ -68,7 +76,8 @@ export function nextSessionLoad(ex: NextSessionInput): NextSessionLoad | null {
   }
 
   const fewReps = typicalReps <= low - 2;
-  const atLimit = planReserve != null && planReserve >= 2 && reserves.length > 0 && median(reserves) === 0 && typicalReps <= target;
+  // на пределе — большинство подходов: один ответ «тяжело» среди плановых вес держит, но не снижает
+  const atLimit = planReserve != null && planReserve >= 2 && reserves.length > 0 && median(working.map((s) => reserveOf(s) ?? planReserve)) === 0 && typicalReps <= target;
   if (fewReps || atLimit) {
     let lighter = Math.round((top * DROP) / step) * step;
     // шаг снаряда бывает крупнее 5 %: иначе округление вернуло бы тот же вес

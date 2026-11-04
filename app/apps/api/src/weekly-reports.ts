@@ -179,7 +179,8 @@ export function registerWeeklyReports(app: FastifyInstance) {
     const changes = reportChanges(answers, prev).map((x) => `${x.label}: ${x.from} → ${x.to}`);
     const usage = await checkAndCountUsage(c.tenantId, 'ai_text_parse_count', 'ai_text_parse_monthly_limit');
     const meta: AiCallMeta = { noAi: !usage.allowed };
-    const ai = await weeklyReplyAI({ name: client.fullName, goal: client.primaryGoal, answers, prev, changes, week }, meta);
+    // модели — только имя, фамилия ей не нужна (как в разборе недели и подстройке программы)
+    const ai = await weeklyReplyAI({ name: client.fullName.split(' ')[0] ?? client.fullName, goal: client.primaryGoal, answers, prev, changes, week }, meta);
     if (usage.allowed) {
       await prisma.aiRequest.create({
         data: { tenantId: c.tenantId, clientId: id, type: 'weekly_reply', status: 'ok', model: meta.model ?? `rules(${meta.fallback ?? 'no_key'})`, tokenUsage: meta.usage ?? undefined },

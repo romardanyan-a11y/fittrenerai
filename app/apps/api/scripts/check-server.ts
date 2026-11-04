@@ -171,6 +171,28 @@ console.log('согласие на переход — только явное:')
   expect('согласие — из вопроса и форм ввода кода', ['App.tsx', 'screens/RoleChoiceScreen.tsx', 'screens/MyProfileScreen.tsx'].map((f) => /redeemInvite\(.*\{ consented: true \}\)/.test(src(f))), [true, true, true]);
 }
 
+console.log('чужая личная ссылка при входе:');
+{
+  const { makeClientInviteCode } = await import('../src/deeplink-code.js');
+  const taken = makeClientInviteCode(own.id); // карточка Анны занята ею самой
+  sent.length = 0;
+  const visitor = JSON.stringify({ id: 999, first_name: 'Посторонний' });
+  const cards = rowsOf('client').length;
+  const res = await login(signed({ auth_date: now(), user: visitor, start_param: taken }));
+  await new Promise((r) => setTimeout(r, 100));
+  expect('вход без привязки: ни карточки, ни кабинета тренера', [res.error, rowsOf('client').length, res.data?.tenant?.id === tenant.id], [null, cards, false]);
+  expect('  причину говорит бот, один раз', sent.filter((s) => s.method === 'sendMessage' && String(s.body.chat_id) === '999' && String(s.body.text).includes('ссылка личная')).length, 1);
+  await login(signed({ auth_date: now(), user: visitor, start_param: taken }));
+  await new Promise((r) => setTimeout(r, 100));
+  expect('  повторный вход не дублирует', sent.filter((s) => s.method === 'sendMessage' && String(s.body.chat_id) === '999').length, 1);
+  const redeemer = await db.user.create({ data: { telegramUserId: '998', displayName: 'Посторонний' } });
+  const t = await issueToken({ userId: redeemer.id, tenantId: otherTenant.id, role: 'client' });
+  const typed = await post('/auth/redeem-invite', { code: taken, consented: true }, t);
+  expect('ввод кода вручную: отказ понятным словом', [typed.error?.code, String(typed.error?.message).includes('ссылка личная')], ['INVALID_INVITE', true]);
+  const self = await login(signed({ auth_date: now(), user: annaTg, start_param: taken }));
+  expect('владелец по своей ссылке входит как обычно', [self.error, self.data?.tenant?.id === tenant.id], [null, true]);
+}
+
 console.log('вход не ждёт Telegram:');
 {
   telegramDelayMs = 3000;
@@ -194,6 +216,163 @@ console.log('вход не ждёт Telegram:');
   await login(signed({ auth_date: now(), user: goneTg, start_param: makeInviteCode(otherCoach.id) }));
   await new Promise((r) => setTimeout(r, 300));
   expect('  второе за сутки не шлём', toRita(), 1);
+}
+
+const del = async (path: string, t: string) => (await realFetch(`${BASE}${path}`, { method: 'DELETE', headers: { authorization: `Bearer ${t}` } })).json();
+/** Сделанная тренировка как её видит сервер: подходы — с тем, что реально приходит с телефона (тяжесть 8 без ответа). */
+function finishedRow(overrides: Record<string, unknown> = {}, setType = 'working') {
+  return {
+    tenantId: tenant.id, clientId: own.id, coachId: coach.id, title: 'Жим', status: 'in_progress', mode: 'online', source: 'manual',
+    startedAt: new Date(Date.now() - 3_600_000), completedAt: null,
+    exercises: [{
+      id: crypto.randomUUID(), exerciseId: 'ex_bench', plannedRpe: 7, plannedRepsMin: null, plannedRepsMax: null, orderIndex: 1,
+      exercise: { id: 'ex_bench', nameRu: 'Жим лёжа', nameEn: 'Bench press', equipment: ['barbell'], muscles: [] },
+      sets: [1, 2, 3].map((setIndex) => ({ id: crypto.randomUUID(), setIndex, setType, completed: true, actualWeightKg: 60, actualReps: 8, plannedReps: 8, rpe: 8, notes: null })),
+    }],
+    ...overrides,
+  };
+}
+const packRow = (over: Record<string, unknown> = {}) => db.clientPackage.create({ data: { tenantId: tenant.id, clientId: own.id, totalSessions: 10, usedSessions: 3, status: 'active', autoDeduct: true, endsAt: null, purchasedAt: new Date(Date.now() - 86_400_000), ...over } });
+
+console.log('завершение проводится один раз:');
+{
+  const pack = await packRow();
+  const w = await db.workout.create({ data: finishedRow() });
+  const first = await post(`/workouts/${w.id}/complete`, {}, token);
+  const row = () => rowsOf('workout').find((x) => x.id === w.id)!;
+  expect('первый вызов: завершена, занятие списано, есть отчёт', [first.error, row().status, pack.id && rowsOf('clientPackage').find((p) => p.id === pack.id)?.usedSessions, !!first.data?.report], [null, 'completed', 4, true]);
+  const when = row().completedAt;
+  const told = sent.length;
+  const again = await post(`/workouts/${w.id}/complete`, { endedAt: new Date().toISOString() }, token);
+  expect('повтор: ответ ok, без отчёта', [again.error, again.data?.ok, again.data?.report], [null, true, null]);
+  expect('  списания нет, время то же', [rowsOf('clientPackage').find((p) => p.id === pack.id)?.usedSessions, row().completedAt === when], [4, true]);
+  expect('  сообщений нет', sent.length, told);
+
+  const w2 = await db.workout.create({ data: finishedRow() });
+  const both = await Promise.all([post(`/workouts/${w2.id}/complete`, {}, token), post(`/workouts/${w2.id}/complete`, {}, token)]);
+  expect('два вызова разом: списывает один', [both.map((b) => b.error), rowsOf('clientPackage').find((p) => p.id === pack.id)?.usedSessions], [[null, null], 5]);
+  expect('  отчёт один', both.filter((b) => b.data?.report).length, 1);
+
+  // две разные тренировки разом не теряют занятие: прибавка считается в базе
+  const [a, b] = [await db.workout.create({ data: finishedRow() }), await db.workout.create({ data: finishedRow() })];
+  await Promise.all([post(`/workouts/${a.id}/complete`, {}, token), post(`/workouts/${b.id}/complete`, {}, token)]);
+  expect('две тренировки разом — минус два занятия', rowsOf('clientPackage').find((p) => p.id === pack.id)?.usedSessions, 7);
+
+  const last = await packRow({ totalSessions: 8, usedSessions: 7 });
+  rowsOf('clientPackage').find((p) => p.id === pack.id)!.status = 'cancelled';
+  const w3 = await db.workout.create({ data: finishedRow() });
+  await post(`/workouts/${w3.id}/complete`, {}, token);
+  expect('последнее занятие закрывает пакет', [rowsOf('clientPackage').find((p) => p.id === last.id)?.usedSessions, rowsOf('clientPackage').find((p) => p.id === last.id)?.status], [8, 'exhausted']);
+  rowsOf('clientPackage').find((p) => p.id === last.id)!.status = 'cancelled';
+}
+
+console.log('отметка занятия тренером считается в базе:');
+{
+  const pack = await packRow({ usedSessions: 5 });
+  const row = rowsOf('clientPackage').find((p) => p.id === pack.id)!;
+  // завершение тренировки успевает между чтением пакета и записью отметки: первое чтение отдаёт
+  // старое число, а в «базе» уже на занятие больше
+  let stored = 5;
+  let burnPending = true;
+  Object.defineProperty(row, 'usedSessions', {
+    enumerable: true, configurable: true,
+    get() { const seen = stored; if (burnPending) { burnPending = false; stored += 1; } return seen; },
+    set(v: number) { stored = v; },
+  });
+  const mark = (id: string, dir: number) => post(`/packages/${id}/mark`, { dir }, coachToken);
+  const marked = await mark(pack.id, 1);
+  expect('прибавка от завершения не затёрта', [marked.error, stored, marked.data?.usedSessions], [null, 7, 7]);
+  row.status = 'cancelled';
+
+  const low = await packRow({ usedSessions: 0 });
+  const lowRow = rowsOf('clientPackage').find((p) => p.id === low.id)!;
+  const under = await mark(low.id, -1);
+  expect('ниже нуля не уходит', [under.error, lowRow.usedSessions], [null, 0]);
+  lowRow.status = 'cancelled';
+
+  const top = await packRow({ totalSessions: 8, usedSessions: 7 });
+  const topRow = rowsOf('clientPackage').find((p) => p.id === top.id)!;
+  const last = await mark(top.id, 1);
+  expect('последнее занятие закрывает пакет', [last.error, topRow.usedSessions, topRow.status], [null, 8, 'exhausted']);
+  const over = await mark(top.id, 1);
+  expect('выше пакета не уходит', [over.error, topRow.usedSessions, topRow.status], [null, 8, 'exhausted']);
+  const undo = await mark(top.id, -1);
+  expect('снятая отметка открывает пакет', [undo.error, topRow.usedSessions, topRow.status], [null, 7, 'active']);
+  topRow.status = 'cancelled';
+
+  const period = await packRow({ totalSessions: 1, usedSessions: 1, autoDeduct: false, endsAt: new Date(Date.now() + 86_400_000) });
+  const periodRow = rowsOf('clientPackage').find((p) => p.id === period.id)!;
+  const visit = await mark(period.id, 1);
+  expect('абонемент: посещения без потолка, статус тот же', [visit.error, periodRow.usedSessions, periodRow.status], [null, 2, 'active']);
+  periodRow.status = 'cancelled';
+
+  const old = await packRow({ status: 'archived' });
+  const archived = await mark(old.id, 1);
+  expect('заменённый пакет не отмечается', [archived.error?.code ?? archived.error, rowsOf('clientPackage').find((p) => p.id === old.id)?.usedSessions], ['PACKAGE_ARCHIVED', 3]);
+}
+
+console.log('удаление возвращает то, что списало завершение:');
+{
+  const pack = await packRow({ usedSessions: 5 });
+  const used = () => rowsOf('clientPackage').find((p) => p.id === pack.id)?.usedSessions;
+  const warm = await db.workout.create({ data: finishedRow({}, 'warmup') });
+  const burn = await post(`/workouts/${warm.id}/complete`, {}, token);
+  expect('одна разминка занятие не списала', [burn.error, used()], [null, 5]);
+  // в сервере подходы отбирает база, здесь подделка: кладём то, что база бы вернула по условию запроса
+  warm.exercises[0].sets = warm.exercises[0].sets.filter((s: { setType: string }) => s.setType !== 'warmup');
+  rowsOf('workout').find((x) => x.id === warm.id)!.exercises = warm.exercises;
+  const gone = await del(`/workouts/${warm.id}`, token);
+  expect('удаление такой тренировки занятие не возвращает', [gone.error, gone.data?.packageReturned, used()], [null, false, 5]);
+  const real = await db.workout.create({ data: finishedRow() });
+  await post(`/workouts/${real.id}/complete`, {}, token);
+  expect('рабочая списала', used(), 6);
+  const back = await del(`/workouts/${real.id}`, token);
+  expect('её удаление возвращает', [back.error, back.data?.packageReturned, used()], [null, true, 5]);
+  rowsOf('clientPackage').find((p) => p.id === pack.id)!.status = 'cancelled';
+  const src = fs.readFileSync(new URL('../src/features.ts', import.meta.url), 'utf8');
+  expect('условие удаления то же, что у списания', /sets: \{ where: \{ completed: true, \.\.\.WORKING_SET \}, select: \{ id: true \}, take: 1 \}/.test(src), true);
+}
+
+console.log('диапазон повторов и разгрузка из программы:');
+{
+  await db.exercise.create({ data: { id: 'ex_bench', nameRu: 'Жим лёжа', nameEn: 'Bench press', equipment: ['barbell'], muscles: [], media: [] } });
+  await db.exercise.create({ data: { id: 'ex_plank', nameRu: 'Планка', nameEn: 'Plank', equipment: [], muscles: [], media: [] } });
+  const day = { title: 'Верх', exercises: [
+    { exerciseId: 'ex_bench', sets: 3, reps: 10, repsMin: 8, repsMax: 12, weightKg: 60, targetRpe: 7 },
+    { exerciseId: 'ex_plank', sets: 3, reps: 45, repsMin: 30, repsMax: 60, weightKg: null },
+  ] };
+  await db.clientProgram.create({ data: { tenantId: tenant.id, clientId: own.id, plan: [{ week: 1, phase: 'build', days: [day] }, { week: 2, phase: 'deload', days: [day] }] } });
+  rowsOf('workoutExercise').length = 0;
+  const started = await post(`/clients/${own.id}/workouts`, { programWeek: 1, programDay: 1 }, token);
+  const rowsOfWorkout = (id: string) => rowsOf('workoutExercise').filter((e) => e.workoutId === id);
+  expect('старт по программе пишет диапазон дня', [started.error, rowsOfWorkout(started.data.id).map((e) => [e.plannedRepsMin, e.plannedRepsMax])], [null, [[8, 12], [null, null]]]);
+
+  const planned = await db.workout.create({ data: { tenantId: tenant.id, clientId: own.id, coachId: coach.id, status: 'planned', mode: 'online', programWeek: 1, programDay: 1, title: 'Верх', client: { userId: user.id } } });
+  // ответ собрать подделка не может (связей у неё нет), смотрим на записанное
+  await post(`/workouts/${planned.id}/start`, {}, token);
+  expect('запись по расписанию — тоже', rowsOfWorkout(planned.id).map((e) => [e.plannedRepsMin, e.plannedRepsMax]), [[8, 12], [null, null]]);
+
+  const report = async (programWeek: number) => {
+    const w = await db.workout.create({ data: finishedRow({ programWeek, programDay: 1 }) });
+    const ex = rowsOf('workout').find((x) => x.id === w.id)!.exercises[0];
+    Object.assign(ex, { plannedRepsMin: 8, plannedRepsMax: 12 });
+    ex.sets.forEach((s: { plannedReps: number }) => { s.plannedReps = 10; });
+    return (await post(`/workouts/${w.id}/complete`, {}, token)).data?.report;
+  };
+  const range = await report(1);
+  expect('8–12, план 10, сделано по 8 — тот же вес, добрать до 12', [range?.nextLoads?.[0]?.kind, range?.nextLoads?.[0]?.weight, range?.nextLoads?.[0]?.reps, /до 12/.test(range?.nextLoads?.[0]?.why ?? '')], ['same', 60, 12, true]);
+  const deload = await report(2);
+  expect('на разгрузке совета нет, отпечаток есть', [deload?.nextLoads, deload?.print?.bars?.length], [[], 3]);
+}
+
+console.log('кто ведёт тренировку:');
+{
+  const before = rowsOf('workout').length;
+  const mine = await post(`/clients/${own.id}/workouts`, {}, token);
+  const forced = await post(`/clients/${own.id}/workouts`, { mode: 'inperson' }, token);
+  const byCoach = await post(`/clients/${own.id}/workouts`, {}, coachToken);
+  expect('начал клиент — ведёт сам, начал тренер — очная', [mine.data?.mode, forced.data?.mode, byCoach.data?.mode], ['online', 'online', 'inperson']);
+  expect('  записаны все три', rowsOf('workout').length, before + 3);
 }
 
 console.log(failed === 0 ? '\nВсё сошлось.' : `\nНе сошлось: ${failed}`);

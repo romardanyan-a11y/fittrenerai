@@ -24,7 +24,9 @@ function matches(row: Row, where: Row | undefined): boolean {
       if ('gt' in v) return row[k] > v.gt;
       if ('lt' in v) return row[k] < v.lt;
       if ('gte' in v) return row[k] >= v.gte;
-      return true;
+      if ('lte' in v) return row[k] <= v.lte;
+      // условие по связи: смотрим, только если связь положили в саму строку
+      return row[k] && typeof row[k] === 'object' && !(row[k] instanceof Date) ? matches(row[k], v) : true;
     }
     return (row[k] ?? null) === v;
   });
@@ -57,6 +59,11 @@ const fakeModel = (model: string) => ({
     const row = { id: `${model}_${nextId++}`, createdAt: new Date(), updatedAt: new Date(), ...DEFAULTS[model], ...a.data };
     rowsOf(model).push(row);
     return withRelations(model, row);
+  },
+  createMany: async (a: Row) => {
+    const list = a.data as Row[];
+    for (const data of list) await fakeModel(model).create({ data });
+    return { count: list.length };
   },
   update: async (a: Row) => {
     const row = rowsOf(model).find((r) => matches(r, a.where));

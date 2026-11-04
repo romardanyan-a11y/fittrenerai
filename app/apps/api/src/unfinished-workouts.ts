@@ -4,14 +4,18 @@ import { pluralRu, unfinishedAction, UNFINISHED_WINDOW_MS } from '@fit/domain';
 import { tgCall, onBotCallback, closeButtons, openAppKeyboard, appUrl, type BotCallbackQuery } from './telegram-bot.js';
 import { onWorkoutCompleted, saveReadinessAfterWorkout } from './features.js';
 import { invalidateReadiness } from './readiness-cache.js';
-import { localHour } from './time.js';
+import { localHour, TZ } from './time.js';
+import { validTimeZone } from './program-schedule.js';
 
 /**
  * Незавершённая тренировка: бот спрашивает, сохранить ли её, а через сутки сохраняем сами (правила —
  * domain/unfinished-workout.ts). Отметки подходов приходят с телефона в фоне (lib/workoutSync.ts).
  *
- * Только те, кто ведёт тренировку сам: занимающийся сам и клиент с назначенной. Тренировку, которую
- * тренер ведёт очно, не трогаем: завершение списывает занятие из пакета, это решает тренер.
+ * Только те, кто ведёт тренировку сам: занимающийся сам и клиент, который начал её сам или получил
+ * назначенной (mode online, server.ts). Тренировку, которую тренер ведёт очно, не трогаем: завершение
+ * списывает занятие из пакета, это решает тренер.
+ *
+ * Пишем с 9 до 21 по часам человека, как напоминание о серии; пояс неизвестен — по Москве.
  */
 const HOUR_FROM = 9;
 const HOUR_TO = 21;
@@ -43,8 +47,6 @@ function lastActiveOf(w: { lastActiveAt: Date | null; exercises: Array<{ sets: A
 }
 
 export async function runUnfinishedWorkouts(now = new Date()) {
-  const hour = localHour(now);
-  if (hour < HOUR_FROM || hour >= HOUR_TO) return { skipped: 'hour' as const, asked: 0, saved: 0 };
   const rows = await prisma.workout.findMany({
     where: {
       status: 'in_progress',
@@ -54,7 +56,7 @@ export async function runUnfinishedWorkouts(now = new Date()) {
     },
     select: {
       id: true, tenantId: true, title: true, startedAt: true, lastActiveAt: true, unfinishedNoticeAt: true,
-      client: { select: { user: { select: { telegramUserId: true } }, coach: { select: { comebackNudges: true } } } },
+      client: { select: { timeZone: true, user: { select: { telegramUserId: true } }, coach: { select: { comebackNudges: true } } } },
       exercises: { select: { sets: { where: { completed: true }, select: { updatedAt: true } } } },
     },
     take: 500,
@@ -64,6 +66,8 @@ export async function runUnfinishedWorkouts(now = new Date()) {
   for (const w of rows) {
     const chat = w.client.user?.telegramUserId;
     if (!chat || !w.startedAt) continue;
+    const hour = localHour(now, validTimeZone(w.client.timeZone ?? TZ));
+    if (hour < HOUR_FROM || hour >= HOUR_TO) continue;
     const doneSets = w.exercises.reduce((n, e) => n + e.sets.length, 0);
     const lastActiveAtMs = lastActiveOf(w);
     const action = unfinishedAction({

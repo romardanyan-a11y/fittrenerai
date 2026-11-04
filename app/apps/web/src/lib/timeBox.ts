@@ -66,17 +66,18 @@ export function workoutPlanInput(exercises: readonly WorkoutExercise[], roles?: 
  * в памяти и пять минут: между нажатием и стартом ещё может стоять вопрос о самочувствии.
  */
 const PENDING_TTL_MS = 5 * 60_000;
-let pending: { minutes: number; week: number; day: number; at: number } | null = null;
+let pending: { minutes: number; pace: WorkoutPace | null; week: number; day: number; at: number } | null = null;
 
-export function setPendingTimeBox(minutes: number | null, week?: number, day?: number): void {
-  pending = minutes != null && week != null && day != null ? { minutes, week, day, at: Date.now() } : null;
+/** pace — тот, по которому считалось превью: сжаться должно ровно так, как человеку показали. */
+export function setPendingTimeBox(minutes: number | null, week?: number, day?: number, pace: WorkoutPace | null = null): void {
+  pending = minutes != null && week != null && day != null ? { minutes, pace, week, day, at: Date.now() } : null;
 }
 
-export function takePendingTimeBox(workout: { programWeek?: number | null; programDay?: number | null }): number | null {
+export function takePendingTimeBox(workout: { programWeek?: number | null; programDay?: number | null }): { minutes: number; pace: WorkoutPace | null } | null {
   const p = pending;
   pending = null;
   if (!p || Date.now() - p.at > PENDING_TTL_MS) return null;
   if (workout.programWeek != null && workout.programWeek !== p.week) return null;
   if (workout.programDay != null && workout.programDay !== p.day) return null;
-  return p.minutes;
+  return { minutes: p.minutes, pace: p.pace };
 }

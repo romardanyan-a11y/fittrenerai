@@ -6,6 +6,7 @@ import { api } from '../api/index.js';
 import type { ExerciseProgressItem } from '../api/types.js';
 import { haptics } from '../platform/telegram.js';
 import { useOverlay } from '../store/ui.js';
+import { useApp } from '../store/app.js';
 import { Button, Card, LoadError, Sheet, Skeleton, SearchField, Stepper, EmptyState, MoreButton } from './ui.js';
 import { toFormal } from './energy/insights.js';
 import { TrendChart } from './TrendChart.js';
@@ -21,11 +22,11 @@ import { Icon } from './Icon.js';
 
 const kg = (n: number) => `${String(Math.round(n * 10) / 10).replace('.', ',')} кг`;
 
-/** Значение тренировки словами: «1ПМ ≈ 101 кг», «12 повт.», «1:30». */
-export function progressValue(item: Pick<ExerciseProgressItem, 'kind'>, v: number): string {
+/** Значение тренировки: «около 101 кг» клиенту, «≈ 101 кг» тренеру, «12 повт.», «1:30». */
+export function progressValue(item: Pick<ExerciseProgressItem, 'kind'>, v: number, forClient: boolean): string {
   if (item.kind === 'time') return fmtSeconds(v);
   if (item.kind === 'reps') return `${v} повт.`;
-  return `≈ ${kg(v)}`;
+  return `${forClient ? 'около' : '≈'} ${kg(v)}`;
 }
 
 /** Рост словами и цветом: за месяц, а если истории меньше — с начала. */
@@ -172,6 +173,7 @@ const SHOWN = 5;
 
 export function ExerciseProgressList({ clientId }: { clientId: string }) {
   const { data, isLoading } = useQuery({ queryKey: ['exercise-progress', clientId], queryFn: () => api.getExerciseProgress(clientId) });
+  const forClient = useApp((s) => s.viewRole === 'client');
   const [q, setQ] = useState('');
   const [open, setOpen] = useState<ExerciseProgressItem | null>(null);
   // сначала пять — остальное по кнопке: длинный список карточек делал «Прогресс» трёхэкранным
@@ -223,7 +225,7 @@ export function ExerciseProgressList({ clientId }: { clientId: string }) {
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontWeight: 600, fontSize: 14, lineHeight: 1.25, overflowWrap: 'anywhere' }}>{item.name}</div>
                 <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 3 }}>
-                  {item.kind === 'weight' && lastSess ? `${kg(lastSess.weightKg).replace(' кг', '')} × ${lastSess.reps} · ${progressValue(item, item.last)}` : progressValue(item, item.last)}
+                  {item.kind === 'weight' && lastSess ? `${kg(lastSess.weightKg).replace(' кг', '')} × ${lastSess.reps} · ${progressValue(item, item.last, forClient)}` : progressValue(item, item.last, forClient)}
                 </div>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 5, flexShrink: 0 }}>
@@ -246,6 +248,7 @@ export function ExerciseProgressList({ clientId }: { clientId: string }) {
 
 /** Одно упражнение: график по тренировкам, старт / лучшее / сейчас, лучшие подходы, калькулятор. */
 function ExerciseProgressSheet({ item, clientId, onClose }: { item: ExerciseProgressItem | null; clientId: string; onClose: () => void }) {
+  const forClient = useApp((s) => s.viewRole === 'client');
   // шторка доигрывает уход — держим последнее упражнение
   const kept = useRef<ExerciseProgressItem | null>(item);
   if (item) kept.current = item;
@@ -256,9 +259,9 @@ function ExerciseProgressSheet({ item, clientId, onClose }: { item: ExerciseProg
       {it && (
         <>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, marginBottom: 12 }}>
-            <Stat label="старт" value={progressValue(it, it.first)} />
-            <Stat label="лучшее" value={progressValue(it, it.best)} />
-            <Stat label="сейчас" value={progressValue(it, it.last)} accent />
+            <Stat label="старт" value={progressValue(it, it.first, forClient)} />
+            <Stat label="лучшее" value={progressValue(it, it.best, forClient)} />
+            <Stat label="сейчас" value={progressValue(it, it.last, forClient)} accent />
           </div>
           <Button full variant="surface" style={{ marginBottom: 12 }} onClick={() => { onClose(); useOverlay.getState().show('exercise-stats', { clientId, exerciseId: it.exerciseId, name: it.name }); }}>
             Страница упражнения
@@ -331,6 +334,7 @@ function Stat({ label, value, accent }: { label: string; value: string; accent?:
  * любое число повторов. Запас (сколько ещё мог бы) учитывается: «8 с запасом 2» — как 10.
  */
 export function RepMaxCalculator({ weight: w0 = 60, reps: r0 = 8 }: { weight?: number; reps?: number }) {
+  const forClient = useApp((s) => s.viewRole === 'client');
   const [weight, setWeight] = useState(w0 || 60);
   const [reps, setReps] = useState(r0 || 8);
   const [rir, setRir] = useState(0);
@@ -373,7 +377,7 @@ export function RepMaxCalculator({ weight: w0 = 60, reps: r0 = 8 }: { weight?: n
       </div>
       <div style={{ textAlign: 'center', margin: '16px 0 10px' }}>
         <div style={{ fontSize: 14, color: 'var(--text-mute)' }}>максимум на раз</div>
-        <div className="display" style={{ fontSize: 34, fontWeight: 600, lineHeight: 1.1 }}>≈ {kg(one)}</div>
+        <div className="display" style={{ fontSize: 34, fontWeight: 600, lineHeight: 1.1 }}>{forClient ? 'около' : '≈'} {kg(one)}</div>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(88px, 1fr))', gap: 6 }}>
         {table.map((row) => (

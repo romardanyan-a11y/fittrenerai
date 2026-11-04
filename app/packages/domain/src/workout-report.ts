@@ -40,6 +40,17 @@ export interface WorkoutReportExtras {
   nextLoads: NextLoadRow[];
 }
 
+/**
+ * Неделя программы — разгрузочная? У программ из шаблонов фазы не записаны: у них третья неделя
+ * тяжёлая, а четвёртая из четырёх лёгкая (то же правило у экрана, lib/program.ts).
+ */
+export function isDeloadWeek(weeks: ReadonlyArray<{ week: number; phase?: string | null }>, week: number | null | undefined): boolean {
+  if (week == null) return false;
+  const row = weeks.find((w) => w.week === week);
+  if (!row) return false;
+  return row.phase ? row.phase === 'deload' : weeks.length === 4 && week === 4;
+}
+
 const positive = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && x > 0;
 
 /** План из упражнения или подходов; плана нет — лучший результат по повторам становится целью. */
@@ -50,10 +61,12 @@ function targetRepsOf(ex: ReportExerciseInput, working: readonly ReportSetInput[
   return Math.max(0, ...working.filter((s) => s.done).map((s) => s.reps).filter(positive));
 }
 
-export function workoutReportExtras(exercises: readonly ReportExerciseInput[]): WorkoutReportExtras {
+/** deload — разгрузочная неделя: вес снижен специально, совета на следующий раз из него не делаем. */
+export function workoutReportExtras(exercises: readonly ReportExerciseInput[], opts: { deload?: boolean } = {}): WorkoutReportExtras {
   const working = exercises.map((ex) => ({ ex, sets: (ex.sets ?? []).filter((s) => !s.warmup) }));
   const print = workoutPrint(working.map(({ ex, sets }) => ({ record: !!ex.record, sets })));
   const nextLoads: NextLoadRow[] = [];
+  if (opts.deload) return { print, nextLoads };
   for (const { ex, sets } of working) {
     if (ex.timed) continue;
     const load = nextSessionLoad({

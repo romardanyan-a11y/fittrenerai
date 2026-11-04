@@ -255,6 +255,27 @@ describe('timeBoxPlan', () => {
     expect(plan.minutesBefore).toBeLessThan(10);
   });
 
+  it('упражнение с отмеченной разминкой не уходит целиком: отметка остаётся', () => {
+    const warmed = {
+      id: 'a',
+      role: 'accessory',
+      restSeconds: 90,
+      sets: [{ done: true, reps: 8, warmup: true }, { done: false, reps: 6, warmup: true }, ...sets(3)],
+    };
+    const plan = timeBoxPlan([ex('m', 3, 0, 'main', 120), warmed], 8);
+    expect(plan.removedExercises).not.toContain('a');
+    // уходят рабочие подходы и несделанная разминка: без рабочих она только держала бы упражнение открытым
+    expect(plan.removedSets.a).toEqual([4, 3, 2, 1]);
+    expect(plan.setsAfter).toBe(3);
+  });
+
+  it('без отмеченной разминки упражнение уходит целиком, как раньше', () => {
+    const cold = { id: 'a', role: 'accessory', restSeconds: 90, sets: [{ done: false, reps: 8, warmup: true }, ...sets(3)] };
+    const plan = timeBoxPlan([ex('m', 3, 0, 'main', 120), cold], 8);
+    expect(plan.removedExercises).toEqual(['a']);
+    expect(plan.removedSets.a).toBeUndefined();
+  });
+
   it('темп человека учитывается в обеих оценках', () => {
     const plan = timeBoxPlan([ex('m', 4, 0, 'main'), ex('a', 3, 0, 'accessory')], 60, { secPerSet: 180 });
     expect(plan.minutesBefore).toBe(21); // 7 × 180 = 21 мин

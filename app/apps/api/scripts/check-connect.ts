@@ -66,7 +66,7 @@ console.log('чужие и битые ссылки:');
 const tgOther = String(961_000_000 + stamp);
 const other = await attachClientByInvite(inv.code!, tgOther, 'Пересланная');
 const otherUser = await prisma.user.findUnique({ where: { telegramUserId: tgOther } });
-expect('пересланная ссылка: карточку Марии не забрать — у тренера отдельная', [other?.clientId !== manual.id, (await prisma.client.findUnique({ where: { id: manual.id } }))?.userId === mariaUser?.id], [true, true]);
+expect('пересланная ссылка: карточку Марии не забрать, второй карточки у тренера нет', [other, (await prisma.client.findUnique({ where: { id: manual.id } }))?.userId === mariaUser?.id, otherUser ? await prisma.client.count({ where: { tenantId: tenant.id, userId: otherUser.id } }) : 0], [null, true, 0]);
 expect('подделанная подпись — не работает', await attachClientByInvite(`${inv.code!.slice(0, -3)}abc`, String(962_000_000 + stamp), 'Подделка'), null);
 const mariaToken = await issueToken({ userId: mariaUser!.id, tenantId: tenant.id, role: 'client' });
 expect('клиенту ссылки карточек не выдаются', (await call(mariaToken, `/clients/${manual.id}/invite`)).json.error?.code, 'FORBIDDEN');

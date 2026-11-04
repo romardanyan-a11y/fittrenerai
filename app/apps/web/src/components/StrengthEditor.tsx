@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { LIFTS, LIFT_RU, BASELINE_SOURCE_RU, e1rmFromSet, E1RM_MIN, E1RM_MAX, type Lift, type BaselineSource } from '@fit/domain';
+import { useApp } from '../store/app.js';
 
 export interface StrengthRow {
   kg: number;
@@ -58,6 +59,7 @@ function LiftRow({ lift, row, history, first, onEdit }: {
   first: boolean;
   onEdit: (kg: number | null) => void;
 }) {
+  const forClient = useApp((s) => s.viewRole === 'client');
   const [text, setText] = useState(String(row.kg));
   const [focused, setFocused] = useState(false);
   const [flash, setFlash] = useState(0);
@@ -97,7 +99,7 @@ function LiftRow({ lift, row, history, first, onEdit }: {
             <span style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)' }}>по тренировкам {history}</span>
           )}
           {converted != null && (
-            <span style={{ fontSize: 'var(--t-xs)', color: 'var(--text-dim)', fontWeight: 600 }}>≈ {converted} на раз</span>
+            <span style={{ fontSize: 'var(--t-xs)', color: 'var(--text-dim)', fontWeight: 600 }}>{forClient ? `около ${converted} кг на раз` : `≈ ${converted} на раз`}</span>
           )}
         </div>
       </div>
@@ -111,7 +113,7 @@ function LiftRow({ lift, row, history, first, onEdit }: {
           transition: 'border-color .18s ease',
         }}
       >
-        {approx && !focused && <span style={{ fontSize: 14, color: 'var(--text-mute)' }}>≈</span>}
+        {approx && !focused && <span style={{ fontSize: 14, color: 'var(--text-mute)' }}>{forClient ? 'около' : '≈'}</span>}
         <input
           value={text}
           inputMode="decimal"

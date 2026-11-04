@@ -18,18 +18,21 @@ const AFTER_FAILURE_MS = 30_000;
 let timer: number | null = null;
 let inFlight: Promise<void> | null = null;
 let dirty = false;
+/** Идёт завершение: фоновая отправка молчит от начала и до конца, иначе подходы задвоятся. */
+let finishing = false;
 /** Тренировки, что уже на сервере: снятую последнюю отметку тоже надо донести. */
 const sent = new Set<string>();
 let onClosed: ((status: 'completed' | 'cancelled') => void) | null = null;
 
 function schedule(ms: number) {
+  if (finishing) return;
   if (timer != null) window.clearTimeout(timer);
   timer = window.setTimeout(() => { timer = null; flush(); }, ms);
 }
 
 function flush(keepalive = false) {
   if (timer != null) { window.clearTimeout(timer); timer = null; }
-  if (inFlight || !dirty) return;
+  if (finishing || inFlight || !dirty) return;
   const st = useWorkout.getState();
   const w = st.workout;
   dirty = false;
@@ -60,11 +63,23 @@ export function flushWorkoutSync() {
   flush();
 }
 
-/** Перед завершением: два сохранения разом создали бы новые подходы дважды. */
+/**
+ * Перед завершением: два сохранения разом создали бы новые подходы дважды. Отправка, что уже идёт,
+ * может упасть и снова попроситься в очередь, поэтому молчим до resumeWorkoutSync, а не один раз.
+ */
 export async function settleWorkoutSync() {
+  finishing = true;
   if (timer != null) { window.clearTimeout(timer); timer = null; }
   dirty = false;
   await inFlight;
+}
+
+/** Завершение кончилось. Не удалось, и тренировка ещё здесь: отметки снова уходят в фоне. */
+export function resumeWorkoutSync() {
+  finishing = false;
+  if (!useWorkout.getState().workout) { dirty = false; return; }
+  dirty = true;
+  schedule(AFTER_CHANGE_MS);
 }
 
 export function useWorkoutSync() {

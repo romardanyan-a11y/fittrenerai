@@ -16,16 +16,31 @@ const MAX_NODES = 3000;
 const MAX_DEPTH = 6;
 const WORD = /[A-Za-zА-Яа-яЁё]+/g;
 
+/** «Анна» целиком: так слово сверяется без окончаний. */
+const names = new Set<string>();
 /** Основа имени без окончания: «Анна» → «анн», чтобы поймать «Анну» и «Анной». */
 const stems = new Set<string>();
+/** Падежные окончания. Основа сверяется только с ними: «Вера» не задевает «верх», «Марк» — «март». */
+const CASE_ENDINGS = new Set(['а', 'я', 'ы', 'и', 'е', 'у', 'ю', 'ой', 'ей', 'ою', 'ею', 'ом', 'ем', 'ым', 'им', 'ью']);
+const MAX_ENDING = 2;
+/** Без этих букв на конце слово — основа само: «Иван» → «Ивану». */
+const SOFT_END = /[аяыиеуюоьй]$/;
+
+const normal = (word: string) => word.toLowerCase().replace(/ё/g, 'е');
 
 function remember(fullName: string) {
-  if (stems.size >= MAX_NAMES) return;
+  if (names.size >= MAX_NAMES) return;
   for (const word of fullName.match(WORD) ?? []) {
-    const lower = word.toLowerCase();
+    const lower = normal(word);
     if (word.length < 3 || NOT_NAMES.has(lower)) continue;
-    stems.add(word.length >= 4 ? lower.slice(0, -1) : lower);
+    names.add(lower);
+    stems.add(SOFT_END.test(lower) ? lower.slice(0, -1) : lower);
   }
+}
+
+/** Имя тренера: в ответе `/me/coach` поле называется просто `name`, как у упражнений и залов. */
+export function rememberPerson(name: string | null | undefined) {
+  if (name) remember(name);
 }
 
 /** Запомнить имена из ответа сервера. Ответы бывают большими: обход ограничен. */
@@ -46,12 +61,10 @@ export function rememberPeople(data: unknown) {
 }
 
 function isKnownName(word: string): boolean {
-  const first = word[0] ?? '';
-  // имена в подписях — с заглавной: строчные слова не сверяем, иначе пострадает «вера» и «роза»
-  if (first === first.toLowerCase()) return false;
-  const lower = word.toLowerCase();
-  for (let cut = lower.length; cut >= 2 && cut >= lower.length - 3; cut -= 1) {
-    if (stems.has(lower.slice(0, cut))) return true;
+  const lower = normal(word);
+  if (names.has(lower)) return true;
+  for (let cut = 1; cut <= MAX_ENDING && cut < lower.length; cut += 1) {
+    if (stems.has(lower.slice(0, -cut)) && CASE_ENDINGS.has(lower.slice(-cut))) return true;
   }
   return false;
 }

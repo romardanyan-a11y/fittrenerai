@@ -163,6 +163,31 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
   // добавили упражнение — лента едет к его карточке, и оно становится активным (№4): раньше
   // карточка оставалась за экраном, а видно было только уведомление «добавлено»
   const prevCount = useRef<number | null>(null);
+  // «Вернуть» после «Мало времени» — не добавление: человек остаётся на своём упражнении и на том
+  // же месте ленты, даже если вернувшиеся карточки встали выше (на iOS браузер сам не удержит)
+  const timeBox = useWorkout((s) => s.timeBox);
+  const prevBox = useRef(timeBox);
+  const shownEx = useRef<string | null>(null);
+  const shownTop = useRef<number | null>(null);
+  const cardOf = (exId: string) => document.querySelector<HTMLElement>(`[data-ex="${exId}"]`);
+  if (prevBox.current != null && timeBox == null && shownEx.current) {
+    shownTop.current = cardOf(shownEx.current)?.getBoundingClientRect().top ?? null; // ещё старая разметка
+  }
+  useLayoutEffect(() => {
+    const undone = prevBox.current != null && timeBox == null;
+    prevBox.current = timeBox;
+    if (!undone) {
+      if (ex) shownEx.current = ex.id;
+      return;
+    }
+    prevCount.current = exs.length;
+    if (!shownEx.current) return;
+    setActiveId(shownEx.current);
+    const card = cardOf(shownEx.current);
+    const scroller = card?.closest('[data-focus-scroll]');
+    if (card && scroller && shownTop.current != null) scroller.scrollTop += card.getBoundingClientRect().top - shownTop.current;
+    shownTop.current = null;
+  }, [ex?.id, timeBox, exs.length]);
   useEffect(() => {
     const was = prevCount.current;
     prevCount.current = exs.length;

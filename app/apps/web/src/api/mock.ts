@@ -1,4 +1,4 @@
-import { searchExercises as searchExercisesFuzzy, workoutPrint, workoutReportExtras } from '@fit/domain';
+import { isDeloadWeek, searchExercises as searchExercisesFuzzy, workoutPrint, workoutReportExtras } from '@fit/domain';
 import type { Api } from './types.js';
 import { useApp } from '../store/app.js';
 import {
@@ -1789,7 +1789,7 @@ export const mockApi: Api = {
         targetRpe: ex.targetRpe ?? plan?.targetRpe ?? null,
         sets: ex.sets.map((s) => ({ weight: s.weight, reps: s.reps, rpe: s.rpe, done: s.done, warmup: s.setType === 'warmup', plannedReps: s.plannedReps ?? null })),
       };
-    }));
+    }), { deload: isDeloadWeek(prog?.weeks ?? [], pd?.week) });
     mockFinalPrint[w.id] = extras.print;
     const report: WorkoutReport = {
       print: extras.print,

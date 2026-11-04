@@ -62,15 +62,17 @@ export function ExerciseStatsPanel() {
           <TechniqueBlock exerciseId={exerciseId} say={say} />
         </>
       ) : (
-        <Stats item={item} say={say} />
+        <Stats item={item} say={say} forClient={forClient} />
       )}
     </Panel>
   );
 }
 
-function Stats({ item, say }: { item: ExerciseProgressItem; say: (t: string) => string }) {
+function Stats({ item, say, forClient }: { item: ExerciseProgressItem; say: (t: string) => string; forClient: boolean }) {
   const [all, setAll] = useState(false);
   const weighted = item.kind === 'weight';
+  // клиенту — словом, тренеру — знаком
+  const approx = !weighted ? null : forClient ? 'word' : 'sign';
   const unitValue = (v: number) => (item.kind === 'time' ? fmtSeconds(v) : item.kind === 'reps' ? `${v} повт.` : `${kg(v)} кг`);
   const records = weighted ? repRecords(item.sessions.map((s) => ({ at: s.date, weight: s.weightKg, reps: s.reps }))) : null;
   const bestSession = item.sessions.reduce<ExerciseProgressItem['sessions'][number] | null>((b, s) => (!b || s.value > b.value ? s : b), null);
@@ -80,9 +82,9 @@ function Stats({ item, say }: { item: ExerciseProgressItem; say: (t: string) => 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
-        <Tile label="старт" value={weighted ? `≈ ${unitValue(item.first)}` : unitValue(item.first)} />
-        <Tile label="лучшее" value={weighted ? `≈ ${unitValue(item.best)}` : unitValue(item.best)} />
-        <Tile label="сейчас" value={weighted ? `≈ ${unitValue(item.last)}` : unitValue(item.last)} strong />
+        <Tile label="старт" value={unitValue(item.first)} approx={approx} />
+        <Tile label="лучшее" value={unitValue(item.best)} approx={approx} />
+        <Tile label="сейчас" value={unitValue(item.last)} approx={approx} strong />
       </div>
 
       {item.sessions.length >= 2 ? (
@@ -116,7 +118,7 @@ function Stats({ item, say }: { item: ExerciseProgressItem; say: (t: string) => 
                   <b style={{ fontSize: 16, color: 'var(--text-mute)' }}>нет</b>
                 ) : (
                   <b className="mono" style={{ fontSize: 16, color: r.estimated ? 'var(--text-dim)' : 'var(--text)', fontWeight: r.estimated ? 600 : 700 }}>
-                    {r.estimated ? '≈ ' : ''}{kg(r.weight)} кг
+                    {r.estimated && (forClient ? <span style={aboutWord}>около</span> : '≈ ')}{kg(r.weight)} кг
                   </b>
                 )}
                 <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 1 }}>
@@ -126,7 +128,7 @@ function Stats({ item, say }: { item: ExerciseProgressItem; say: (t: string) => 
             ))}
           </div>
           <p style={note}>
-            Рекорд на N повторов — самый тяжёлый подход, где сделано не меньше N повторов. Строки с «≈» и подписью «расчёт» посчитаны из максимума на раз и рекордом не считаются. Учитывается лучший подход каждой тренировки.
+            Рекорд на N повторов — самый тяжёлый подход, где сделано не меньше N повторов. Строки с «{forClient ? 'около' : '≈'}» и подписью «расчёт» посчитаны из максимума на раз и рекордом не считаются. Учитывается лучший подход каждой тренировки.
           </p>
         </section>
       )}
@@ -207,14 +209,20 @@ function TechniqueBlock({ exerciseId, mediaId, say }: { exerciseId: string; medi
   );
 }
 
-function Tile({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+function Tile({ label, value, approx, strong }: { label: string; value: string; approx?: 'word' | 'sign' | null; strong?: boolean }) {
   return (
     <div style={{ background: 'var(--surface-2)', borderRadius: 14, padding: '10px 10px 9px', minWidth: 0 }}>
-      <div className="display" style={{ fontSize: 16, fontWeight: 600, color: strong ? 'var(--text)' : 'var(--text-dim)', overflowWrap: 'anywhere' }}>{value}</div>
+      {/* плитка узкая: «около» — своей строкой, чтобы на 320 число не рвалось */}
+      <div className="display" style={{ fontSize: 16, fontWeight: 600, color: strong ? 'var(--text)' : 'var(--text-dim)', overflowWrap: 'anywhere' }}>
+        {approx === 'word' && <span style={aboutWord}>около</span>}
+        {approx === 'sign' && '≈ '}
+        {value}
+      </div>
       <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 2 }}>{label}</div>
     </div>
   );
 }
 
+const aboutWord = { display: 'block', fontSize: 12, fontWeight: 600, fontFamily: 'var(--font-ui)', color: 'var(--text-mute)' } as const;
 const heading = { fontSize: 15, fontWeight: 650, margin: '6px 2px 8px' } as const;
 const note = { fontSize: 13, color: 'var(--text-mute)', lineHeight: 1.5, margin: '8px 2px 0' } as const;

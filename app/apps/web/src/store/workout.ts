@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { Workout, WorkoutExercise, WorkoutSet } from '@fit/shared';
 import { isTimedExercise } from '@fit/shared';
-import { stepWeight, stepReps, cycleRpe, loadStep, type TimeBoxPlan } from '@fit/domain';
+import { stepWeight, stepReps, cycleRpe, loadStep, UNANSWERED_RPE, type TimeBoxPlan } from '@fit/domain';
 import { perHandWeight } from '../lib/perHand.js';
 import { haptics } from '../platform/telegram.js';
 import { useApp } from './app.js';
@@ -364,8 +364,8 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
     const next = mapExercise(w, exId, (ex) =>
       mapSet(ex, setId, (s) => {
         nowDone = !s.done;
-        // README: marking a set without RPE assigns 8
-        return { ...s, done: nowDone, rpe: nowDone && s.rpe == null ? 8 : s.rpe };
+        // без ответа — 8: так считают усталость и журнал; прибавка читает это как «ответа нет» (next-session.ts)
+        return { ...s, done: nowDone, rpe: nowDone && s.rpe == null ? UNANSWERED_RPE : s.rpe };
       }),
     );
     const marked = next.exercises.find((e) => e.id === exId)?.sets.find((x) => x.id === setId);
