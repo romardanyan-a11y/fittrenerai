@@ -57,7 +57,8 @@ fetch(${JSON.stringify(main + '/api/health')}+'?t='+Date.now(),{mode:'no-cors',c
  * Пропускаем только наших ботов (номер — первая, несекретная часть токена): чужой бот через
  * нас ходить не будет. Токен в воркере не хранится — он приходит в адресе запроса.
  */
-const TG_BOT_IDS = ['8840190231'];
+// 9111931265 — @roma_baza_bot, воронка «БАЗА» (apps/api/src/baza-bot.ts, 09.11.2026)
+const TG_BOT_IDS = ['8840190231', '9111931265'];
 const TG_PATH = /^\/tgapi\/(file\/)?bot(\d+):[A-Za-z0-9_-]{20,}\//;
 /** Закреплённая версия рисунков Everkinetic (github.com/everkinetic/data). */
 const EK_COMMIT = '446bb9a3d0c3beb6b84f7c9d77dfc8af707a2ab6';

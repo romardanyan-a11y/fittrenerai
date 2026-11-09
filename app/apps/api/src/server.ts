@@ -30,6 +30,7 @@ import { registerWeekReview } from './week-review.js';
 import { registerFeatures, onWorkoutCompleted, saveReadinessAfterWorkout, mediaIdFor, GIFS_ON, anketaOf, fillPrev } from './features.js';
 import { registerMedia, migrateTelegramMedia, sweepUnusedMedia } from './media.js';
 import { registerReminders } from './reminders.js';
+import { registerBaza, setupBazaWebhook } from './baza-bot.js';
 import { noteFriendInvite } from './referral.js';
 import { transcribe } from './stt.js';
 import { registerInvoices } from './invoices.js';
@@ -1551,6 +1552,7 @@ registerExmedia(app);
 // сам сайт с этого же адреса — когда задан WEB_DIST (Render, пока нет своего сервера)
 registerWebStatic(app);
 registerReminders(app);
+registerBaza(app);
 registerInvoices(app);
 registerCalendar(app);
 registerPrograms(app);
@@ -1645,6 +1647,7 @@ app.listen({ port: PORT, host: process.env.HOST?.trim() || '0.0.0.0' }).then(asy
   app.log.info(`${APP_NAME} API on :${PORT} (AI ${aiLive ? 'live: Claude' : 'fallback: deterministic'})`);
   // регистрируем вебхук бота — без него ссылки-приглашения (?start=inv_…) не работают
   await setupTelegramWebhook((m) => app.log.info(m)).catch((e) => app.log.error({ e }, 'setupTelegramWebhook failed'));
+  await setupBazaWebhook((m) => app.log.info(m)).catch((e) => app.log.error({ e }, 'setupBazaWebhook failed'));
   // Расширение каталога (Everkinetic + free-exercise-db): прод-базу руками не сидят,
   // поэтому недостающие упражнения досоздаются при старте. Уже созданные не трогаем.
   await syncCatalogExtras(prisma)
