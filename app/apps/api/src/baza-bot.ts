@@ -24,8 +24,18 @@ import { adminIds } from './analytics.js';
  * PDF Рома присылает боту сам (документом из своего аккаунта) — бот запоминает file_id.
  */
 
-const TOKEN = (process.env.BAZA_BOT_TOKEN ?? '').trim();
-export const bazaConfigured = Boolean(TOKEN);
+/**
+ * Токен: BAZA_BOT_TOKEN в .env или — если на сервер не зайти (09.11.2026: Рома в дороге, только телефон) —
+ * командой владельца основному боту Setly «/baza_token <токен>»: проверяем getMe, кладём в BazaSetting.
+ */
+let TOKEN = (process.env.BAZA_BOT_TOKEN ?? '').trim();
+export const bazaConfigured = () => Boolean(TOKEN);
+const TOKEN_RE = /^\d{6,}:[A-Za-z0-9_-]{30,}$/;
+async function loadToken() {
+  if (TOKEN) return;
+  const s = await prisma.bazaSetting.findUnique({ where: { key: 'bot_token' } }).catch(() => null);
+  if (s?.value && TOKEN_RE.test(s.value)) TOKEN = s.value;
+}
 const SECRET = crypto.createHmac('sha256', process.env.INVITE_SECRET ?? 'dev-invite-secret').update('tg-baza').digest('hex').slice(0, 48);
 const PRODUCTION = process.env.NODE_ENV === 'production';
 
@@ -371,6 +381,7 @@ export function registerBaza(app: FastifyInstance) {
 
 /** На старте сервера: вебхук рядом с основным (…/telegram/webhook → …/telegram/baza). */
 export async function setupBazaWebhook(log: (m: string) => void) {
+  await loadToken();
   if (!TOKEN) return;
   const base = process.env.TELEGRAM_WEBHOOK_URL;
   if (!base) { log('БАЗА-бот: нет TELEGRAM_WEBHOOK_URL — вебхук не трогаю'); return; }
@@ -379,4 +390,21 @@ export async function setupBazaWebhook(log: (m: string) => void) {
     .catch((e: unknown) => ({ ok: false, description: String(e) }));
   log(r.ok ? `БАЗА-бот: вебхук → ${url}` : `БАЗА-бот: setWebhook не удался (${r.description})`);
   await call('setMyCommands', { commands: [{ command: 'start', description: 'Забрать БАЗУ' }] }).catch(() => undefined);
+}
+
+/** «/baza_token <токен>» владельца основному боту Setly. null — не владелец (бот молчит). */
+export async function setBazaToken(tgId: string, token: string, log: (m: string) => void): Promise<string | null> {
+  if (!adminIds().includes(tgId)) return null;
+  if (!TOKEN_RE.test(token)) return 'Это не похоже на токен бота. Он выглядит так: 123456789:AAE…';
+  const prev = TOKEN;
+  TOKEN = token;
+  const me = await call('getMe', {}).catch((e: unknown) => ({ ok: false, description: String(e) })) as { ok?: boolean; description?: string; result?: { username?: string } };
+  if (!me.ok) {
+    TOKEN = prev;
+    return `Telegram не принял токен: ${me.description ?? 'нет ответа'}. Если пишет not found — воркер Cloudflare ещё не пускает этого бота (TG_BOT_IDS в worker.js).`;
+  }
+  await prisma.bazaSetting.upsert({ where: { key: 'bot_token' }, create: { key: 'bot_token', value: token }, update: { value: token } });
+  const lines: string[] = [];
+  await setupBazaWebhook((m) => { lines.push(m); log(m); });
+  return `Готово: @${me.result?.username ?? 'бот'} подключён.\n${lines.join('\n')}\nСообщение с токеном я удалил из чата.`;
 }
