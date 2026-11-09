@@ -209,7 +209,10 @@ export interface CoachFeedItem {
   completedAt: string;
   minutes: number | null;
   doneSets: number;
+  /** после «Мало времени» — полный план, а не урезанный */
   totalSets: number;
+  /** тренировку сжимали под время («12/16 · подходы · сжата») */
+  timeBoxed?: boolean;
   tonnageKg: number;
   reaction: WorkoutReaction | null;
   /** последняя пара слов тренера о тренировке («💬») */

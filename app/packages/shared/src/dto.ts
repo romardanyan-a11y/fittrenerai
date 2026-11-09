@@ -227,6 +227,8 @@ export const WorkoutSchema = z.object({
   note: z.string().nullable().optional(),
   /** зал (ClientGym); null — залов у клиента нет */
   gymId: z.string().nullable().optional(),
+  /** очная (запись тренера) или своя: очную клиент не удаляет — «Удалить» ему не показываем */
+  mode: z.enum(['inperson', 'online']).optional(),
   /** неделя программы: на разгрузке вес ниже специально */
   programWeek: z.number().int().nullable().optional(),
   /** день этой недели: по нему «Мало времени» узнаёт основные упражнения */

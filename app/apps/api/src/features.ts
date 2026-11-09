@@ -300,6 +300,7 @@ export function workoutDto(w: NonNullable<PrismaWorkout>) {
     loadAdjust: loadAdjustDto(w.loadAdjust),
     note: w.notes ?? null,
     gymId: w.gymId ?? null,
+    mode: w.mode,
     programWeek: w.programWeek ?? null,
     programDay: w.programDay ?? null,
     exercises: w.exercises.map((we) => ({
@@ -2542,7 +2543,7 @@ export function registerFeatures(app: FastifyInstance) {
       orderBy: { completedAt: 'desc' },
       take: 30,
       select: {
-        id: true, clientId: true, title: true, mode: true, startedAt: true, completedAt: true, coachReaction: true, coachComment: true, notes: true,
+        id: true, clientId: true, title: true, mode: true, startedAt: true, completedAt: true, coachReaction: true, coachComment: true, notes: true, timeBox: true,
         client: { select: { fullName: true, avatarFileId: true } },
         exercises: { select: { notes: true, sets: { select: { completed: true, actualWeightKg: true, actualReps: true, notes: true, setType: true } } } },
       },
@@ -2563,10 +2564,12 @@ export function registerFeatures(app: FastifyInstance) {
       const tonnageKg = Math.round(done.reduce((t, x) => t + Number(x.actualWeightKg ?? 0) * (x.actualReps ?? 0), 0));
       const n = ordinal.get(w.id) ?? null;
       const minutes = w.startedAt && w.completedAt ? Math.max(1, Math.round((w.completedAt.getTime() - w.startedAt.getTime()) / 60_000)) : null;
+      // «Мало времени»: снятых подходов в базе нет — «из скольких» считаем от полного плана
+      const cutSets = (storedTimeBox(w.timeBox)?.cut ?? []).reduce((a, r) => a + Math.max(0, r.sets), 0);
       return {
         id: w.id, clientId: w.clientId, clientName: w.client.fullName, avatarFileId: w.client.avatarFileId ?? null,
         title: w.title ?? 'Тренировка', mode: w.mode, completedAt: w.completedAt!.toISOString(),
-        minutes: minutes != null && minutes <= 300 ? minutes : null, doneSets: done.length, totalSets: sets.length, tonnageKg,
+        minutes: minutes != null && minutes <= 300 ? minutes : null, doneSets: done.length, totalSets: sets.length + cutSets, ...(cutSets > 0 ? { timeBoxed: true } : {}), tonnageKg,
         reaction: w.coachReaction ?? null,
         comment: w.coachComment ?? null,
         // что написал клиент: к тренировке — текстом, к упражнениям и подходам — сколько

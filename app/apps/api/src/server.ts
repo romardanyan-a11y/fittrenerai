@@ -1390,6 +1390,8 @@ app.post('/workouts/:id/complete', async (req) => {
     }).optional(),
   }), req.body ?? {})?.timeBox;
 
+  // сводку храним и в тренировке: по ней лента тренера пишет «12/16», а не «12/12» (без неё — как раньше)
+  if (timeBox) await prisma.workout.update({ where: { id }, data: { timeBox } }).catch(() => {});
   // burn a package session + build/send the client report (best-effort, never fails the workout)
   const report = await onWorkoutCompleted(c.tenantId, id, timeBox ? { timeBox } : {});
   return ok({ ok: true, report, carryOverId });

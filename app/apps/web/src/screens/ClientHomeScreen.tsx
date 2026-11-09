@@ -206,7 +206,7 @@ function ClientHomeInner() {
   });
 
   // Идёт тренировка (в телефоне или на сервере): «Начать» не подменяет её другой, а возвращает в неё;
-  // другой день — уведомление «Сначала заверши …». Раньше открывалась идущая — без единого слова (разбор 03.11.2026, №9).
+  // другой день — тоже в идущую, но со словами «Сейчас идёт …» (без слов — разбор 03.11.2026, №9; одно уведомление без перехода — тупик, журнал 09.11.2026).
   const storedWorkout = useWorkout((s) => s.workout);
   const runningNow = storedWorkout && storedWorkout.status !== 'completed' ? storedWorkout : null;
   const dayName = (t?: string | null) => (t ?? '').split(':')[0]!.split(' · ')[0]!.trim().toLowerCase();
@@ -216,10 +216,11 @@ function ClientHomeInner() {
   /** true — старт перехвачен: либо вернули в идущую, либо объяснили, почему другую нельзя */
   function blockedByRunning(dayTitle?: string | null): boolean {
     if (!isRunning) return false;
-    if (dayTitle && sameAsRunning(dayTitle)) {
-      go(`/clients/${runningNow?.clientId ?? activeWorkout?.clientId ?? clientId}/workout`);
-    } else {
-      toast(`Сначала заверши «${runningTitle ? dayName(runningTitle).replace(/^./, (c) => c.toUpperCase()) : 'тренировку'}»`);
+    go(`/clients/${runningNow?.clientId ?? activeWorkout?.clientId ?? clientId}/workout`);
+    // другой день: уведомление на главной было тупиком (журнал 04–09.11.2026: 9 раз подряд
+    // у двух человек) — ведём в идущую, где «Завершить» и «Отменить», и говорим зачем
+    if (!(dayTitle && sameAsRunning(dayTitle))) {
+      toast(`Сейчас идёт «${runningTitle ? dayName(runningTitle).replace(/^./, (c) => c.toUpperCase()) : 'тренировка'}» — заверши или отмени её, потом начнёшь другую`);
     }
     return true;
   }

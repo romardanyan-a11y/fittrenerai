@@ -430,7 +430,19 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
           const warmN = e.sets.length - eWork.length;
           const how = isTimed ? '' : [rirPlain(e.targetRpe ?? null), tempoWords(e.tempo)].filter(Boolean).join(' · ');
           return (
-            <article key={e.id} data-ex={e.id} style={{ ...card, padding: '12px 12px 6px' }}>
+            <article
+              key={e.id}
+              data-ex={e.id}
+              // касание по карточке другого упражнения делает его активным: так и пытались
+              // перейти к нему (журнал 04–09.11.2026: 15 касаний впустую у 4 человек)
+              data-activate={active ? undefined : ''}
+              onClick={active ? undefined : (ev) => {
+                if ((ev.target as Element).closest('button, a, input, label, textarea, select')) return;
+                haptics.selection();
+                setActiveId(e.id);
+              }}
+              style={{ ...card, padding: '12px 12px 6px', cursor: active ? undefined : 'pointer' }}
+            >
               {/* упражнение: техника миниатюрой, название, план; «⋯» — заменить, отдых, заметка */}
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <button

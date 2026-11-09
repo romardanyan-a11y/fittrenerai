@@ -525,6 +525,13 @@ function Thinking({ days }: { days: number }) {
   const [done, setDone] = useState(0);
   // проценты, как у Symmetry: быстро до 60, дальше медленнее — до 95, пока ждём ответ
   const [pct, setPct] = useState(0);
+  // ИИ иногда отвечает долго (до 40 с, потом программу соберут правила) — после 20 с
+  // говорим честно, что ждём, а не «обычно 10–20 секунд» под застывшими 95 %
+  const [long, setLong] = useState(false);
+  useEffect(() => {
+    const l = setTimeout(() => setLong(true), 20_000);
+    return () => clearTimeout(l);
+  }, []);
   useEffect(() => {
     const t = setInterval(() => setDone((d) => Math.min(steps.length - 1, d + 1)), 1400);
     const p = setInterval(() => setPct((x) => Math.min(95, x + (x < 60 ? 3 : x < 85 ? 1 : 0.3))), 120);
@@ -557,7 +564,9 @@ function Thinking({ days }: { days: number }) {
           );
         })}
       </div>
-      <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 20 }}>Обычно это занимает 10–20 секунд</div>
+      <div aria-live="polite" style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 20, textAlign: 'center' }}>
+        {long ? 'Ещё немного — не больше 20 секунд' : 'Обычно это занимает 10–20 секунд'}
+      </div>
     </div>
   );
 }
