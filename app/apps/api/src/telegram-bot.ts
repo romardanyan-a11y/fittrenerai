@@ -807,6 +807,17 @@ export function registerTelegram(app: FastifyInstance) {
       });
       return ok({ handled: 'open' });
     }
+    // /baza_token <токен> — владелец подключает бота воронки «БАЗА» без входа на сервер (baza-bot.ts)
+    const bazaTok = msg?.text ? /^\/baza_token(?:@\S+)?\s+(\S+)/.exec(msg.text) : null;
+    if (bazaTok?.[1] && msg?.from?.id) {
+      const { setBazaToken } = await import('./baza-bot.js');
+      const text = await setBazaToken(String(msg.from.id), bazaTok[1], (m) => app.log.info(m));
+      if (text) {
+        if (msg.chat?.id && msg.message_id) await tgCall('deleteMessage', { chat_id: msg.chat.id, message_id: msg.message_id }).catch(() => undefined);
+        await tgCall('sendMessage', { chat_id: msg.from.id, text });
+        return ok({ handled: 'baza_token' });
+      }
+    }
     // /stats — сводка владельцу (кто пришёл, где застряли); остальным бот молчит про это
     if (msg?.text && /^\/stats(@|\s|$)/.test(msg.text) && msg.from?.id) {
       const { statsCommand } = await import('./analytics.js');
