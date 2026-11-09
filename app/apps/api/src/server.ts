@@ -5,11 +5,11 @@ import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
 import { z } from 'zod';
-import { prisma, syncCatalogExtras } from '@fit/db';
+import { prisma, Prisma, syncCatalogExtras } from '@fit/db';
 import {
   searchExercises, type SearchableExercise,
   readinessStatus, averageReadiness, e1rm, fatigueStatusBand, computeReadiness, recoveryMultiplier, habitRecoveryFactor, habitBoostPct, sortForCatalog,
-  nutritionTargets, goalFromText, MAX_PROGRAM_WEEKS, type ActivityLevel,
+  nutritionTargets, goalFromText, MAX_PROGRAM_WEEKS, startDecision, type ActivityLevel, historyBySession,
 } from '@fit/domain';
 import { EXERCISE_ALIASES, isCoreExercise, popularRank } from '@fit/shared/data';
 import { GenerateWorkoutRequestSchema, AnketaSchema, MeasurementZoneSchema, DEFAULT_MEASUREMENT_ZONES, CONSTRAINT_TYPES, SELF_TENANT, type MeasurementZone, type MuscleReadiness, type MuscleSlug, type Exercise } from '@fit/shared';
@@ -27,7 +27,8 @@ import { registerBilling } from './billing.js';
 import { registerTelegram, requestAttach, promptCoachSwitch, tellInviteTaken, INVITE_TAKEN_TEXT, inviteCodeFull, setupTelegramWebhook, tgCall, openAppKeyboard, verifyInitData, markMainBotChat, telegramConfigured } from './telegram-bot.js';
 import { registerReferral, attachCoachByReferral } from './referral.js';
 import { registerWeekReview } from './week-review.js';
-import { registerFeatures, onWorkoutCompleted, saveReadinessAfterWorkout, mediaIdFor, GIFS_ON, anketaOf, fillPrev } from './features.js';
+import { registerFeatures, onWorkoutCompleted, saveReadinessAfterWorkout, mediaIdFor, GIFS_ON, anketaOf, fillPrev, loadWorkout, workoutDto } from './features.js';
+import { lockWorkoutRun, liveWorkoutOf } from './workout-run.js';
 import { registerMedia, migrateTelegramMedia, sweepUnusedMedia } from './media.js';
 import { registerReminders } from './reminders.js';
 import { noteFriendInvite } from './referral.js';
@@ -1062,6 +1063,10 @@ app.delete('/exercises/:id/favorite', async (req) => {
  *
  * Лучший подход выбираем по расчётному 1ПМ, а не по весу: 60×10 прогрессивнее,
  * чем 70×3, и полоска истории должна показывать именно это.
+ *
+ * Подходы без веса (подтягивания, отжимания, планка) — тоже история: раньше они
+ * отбрасывались, и в «Списке» стояло «первый раз». Лучший у них — по повторам
+ * (у планки — секундам), bestE1rm считается только по подходам с весом. Разминка — не в счёт.
  */
 app.get('/exercises/:id/history', async (req) => {
   const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
@@ -1073,7 +1078,7 @@ app.get('/exercises/:id/history', async (req) => {
 
   const rows = await prisma.workoutSet.findMany({
     where: {
-      tenantId: c.tenantId, completed: true,
+      tenantId: c.tenantId, completed: true, setType: { not: 'warmup' },
       workoutExercise: { exerciseId: id, workout: { clientId, status: 'completed' } },
     },
     select: {
@@ -1085,27 +1090,20 @@ app.get('/exercises/:id/history', async (req) => {
     take: 300,
   });
 
-  type Best = { date: Date; weight: number; reps: number; e1rm: number };
-  const bySession = new Map<string, Best>();
-  for (const s of rows) {
-    const w = Number(s.actualWeightKg ?? s.plannedWeightKg ?? 0);
-    const r = s.actualReps ?? s.plannedReps ?? 0;
-    if (w <= 0 || r <= 0) continue;
-    const key = s.workoutExercise.workoutId;
+  const { sessions, bestE1rm } = historyBySession(rows.flatMap((s) => {
     const date = s.workoutExercise.workout.completedAt;
-    if (!date) continue;
-    const v = e1rm(w, r);
-    const cur = bySession.get(key);
-    if (!cur || v > cur.e1rm) bySession.set(key, { date, weight: w, reps: r, e1rm: v });
-  }
-
-  const sessions = [...bySession.values()].sort((a, b) => b.date.getTime() - a.date.getTime());
+    if (!date) return [];
+    return [{
+      sessionKey: s.workoutExercise.workoutId, at: date,
+      weight: Number(s.actualWeightKg ?? s.plannedWeightKg ?? 0), reps: s.actualReps ?? s.plannedReps ?? 0,
+    }];
+  }));
   const dd = (d: Date) => `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}`;
   return ok({
     timesPerformed: sessions.length,
-    bestE1rm: sessions.length > 0 ? Math.round(Math.max(...sessions.map((s) => s.e1rm))) : null,
+    bestE1rm,
     lastPerformances: sessions.slice(0, 6).map((s) => ({
-      date: dd(s.date), weight: s.weight, reps: s.reps, e1rm: Math.round(s.e1rm),
+      date: dd(s.at), weight: s.weight, reps: s.reps, e1rm: Math.round(s.e1rm),
     })),
   });
 });
@@ -1127,6 +1125,8 @@ app.post('/clients/:id/workouts', async (req) => {
     /** когда на самом деле начали — для тренировки, которую приложение пересохраняет
      *  заново (прежней на сервере нет): иначе длительность и калории были бы нулевыми */
     startedAt: z.string().datetime().optional(),
+    /** у клиента уже идёт тренировка (начата на другом устройстве) — продолжить её, а не отказать */
+    resume: z.boolean().optional(),
   }).passthrough(), req.body);
   // назначить и поставить на время — дело тренера: так клиент писал бы в его расписание
   if (c.role === 'client' && (body?.assign || body?.scheduledAt)) return fail('FORBIDDEN', 'расписание ведёт тренер');
@@ -1136,6 +1136,28 @@ app.post('/clients/:id/workouts', async (req) => {
   if (c.role === 'client' && client.userId !== c.userId) return fail('FORBIDDEN', 'нельзя вести чужую тренировку');
   const coach = await prisma.coachProfile.findFirst({ where: { tenantId: c.tenantId } });
   if (!coach) return fail('COACH_NOT_FOUND', 'coach profile missing');
+
+  // Одна идущая тренировка на клиента (workout-run.ts): второе устройство, вторая вкладка, тренер при
+  // тренировке, которую клиент ведёт сам. Назначить и пересохранить потерянную (startedAt) — мимо проверки.
+  const assign = body?.assign === true;
+  const decide = (running: { startedAt: Date | null; lastActiveAt: Date | null } | null) => startDecision({
+    assign, resave: !!body?.startedAt, resume: body?.resume === true, nowMs: Date.now(),
+    running: running?.startedAt ? { startedAtMs: running.startedAt.getTime(), lastActiveAtMs: running.lastActiveAt?.getTime() ?? null } : null,
+  });
+  const resumeRunning = async (runId: string) => {
+    const full = await loadWorkout(runId, c.tenantId);
+    if (!full) return fail('WORKOUT_NOT_FOUND', 'not found');
+    const dto = await fillPrev(workoutDto(full), c.tenantId, id, full.startedAt ?? new Date(), full.gymId);
+    // lastActiveAt — секундомер второго устройства идёт от настоящего старта и знает простой
+    return ok({ ...dto, mode: full.mode, lastActiveAt: full.lastActiveAt?.toISOString() ?? null, resumed: true as const });
+  };
+  // быстрый ответ до сборки упражнений; окончательно решает проверка под блокировкой при создании
+  if (!assign && !body?.startedAt) {
+    const running = await liveWorkoutOf(prisma, c.tenantId, id);
+    const early = decide(running);
+    if (early === 'busy') return fail('WORKOUT_IN_PROGRESS', 'уже идёт другая тренировка');
+    if (early === 'resume' && running) return resumeRunning(running.id);
+  }
 
   // источники предзаполнения: шаблон | день месячной программы | повтор прошлой тренировки
   type Prefill = { title: string; source: string; exercises: { exerciseId: string; sets: number; reps: number; repsMin?: number | null; repsMax?: number | null; weightKg: number | null; restSeconds?: number | null; targetRpe?: number | null; tempo?: string }[] };
@@ -1174,28 +1196,41 @@ app.post('/clients/:id/workouts', async (req) => {
   }
 
   // назначенная тренировка ждёт клиента: без startedAt, статус planned
-  const assign = body?.assign === true;
-  const w = await prisma.workout.create({
-    data: {
-      tenantId: c.tenantId, clientId: id, coachId: coach.id,
-      title: prefill?.title ?? 'Новая тренировка',
-      status: assign ? 'planned' : 'in_progress',
-      // присланное время старта — не раньше чем 12 часов назад и не в будущем
-      startedAt: assign ? null : body?.startedAt
-        ? new Date(Math.min(Date.now(), Math.max(Date.now() - 12 * 3_600_000, Date.parse(body.startedAt))))
-        : new Date(),
-      scheduledAt: body?.scheduledAt ? new Date(body.scheduledAt) : null,
-      // клиент сам начал — ведёт её сам, тренера рядом нет: онлайн, как назначенная (на это опираются
-      // спасение незавершённой тренировки, удаление клиентом и метка «без вас» в ленте тренера)
-      mode: c.role === 'client' ? 'online' : body?.mode ?? (assign ? 'online' : 'inperson'),
-      source: prefill?.source ?? 'manual',
-      // зал — где клиент тренируется сейчас (залов нет — null, как раньше)
-      gymId: client.currentGymId ?? client.homeGymId ?? null,
-      // день программы помним: по нему видно, какая неделя программы идёт. Только у
-      // начатой сразу — назначенная должна остаться в списке «назначено клиенту»
-      ...(prefill && !assign && body?.programWeek && body?.programDay ? { programWeek: body.programWeek, programDay: body.programDay } : {}),
-    },
-  });
+  const data = {
+    tenantId: c.tenantId, clientId: id, coachId: coach.id,
+    title: prefill?.title ?? 'Новая тренировка',
+    status: assign ? 'planned' : 'in_progress',
+    // присланное время старта — не раньше чем 12 часов назад и не в будущем
+    startedAt: assign ? null : body?.startedAt
+      ? new Date(Math.min(Date.now(), Math.max(Date.now() - 12 * 3_600_000, Date.parse(body.startedAt))))
+      : new Date(),
+    scheduledAt: body?.scheduledAt ? new Date(body.scheduledAt) : null,
+    // клиент сам начал — ведёт её сам, тренера рядом нет: онлайн, как назначенная (на это опираются
+    // спасение незавершённой тренировки, удаление клиентом и метка «без вас» в ленте тренера)
+    mode: c.role === 'client' ? 'online' : body?.mode ?? (assign ? 'online' : 'inperson'),
+    source: prefill?.source ?? 'manual',
+    // зал — где клиент тренируется сейчас (залов нет — null, как раньше)
+    gymId: client.currentGymId ?? client.homeGymId ?? null,
+    // день программы помним: по нему видно, какая неделя программы идёт. Только у
+    // начатой сразу — назначенная должна остаться в списке «назначено клиенту»
+    ...(prefill && !assign && body?.programWeek && body?.programDay ? { programWeek: body.programWeek, programDay: body.programDay } : {}),
+  } satisfies Prisma.WorkoutUncheckedCreateInput;
+  // поиск идущей и создание — под одной блокировкой на клиента: два старта сразу (две вкладки,
+  // двойной тап) иначе оба не увидели бы идущую. Упражнения — после, транзакция короткая
+  type Made = { kind: 'created'; w: Awaited<ReturnType<typeof prisma.workout.create>> } | { kind: 'busy' | 'resume'; runId: string };
+  const made: Made = assign || body?.startedAt
+    ? { kind: 'created', w: await prisma.workout.create({ data }) }
+    : await prisma.$transaction(async (tx): Promise<Made> => {
+      await lockWorkoutRun(tx, id);
+      const running = await liveWorkoutOf(tx, c.tenantId, id);
+      const decision = decide(running);
+      if (decision !== 'create' && running) return { kind: decision, runId: running.id };
+      return { kind: 'created', w: await tx.workout.create({ data }) };
+    });
+  if (made.kind !== 'created') {
+    return made.kind === 'busy' ? fail('WORKOUT_IN_PROGRESS', 'уже идёт другая тренировка') : resumeRunning(made.runId);
+  }
+  const w = made.w;
   let adjusted = null as Awaited<ReturnType<typeof adjustWorkoutForDay>>;
   if (prefill) {
     // тремя запросами на всю тренировку, а не по три на упражнение: база далеко (~150 мс)
@@ -1233,35 +1268,15 @@ app.post('/clients/:id/workouts', async (req) => {
     // самочувствие сегодня и восстановление мышц — веса вниз, если день не тот
     if (!assign) adjusted = await adjustWorkoutForDay(c.tenantId, w.id, id).catch(() => null);
   }
-  const full = await prisma.workout.findFirst({
-    where: { id: w.id, tenantId: c.tenantId },
-    include: { exercises: { orderBy: { orderIndex: 'asc' }, include: { exercise: { include: { muscles: { include: { muscleGroup: true } }, media: true } }, sets: { orderBy: { setIndex: 'asc' } } } } },
-  });
+  // ответ — тем же workoutDto, что GET, /start и продолжение идущей: вручную собранный ответ терял
+  // план (вес по плану у подходов, диапазон повторов у упражнений), и «Вернуть как было» после
+  // «Мало времени» возвращал подходы уже без него
+  const full = await loadWorkout(w.id, c.tenantId);
+  if (!full) return fail('WORKOUT_NOT_FOUND', 'not found');
   // «в прошлый раз» — сразу при старте: без него подсказки веса в тренировке не появлялись
-  const prevDto = await fillPrev({ exercises: (full?.exercises ?? []).map((we) => ({ exerciseId: we.exerciseId, prev: null as { weight: number; reps: number } | null, gym: null as { newHere: boolean; home: { weight: number; reps: number } | null } | null })) }, c.tenantId, id, new Date(), w.gymId);
-  const prevOf = new Map(prevDto.exercises.map((e) => [e.exerciseId, e.prev ?? null]));
-  const gymOfEx = new Map(prevDto.exercises.map((e) => [e.exerciseId, e.gym ?? null]));
-  return ok({
-    id: w.id, clientId: id, title: w.title, status: w.status, mode: w.mode,
-    startedAt: w.startedAt?.toISOString() ?? null, completedAt: null, gymId: w.gymId ?? null,
-    loadAdjust: loadAdjustDto(adjusted),
-    exercises: (full?.exercises ?? []).map((we) => ({
-      id: we.id, exerciseId: we.exerciseId, name: we.exercise.nameRu,
-      muscles: we.exercise.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug),
-      muscleLoad: we.exercise.muscles.map((m) => ({ slug: m.muscleGroup.slug, contribution: Number(m.contribution) })),
-      mediaId: mediaIdFor(we.exerciseId, we.exercise.media[0]),
-      orderIndex: we.orderIndex, supersetGroup: we.supersetGroup, restSeconds: we.restSeconds, prev: prevOf.get(we.exerciseId) ?? null,
-      gym: gymOfEx.get(we.exerciseId) ?? null,
-      targetRpe: we.plannedRpe != null ? Number(we.plannedRpe) : null, tempo: we.tempo ?? null,
-      sets: we.sets.map((s) => ({
-        id: s.id, setIndex: s.setIndex,
-        weight: Number(s.actualWeightKg ?? s.plannedWeightKg ?? 0),
-        reps: s.actualReps ?? s.plannedReps ?? 8,
-        plannedReps: s.plannedReps ?? null,
-        rpe: s.rpe != null ? Number(s.rpe) : null, done: s.completed,
-      })),
-    })),
-  });
+  const dto = workoutDto(full);
+  await fillPrev(dto, c.tenantId, id, new Date(), w.gymId);
+  return ok({ ...dto, mode: w.mode, loadAdjust: loadAdjustDto(adjusted) ?? dto.loadAdjust });
 });
 
 /**
@@ -1279,8 +1294,8 @@ app.post('/workouts/:id/cancel', async (req) => {
   if (w.scheduledAt && w.scheduledAt.getTime() > Date.now() - 12 * 3600_000) {
     await prisma.$transaction([
       prisma.workoutSet.updateMany({ where: { workoutExercise: { workoutId: id } }, data: { completed: false, actualReps: null, actualWeightKg: null, rpe: null } }),
-      // простой и вопрос бота — про этот запуск: следующий старт считает их заново, а старая кнопка «Сохранить» гаснет
-      prisma.workout.update({ where: { id }, data: { status: 'planned', startedAt: null, lastActiveAt: null, unfinishedNoticeAt: null } }),
+      // простой, вопрос бота и «Мало времени» — про этот запуск: следующий старт считает их заново, а старая кнопка «Сохранить» гаснет
+      prisma.workout.update({ where: { id }, data: { status: 'planned', startedAt: null, lastActiveAt: null, unfinishedNoticeAt: null, timeBox: Prisma.DbNull } }),
     ]);
     return ok({ status: 'planned' });
   }
@@ -1315,55 +1330,68 @@ app.post('/workouts/:id/complete', async (req) => {
       }
     }
   }
-  // Завершает ровно один вызов: двойное касание и повтор при плохой сети дают тот же ответ, а занятие
-  // не списывается второй раз, отчёт не уходит заново, время завершения не перезаписывается.
-  const claimed = await prisma.workout.updateMany({
-    where: { id, tenantId: c.tenantId, status: { not: 'completed' } },
-    data: { status: 'completed', completedAt, ...(startedAt && startedAt !== w.startedAt ? { startedAt } : {}) },
-  });
-  if (claimed.count === 0) return ok({ ok: true, report: null, carryOverId: null });
-  invalidateReadiness(c.tenantId, w.clientId);
-
   // «Сохранить сделанное, остальное добить потом» (просьба владельца: «сегодня что-то
   // сделал, завтра приду — доделаю»): несделанные подходы уезжают в отдельную
   // тренировку «Добить: …», она ждёт в «Назначено» у клиента и у тренера.
   const carry = parseBody(z.object({ carryOver: z.boolean().optional() }), req.body ?? {})?.carryOver === true;
+  const left = !carry ? [] : w.exercises
+    .map((we) => ({ we, sets: we.sets.filter((st) => !st.completed && st.setType !== 'warmup').sort((a, b) => a.setIndex - b.setIndex) }))
+    .filter((x) => x.sets.length > 0)
+    .sort((a, b) => a.we.orderIndex - b.we.orderIndex);
+  // Завершает ровно один вызов: двойное касание и повтор при плохой сети дают тот же ответ, а занятие
+  // не списывается второй раз, отчёт не уходит заново, время завершения не перезаписывается.
+  // Несделанное уезжает в «Добить» — это правка при закрытии: поздние отметки другого телефона
+  // (lateSync) её не дописывают, иначе переехавший подход вернулся бы сюда и остался в «Добить».
+  // Пишем вместе со статусом, чтобы отправка между закрытием и переездом её уже видела.
+  const claimed = await prisma.workout.updateMany({
+    where: { id, tenantId: c.tenantId, status: { not: 'completed' } },
+    data: {
+      status: 'completed', completedAt, ...(startedAt && startedAt !== w.startedAt ? { startedAt } : {}),
+      ...(left.length ? { editedAfterCloseAt: nowAt } : {}),
+    },
+  });
+  if (claimed.count === 0) return ok({ ok: true, report: null, carryOverId: null });
+  invalidateReadiness(c.tenantId, w.clientId);
+
   let carryOverId: string | null = null;
-  if (carry) {
-    const left = w.exercises
-      .map((we) => ({ we, sets: we.sets.filter((st) => !st.completed && st.setType !== 'warmup').sort((a, b) => a.setIndex - b.setIndex) }))
-      .filter((x) => x.sets.length > 0)
-      .sort((a, b) => a.we.orderIndex - b.we.orderIndex);
-    if (left.length) {
-      const cw = await prisma.workout.create({
-        data: {
-          tenantId: c.tenantId, clientId: w.clientId, coachId: w.coachId, status: 'planned', mode: w.mode, source: 'carryover',
-          title: `Добить: ${w.title ?? 'тренировка'}`.slice(0, 120),
-        },
-      });
-      const exRows = left.map(({ we }, i) => ({
-        id: randomUUID(), tenantId: c.tenantId, workoutId: cw.id, exerciseId: we.exerciseId, orderIndex: i + 1,
-        restSeconds: we.restSeconds, plannedRpe: we.plannedRpe, plannedRepsMin: we.plannedRepsMin, plannedRepsMax: we.plannedRepsMax, tempo: we.tempo,
-      }));
-      const setRows = left.flatMap(({ sets }, i) => sets.map((st, j) => ({
-        tenantId: c.tenantId, workoutExerciseId: exRows[i]!.id, setIndex: j + 1,
-        plannedWeightKg: st.plannedWeightKg ?? st.actualWeightKg, plannedReps: st.plannedReps ?? st.actualReps,
-      })));
-      await prisma.workoutExercise.createMany({ data: exRows });
-      await prisma.workoutSet.createMany({ data: setRows });
-      // в сделанной тренировке остаётся только сделанное — несделанное переехало
-      const movedSets = left.flatMap((x) => x.sets.map((st) => st.id));
-      const emptyEx = left.filter((x) => x.sets.length === x.we.sets.length).map((x) => x.we.id);
-      await prisma.workoutSet.deleteMany({ where: { id: { in: movedSets } } });
-      if (emptyEx.length) await prisma.workoutExercise.deleteMany({ where: { id: { in: emptyEx } } });
-      carryOverId = cw.id;
-    }
+  if (left.length) {
+    const cw = await prisma.workout.create({
+      data: {
+        tenantId: c.tenantId, clientId: w.clientId, coachId: w.coachId, status: 'planned', mode: w.mode, source: 'carryover',
+        title: `Добить: ${w.title ?? 'тренировка'}`.slice(0, 120),
+      },
+    });
+    const exRows = left.map(({ we }, i) => ({
+      id: randomUUID(), tenantId: c.tenantId, workoutId: cw.id, exerciseId: we.exerciseId, orderIndex: i + 1,
+      restSeconds: we.restSeconds, plannedRpe: we.plannedRpe, plannedRepsMin: we.plannedRepsMin, plannedRepsMax: we.plannedRepsMax, tempo: we.tempo,
+    }));
+    const setRows = left.flatMap(({ sets }, i) => sets.map((st, j) => ({
+      tenantId: c.tenantId, workoutExerciseId: exRows[i]!.id, setIndex: j + 1,
+      plannedWeightKg: st.plannedWeightKg ?? st.actualWeightKg, plannedReps: st.plannedReps ?? st.actualReps,
+    })));
+    await prisma.workoutExercise.createMany({ data: exRows });
+    await prisma.workoutSet.createMany({ data: setRows });
+    // в сделанной тренировке остаётся только сделанное — несделанное переехало
+    const movedSets = left.flatMap((x) => x.sets.map((st) => st.id));
+    const emptyEx = left.filter((x) => x.sets.length === x.we.sets.length).map((x) => x.we.id);
+    await prisma.workoutSet.deleteMany({ where: { id: { in: movedSets } } });
+    if (emptyEx.length) await prisma.workoutExercise.deleteMany({ where: { id: { in: emptyEx } } });
+    carryOverId = cw.id;
   }
 
   await saveReadinessAfterWorkout(c.tenantId, w.clientId, w.exercises);
 
+  // «Мало времени»: снятые подходы фоновая отправка уже удалила, сервер видел бы урезанный план
+  // полным — «все по плану» и прибавку за неполный объём. Кривая сводка завершению не мешает.
+  const timeBox = parseBody(z.object({
+    timeBox: z.object({
+      minutes: z.number().int().min(1).max(600),
+      cut: z.array(z.object({ exerciseId: z.string().min(1).max(64), sets: z.number().int().min(0).max(100) })).max(40),
+    }).optional(),
+  }), req.body ?? {})?.timeBox;
+
   // burn a package session + build/send the client report (best-effort, never fails the workout)
-  const report = await onWorkoutCompleted(c.tenantId, id);
+  const report = await onWorkoutCompleted(c.tenantId, id, timeBox ? { timeBox } : {});
   return ok({ ok: true, report, carryOverId });
 });
 

@@ -11,7 +11,7 @@ import type { MuscleReadiness } from '@fit/shared';
 import { useApp } from '../store/app.js';
 import { useOverlay } from '../store/ui.js';
 import { useBuilder } from '../store/builder.js';
-import { useWorkout } from '../store/workout.js';
+import { takeStartedWorkout } from '../lib/startedWorkout.js';
 import { fmtDateShort } from '../lib/dates.js';
 import { RecoverySlider, projectAll } from '../components/BodyRecovery.js';
 import { errorText } from '../lib/errors.js';
@@ -477,7 +477,7 @@ export function ClientProfileScreen() {
                     onClick={async () => {
                       try {
                         const w = await api.startAssignedWorkout(a.id);
-                        useWorkout.getState().setWorkout(w);
+                        takeStartedWorkout(w);
                         void qc.invalidateQueries({ queryKey: ['assigned', id] });
                         go(`/clients/${id}/workout`);
                       } catch (e) {

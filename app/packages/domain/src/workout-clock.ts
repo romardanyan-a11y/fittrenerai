@@ -25,3 +25,17 @@ export function resumeAfterIdle(st: WorkoutClockState, now: number): { startedAt
   const gap = st.lastActiveAtMs != null ? now - st.lastActiveAtMs : 0;
   return { lastActiveAtMs: now, startedAtMs: st.startedAtMs && gap > WORKOUT_IDLE_MS ? st.startedAtMs + gap : st.startedAtMs };
 }
+
+/**
+ * Тренировку продолжают на другом устройстве (сервер ответил resumed): секундомер — от её старта на
+ * сервере, простой — от последнего действия там. Иначе он пошёл бы с нуля, и завершение отсюда
+ * отправило бы длительность по этим часам — сервер обрезал бы тренировку. Часы телефона могут
+ * спешить или отставать: в будущее не уходим.
+ */
+export function resumedClock(w: { startedAt: string | null; lastActiveAt?: string | null }, now: number): { startedAtMs: number; lastActiveAtMs: number } | undefined {
+  const started = w.startedAt ? Date.parse(w.startedAt) : NaN;
+  if (!Number.isFinite(started)) return undefined;
+  const startedAtMs = Math.min(now, started);
+  const last = w.lastActiveAt ? Date.parse(w.lastActiveAt) : NaN;
+  return { startedAtMs, lastActiveAtMs: Math.min(now, Number.isFinite(last) ? Math.max(startedAtMs, last) : startedAtMs) };
+}

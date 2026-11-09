@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/index.js';
 import { useWorkout } from '../store/workout.js';
+import { takeStartedWorkout } from '../lib/startedWorkout.js';
 import { averageReadiness } from '@fit/domain';
 import type { DailyCheckIn } from '../api/types.js';
 import { useApp, useIsSelf } from '../store/app.js';
@@ -143,7 +144,7 @@ function ClientHomeInner() {
   async function startPlannedNow(id: string) {
     try {
       const w = await api.startAssignedWorkout(id);
-      useWorkout.getState().setWorkout(w);
+      takeStartedWorkout(w);
       void qcHome.invalidateQueries({ queryKey: ['assigned', clientId] });
       go(`/clients/${clientId}/workout`);
     } catch {
@@ -267,7 +268,7 @@ function ClientHomeInner() {
     try {
       // запись из расписания: упражнения и веса подставит сервер — из программы, какой она стала к сегодня
       const w = await api.startAssignedWorkout(booked.id);
-      useWorkout.getState().setWorkout(w);
+      takeStartedWorkout(w);
       go(`/clients/${clientId}/workout`);
     } catch {
       toast('Не удалось начать тренировку');

@@ -169,6 +169,8 @@ export const WorkoutSetSchema = z.object({
   done: z.boolean().default(false),
   /** повторы по плану (из программы) — с ними подсказка «8 из 10 — вес тяжеловат» */
   plannedReps: z.number().nullable().optional(),
+  /** вес по плану: телефон возвращает его с подходом после «Вернуть как было» («Мало времени») */
+  plannedWeight: z.number().nullable().optional(),
   hasMedia: z.boolean().optional(),
   /** заметка к подходу: «левое плечо щёлкает», «последний в раскачку».
    *  Свободный комментарий — то, чем таблица берёт и чего не было в приложении. */
@@ -199,6 +201,9 @@ export const WorkoutExerciseSchema = z.object({
   /** план из программы: целевое RPE (→ «запас 2») и темп (3-1-1-0) — для подсказок по ходу */
   targetRpe: z.number().nullable().optional(),
   tempo: z.string().nullable().optional(),
+  /** диапазон повторов из программы (двойная прогрессия): с ним «На следующий раз» */
+  repsMin: z.number().int().nullable().optional(),
+  repsMax: z.number().int().nullable().optional(),
   /** previous-session best for delta badge */
   prev: z.object({ weight: z.number(), reps: z.number() }).nullable().optional(),
   /** комментарий к упражнению («сиденье на 4») */
@@ -547,6 +552,8 @@ export const WorkoutReportSchema = z.object({
     why: z.string(),
     kind: z.enum(['up', 'same', 'down']),
   })).optional(),
+  /** тренировку сжимали «Мало времени»: под сколько минут и сколько подходов было по полному плану */
+  timeBox: z.object({ minutes: z.number(), plannedSets: z.number() }).nullable().optional(),
   sentToTelegram: z.boolean(),
   text: z.string(),
 });

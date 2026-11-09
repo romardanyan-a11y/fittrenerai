@@ -6,7 +6,7 @@ import { hasBackToBack } from '@fit/domain';
 import { useApp } from '../store/app.js';
 import { useOnboardingDraft } from '../store/onboarding.js';
 import { useOverlay } from '../store/ui.js';
-import { useWorkout } from '../store/workout.js';
+import { takeStartedWorkout } from '../lib/startedWorkout.js';
 import { useTransitionNav } from '../lib/transitions.js';
 import { useMyClient } from '../lib/me.js';
 import { todaysProgramSession, repsLabel, plainProgramSummary } from '../lib/program.js';
@@ -188,7 +188,7 @@ export function FirstProgramScreen({ client, onDone, onboarding = false }: { cli
     try {
       if (booked) {
         const w = await api.startAssignedWorkout(booked.id);
-        useWorkout.getState().setWorkout(w);
+        takeStartedWorkout(w);
         onDone();
         go(`/clients/${client.id}/workout`);
       } else {

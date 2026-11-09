@@ -7,6 +7,7 @@
  */
 import { nextSessionLoad, type NextSessionLoad } from './next-session.js';
 import { workoutPrint, type WorkoutPrint } from './workout-print.js';
+import { pluralRu } from './analysis.js';
 
 export interface ReportSetInput {
   weight: number;
@@ -28,6 +29,8 @@ export interface ReportExerciseInput {
   targetReps?: number | null;
   targetRepsMin?: number | null;
   targetRpe?: number | null;
+  /** рабочих подходов, снятых «Мало времени»: в sets их нет, но по плану они были */
+  cutSets?: number;
   sets: readonly ReportSetInput[];
 }
 
@@ -76,8 +79,52 @@ export function workoutReportExtras(exercises: readonly ReportExerciseInput[], o
       ...(positive(ex.targetRepsMin) ? { targetRepsMin: ex.targetRepsMin } : {}),
       targetRpe: ex.targetRpe ?? null,
       ...(ex.equipment ? { equipment: ex.equipment } : {}),
+      ...(positive(ex.cutSets) ? { cutSets: ex.cutSets } : {}),
     });
     if (load) nextLoads.push({ exercise: ex.name, ...load });
   }
   return { print, nextLoads };
+}
+
+/** Тренировку сжимали «Мало времени»: под сколько минут и сколько рабочих подходов было по полному плану. */
+export interface ReportTimeBox {
+  minutes: number;
+  plannedSets: number;
+}
+
+export interface ReportSetsInput {
+  doneSets: number;
+  totalSets: number;
+  timeBox?: ReportTimeBox | null;
+}
+
+/** Сжатие, о котором стоит говорить: полный план больше урезанного. Мусор — как без сжатия. */
+export function reportTimeBox(r: ReportSetsInput): ReportTimeBox | null {
+  const t = r.timeBox;
+  if (!t || !positive(t.minutes) || !positive(t.plannedSets) || t.plannedSets <= r.totalSets) return null;
+  return { minutes: Math.round(t.minutes), plannedSets: Math.round(t.plannedSets) };
+}
+
+/** Из скольких подходов считать сделанное: из полного плана, если тренировку сжимали. */
+export function reportPlannedSets(r: ReportSetsInput): number {
+  return reportTimeBox(r)?.plannedSets ?? r.totalSets;
+}
+
+/**
+ * Подпись под заголовком «Итога». Заголовок — по доле сделанного от того, на что человек решился
+ * (сжатый план); подпись — честно про полный: после «Мало времени» «все по плану» было неправдой.
+ */
+export function reportSetsLine(r: ReportSetsInput): string {
+  const done = Math.max(0, r.doneSets);
+  const total = Math.max(0, r.totalSets);
+  const all = done >= total;
+  const most = all || (total ? done / total : 1) >= 0.75;
+  const box = reportTimeBox(r);
+  const of = (n: number) => pluralRu(n, 'подхода', 'подходов', 'подходов');
+  if (box) {
+    if (all) return `${done} из ${of(box.plannedSets)} — тренировка сжата под ${box.minutes} мин`;
+    return `${done} из ${of(total)} по сокращённому плану, полный — ${box.plannedSets}${most ? '' : '. Остальное — в следующий раз'}`;
+  }
+  if (all) return `${pluralRu(done, 'подход', 'подхода', 'подходов')} — все по плану`;
+  return `${done} из ${of(total)}${most ? '' : ' — остальное в следующий раз'}`;
 }

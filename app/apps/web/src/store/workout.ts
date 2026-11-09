@@ -9,7 +9,7 @@ import { useApp } from './app.js';
 import { api } from '../api/index.js';
 import { storageGet, storageSet, storageRemove } from '../lib/storage.js';
 import { playSound } from '../lib/sound.js';
-import { workoutClock as domainClock, resumeAfterIdle } from '@fit/domain';
+import { workoutClock as domainClock, resumeAfterIdle, resumedClock as domainResumedClock } from '@fit/domain';
 
 interface RestTimer {
   active: boolean;
@@ -73,8 +73,19 @@ interface WorkoutState {
   focusActiveId: string | null;
   /** упражнения, о тяжести первого подхода которых уже спросили — второй раз не спрашиваем */
   askedFirst: string[];
+  /**
+   * Память экрана тренировки, которая должна пережить перезагрузку (как askedFirst):
+   * adviceOff — упражнения, где совет веса больше не показываем: человек сам правил вес или
+   * повторы или нажал «Поставить»; planReps — план повторов в заголовке, каким он был, когда
+   * упражнение впервые легло на экран («4 × 8» не становится «4 × 10» после правки, №15);
+   * warmShown — показывать ли разминку: решено один раз, до правки веса (№1).
+   */
+  adviceOff: string[];
+  planReps: Record<string, number>;
+  warmShown: Record<string, boolean>;
 
-  setWorkout: (w: Workout) => void;
+  /** clock — тренировка уже шла на другом устройстве: секундомер от её старта, а не с нуля (resumedClock) */
+  setWorkout: (w: Workout, clock?: { startedAtMs: number; lastActiveAtMs: number }) => void;
   clear: () => void;
   /** «Как в плане» / «Снова легче»: веса несделанных подходов и отметка поправки — с сервера, таймеры не трогаем */
   mergeLoadAdjust: (fresh: Workout) => void;
@@ -146,6 +157,11 @@ interface WorkoutState {
   toggleRestNotify: () => void;
   setFocusActive: (exId: string | null) => void;
   markAskedFirst: (exId: string) => void;
+  markAdviceOff: (exId: string) => void;
+  /** пишет, только если плана для упражнения ещё нет */
+  rememberPlan: (exId: string, reps: number) => void;
+  /** пишет, только если решения для упражнения ещё нет */
+  decideWarm: (exId: string, show: boolean) => void;
   /** запустить отдых заново — после случайного «Выкл» (выбор длительности в шторке отдыха) */
   startRest: (exId: string | null, sec: number) => void;
 }
@@ -212,12 +228,15 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
   lastDone: null,
   focusActiveId: null,
   askedFirst: [],
+  adviceOff: [],
+  planReps: {},
+  warmShown: {},
   restNotifyEnabled: false,
 
-  setWorkout: (w) => set({
-    workout: w, elapsedSec: 0, startedAtMs: Date.now(), lastActiveAtMs: Date.now(), idlePaused: false,
+  setWorkout: (w, clock) => set({
+    workout: w, elapsedSec: 0, startedAtMs: clock?.startedAtMs ?? Date.now(), lastActiveAtMs: clock?.lastActiveAtMs ?? Date.now(), idlePaused: false,
     rest: { active: false, left: 0, total: REST_DEFAULT }, restEndsAtMs: null, restStartedAtMs: null, restDoneAtMs: null, lightDay: null, timeBox: null,
-    focusActiveId: null, askedFirst: [], lastDone: null,
+    focusActiveId: null, askedFirst: [], adviceOff: [], planReps: {}, warmShown: {}, lastDone: null,
   }),
   mergeLoadAdjust: (fresh) => {
     const w = get().workout;
@@ -237,7 +256,7 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
   clear: () => set({
     workout: null, elapsedSec: 0, startedAtMs: null, lastActiveAtMs: null, idlePaused: false, restEndsAtMs: null, restStartedAtMs: null,
     rest: { active: false, left: 0, total: REST_DEFAULT }, attachedMedia: {}, restDoneAtMs: null, lightDay: null, timeBox: null,
-    focusActiveId: null, askedFirst: [], lastDone: null,
+    focusActiveId: null, askedFirst: [], adviceOff: [], planReps: {}, warmShown: {}, lastDone: null,
   }),
 
   /**
@@ -469,7 +488,7 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
   removeExercise: (exId) => {
     const w = get().workout;
     if (!w) return;
-    set({ workout: { ...w, exercises: w.exercises.filter((e) => e.id !== exId) } });
+    set({ workout: { ...w, exercises: w.exercises.filter((e) => e.id !== exId) }, ...forgetExercise(get(), exId) });
   },
   moveExercise: (exId, dir) => {
     const w = get().workout;
@@ -490,6 +509,8 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
         ...w,
         exercises: w.exercises.map((e) => (e.id === oldExId ? { ...newEx, orderIndex: e.orderIndex } : e)),
       },
+      // план, разминка и совет были для прежнего упражнения — новое (даже с тем же id) решает заново
+      ...forgetExercise(get(), oldExId),
     });
   },
   toggleSupersetWithPrev: (exId) => {
@@ -743,6 +764,9 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
   toggleRestNotify: () => { haptics.selection(); set((st) => ({ restNotifyEnabled: !st.restNotifyEnabled })); },
   setFocusActive: (exId) => { if (get().focusActiveId !== exId) set({ focusActiveId: exId }); },
   markAskedFirst: (exId) => set((st) => (st.askedFirst.includes(exId) ? st : { askedFirst: [...st.askedFirst, exId] })),
+  markAdviceOff: (exId) => set((st) => (st.adviceOff.includes(exId) ? st : { adviceOff: [...st.adviceOff, exId] })),
+  rememberPlan: (exId, reps) => set((st) => (exId in st.planReps ? st : { planReps: { ...st.planReps, [exId]: reps } })),
+  decideWarm: (exId, show) => set((st) => (exId in st.warmShown ? st : { warmShown: { ...st.warmShown, [exId]: show } })),
   startRest: (exId, sec) => {
     const now = Date.now();
     set({ rest: { active: true, left: sec, total: sec }, restEndsAtMs: now + sec * 1000, restStartedAtMs: now, restExId: exId, restDoneAtMs: null });
@@ -769,12 +793,27 @@ export const useWorkout = create<WorkoutState>()(persist((set, get) => ({
     restNotifyEnabled: st.restNotifyEnabled,
     focusActiveId: st.focusActiveId,
     askedFirst: st.askedFirst,
+    adviceOff: st.adviceOff,
+    planReps: st.planReps,
+    warmShown: st.warmShown,
   }),
 }));
+
+/** Упражнение убрали или заменили: память экрана о нём (план, разминка, совет) больше не нужна. */
+function forgetExercise(st: Pick<WorkoutState, 'adviceOff' | 'planReps' | 'warmShown'>, exId: string) {
+  const { [exId]: _plan, ...planReps } = st.planReps;
+  const { [exId]: _warm, ...warmShown } = st.warmShown;
+  return { adviceOff: st.adviceOff.filter((id) => id !== exId), planReps, warmShown };
+}
 
 /** Часы тренировки — расчёт в @fit/domain (workout-clock.ts, с тестами). */
 export function workoutClock(st: Pick<WorkoutState, 'startedAtMs' | 'lastActiveAtMs' | 'elapsedSec'>, now = Date.now()) {
   return domainClock(st, now);
+}
+
+/** Тренировку продолжают на другом устройстве: секундомер от её старта на сервере (domain/workout-clock.ts). */
+export function resumedClock(w: { startedAt: string | null; lastActiveAt?: string | null }, now = Date.now()) {
+  return domainResumedClock(w, now);
 }
 
 /** Что считаем действием: число упражнений и подходов, отметки и цифры сделанных подходов. */

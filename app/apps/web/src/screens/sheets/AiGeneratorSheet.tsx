@@ -29,6 +29,7 @@ import { StrengthEditor, type StrengthRow } from '../../components/StrengthEdito
 import { TechniqueThumb } from '../../components/TechniqueThumb.js';
 import { ClientLimitsField } from '../../components/ClientLimitsField.js';
 import { errorText } from '../../lib/errors.js';
+import { isWorkoutBusy, runningRoute } from '../../lib/startedWorkout.js';
 import { haptics } from '../../platform/telegram.js';
 
 const rnd = () => Math.random().toString(36).slice(2, 8);
@@ -292,6 +293,9 @@ export function AiGeneratorSheet() {
       nav(`/clients/${clientId}/workout`);
     } catch (e) {
       toast(errorText(e, 'Не удалось начать тренировку'));
+      // уже идёт другая (с другого устройства): ведём в неё, а собранное остаётся здесь
+      const to = isWorkoutBusy(e) ? runningRoute(clientId) : null;
+      if (to) { close(); nav(to); }
     } finally {
       setBusy(false);
     }

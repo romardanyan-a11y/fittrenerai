@@ -275,12 +275,14 @@ function SheetExercise({
               style={{ overflowWrap: 'break-word', fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 3 }}
             >
               {/* гантели — вес одной: так считает генератор и так пишем подходы */}
-              {perHandWeight(ex.name) && !isTimedExercise(ex.name) ? 'на одну гантель: ' : ''}
-              {past.map((p) => { const kg = String(p.weight).replace('.', ','); return isTimedExercise(ex.name) ? (p.weight ? `${kg} кг · ${fmtSeconds(p.reps)}` : fmtSeconds(p.reps)) : `${kg}×${p.reps}`; }).join('  ·  ')}
+              {perHandWeight(ex.name) && !isTimedExercise(ex.name) && past.some((p) => p.weight > 0) ? 'на одну гантель: ' : ''}
+              {/* без веса (подтягивания, отжимания) — повторы, а не «0×12»; планка — секунды */}
+              {past.map((p) => { const kg = String(p.weight).replace('.', ','); return isTimedExercise(ex.name) ? (p.weight > 0 ? `${kg} кг · ${fmtSeconds(p.reps)}` : fmtSeconds(p.reps)) : p.weight > 0 ? `${kg}×${p.reps}` : `${p.reps} повт.`; }).join('  ·  ')}
             </div>
           ) : (
             <div style={{ fontSize: 'var(--t-xs)', color: 'var(--text-mute)', marginTop: 3 }}>
-              первый раз{perHandLabel(ex.name) && !isTimedExercise(ex.name) ? ` · ${perHandLabel(ex.name)}` : ''}
+              {/* «первый раз» — только когда история пришла и пуста: пока грузится, это неправда */}
+              {[history ? 'первый раз' : '', perHandLabel(ex.name) && !isTimedExercise(ex.name) ? perHandLabel(ex.name) : ''].filter(Boolean).join(' · ')}
             </div>
           )}
         </button>

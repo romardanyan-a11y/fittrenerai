@@ -1,9 +1,10 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { ClientProgram, ProgramDay, WorkoutExercise } from '@fit/shared';
-import { estimateMinutes, workoutPace, type TimeBoxPlanExercise, type WorkoutPace } from '@fit/domain';
+import { estimateMinutes, timeBoxCut, workoutPace, type TimeBoxPlanExercise, type WorkoutPace } from '@fit/domain';
 import { api } from '../api/index.js';
-import { isWarmupSet } from '../store/workout.js';
+import type { TimeBoxReport } from '../api/types.js';
+import { isWarmupSet, type TimeBoxState } from '../store/workout.js';
 
 /** Минуты на выбор; свои — полем. */
 export const TIME_BOX_CHOICES = [20, 30, 45] as const;
@@ -80,4 +81,19 @@ export function takePendingTimeBox(workout: { programWeek?: number | null; progr
   if (workout.programWeek != null && workout.programWeek !== p.week) return null;
   if (workout.programDay != null && workout.programDay !== p.day) return null;
   return { minutes: p.minutes, pace: p.pace };
+}
+
+/**
+ * Сводка сжатия для завершения: на сервере снятых подходов уже нет, и без неё «Итог» писал бы
+ * «все по плану», а «На следующий раз» — прибавку за урезанный план. Упражнение, снятое целиком,
+ * хранится уже после частичного сжатия, поэтому подходы не считаются дважды. Ничего рабочего не
+ * снято (только отдых) — null.
+ */
+export function timeBoxReport(box: TimeBoxState | null | undefined): TimeBoxReport | null {
+  if (!box) return null;
+  const cut = timeBoxCut(box.removed.map((r) => ({
+    exerciseId: r.exercise.exerciseId,
+    sets: (r.sets ?? r.exercise.sets).map((s) => ({ done: s.done, warmup: isWarmupSet(s) })),
+  })));
+  return cut.length ? { minutes: box.minutes, cut } : null;
 }

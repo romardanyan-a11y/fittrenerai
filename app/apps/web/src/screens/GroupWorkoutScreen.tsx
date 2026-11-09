@@ -11,6 +11,7 @@ import { readinessStatus } from '@fit/domain';
 import { Card, Button, Chip, Pill, SectionTitle, Stepper, Avatar, EmptyState } from '../components/ui.js';
 import { TechniqueThumb } from '../components/TechniqueThumb.js';
 import { photoUrl } from '../lib/media.js';
+import { isWorkoutBusy } from '../lib/startedWorkout.js';
 import { Icon } from '../components/Icon.js';
 
 const rnd = () => Math.random().toString(36).slice(2, 8);
@@ -131,6 +132,8 @@ export function GroupWorkoutScreen() {
     if (finishing) return;
     setFinishing(true);
     const failed: string[] = [];
+    // у участника уже идёт своя тренировка (ведёт на телефоне): поверх неё групповую не пишем
+    const busy: string[] = [];
     for (const m of members) {
       if (recorded.current.has(m.id)) continue;
       try {
@@ -152,17 +155,21 @@ export function GroupWorkoutScreen() {
         await api.saveWorkout({ ...w, exercises: list });
         await api.completeWorkout(w.id);
         recorded.current.add(m.id);
-      } catch {
-        failed.push(m.name);
+      } catch (e) {
+        (isWorkoutBusy(e) ? busy : failed).push(m.name);
       }
     }
     setFinishing(false);
-    if (failed.length === 0) {
+    if (failed.length === 0 && busy.length === 0) {
       toast(`Готово — записано тренировок: ${members.length}`);
       recorded.current.clear();
       started.current.clear();
       clear();
       nav('/clients');
+      return;
+    }
+    if (busy.length > 0) {
+      toast(`Не записано: ${busy.join(', ')} — уже идёт другая тренировка. Завершите её и нажмите «Завершить всем» ещё раз${failed.length ? `. Нет связи: ${failed.join(', ')}` : ''}`);
       return;
     }
     toast(`Не записано: ${failed.join(', ')}. Нажмите «Завершить всем» ещё раз — остальные уже сохранены`);

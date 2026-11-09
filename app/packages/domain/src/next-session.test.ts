@@ -205,3 +205,39 @@ describe('nextSessionLoad: прибавка не говорит о запасе,
     expect(r.why).toBe('Все подходы по плану и с запасом: можно прибавить 2,5 кг.');
   });
 });
+
+describe('nextSessionLoad: тренировку сжимали «Мало времени»', () => {
+  it('3 из 4 подходов по плану, четвёртый снят — тот же вес, без прибавки', () => {
+    const r = nextSessionLoad({ ...ex([s(60, 8, 8), s(60, 8, 8), s(60, 8, 8)]), cutSets: 1 })!;
+    expect(r.kind).toBe('same');
+    expect(r.weight).toBe(60);
+    expect(r.why).toMatch(/сжимали по времени/);
+    expect(r.why).toMatch(/3 из 4/);
+    expect(r.why).toMatch(/все 4/);
+    expect(r.why).not.toMatch(/!/);
+  });
+
+  it('повторов заметно меньше плана — всё равно легче', () => {
+    const r = nextSessionLoad({ ...ex([s(60, 5), s(60, 5), s(60, 5)]), cutSets: 1 })!;
+    expect(r.kind).toBe('down');
+  });
+
+  it('ничего не снимали — прежняя прибавка', () => {
+    expect(nextSessionLoad({ ...ex([s(60, 8), s(60, 8), s(60, 8)]), cutSets: 0 })!.kind).toBe('up');
+    const r = nextSessionLoad(ex([s(60, 8), s(60, 8), s(60, 8)]))!;
+    expect(r.kind).toBe('up');
+    expect(r.why).toMatch(/Все подходы по плану/);
+  });
+
+  it('мусор вместо числа — как без сжатия', () => {
+    for (const cutSets of [Number.NaN, -3, Number.POSITIVE_INFINITY, 0.2]) {
+      expect(nextSessionLoad({ ...ex([s(60, 8), s(60, 8)]), cutSets })!.kind).toBe('up');
+    }
+  });
+
+  it('и сняли, и не доделали — обычное «сделаны не все»', () => {
+    const r = nextSessionLoad({ ...ex([s(60, 8), s(60, 8), s(60, 8, null, false)]), cutSets: 1 })!;
+    expect(r.kind).toBe('same');
+    expect(r.why).toMatch(/Сделаны не все подходы/);
+  });
+});
