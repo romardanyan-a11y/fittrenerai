@@ -24,7 +24,7 @@ import { xdbGifUrl, XRAY_GROUND } from '../lib/exerciseArt.js';
 import { DayAdjustBanner } from './DayAdjustBanner.js';
 import { useSetFeedback, applyRirAnswer, FEEDBACK_LOOK } from './SetFeedbackToast.js';
 import { ExerciseNotesButton, TechniqueInline, ExerciseDoneProgress } from './WorkoutExtras.js';
-import { LoadedBar, isBarbellExercise } from './LoadedBar.js';
+import { LoadedBar, PlateTray, isBarbellExercise } from './LoadedBar.js';
 import { Odometer } from './Odometer.js';
 import { TimeBoxBanner } from './TimeBoxSheet.js';
 import { ActionGrid } from './ActionGrid.js';
@@ -110,6 +110,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
   const [restFor, setRestFor] = useState<string | null>(null);
   const [restSheet, setRestSheet] = useState(false);
   const [orderOpen, setOrderOpen] = useState(false);
+  const [trayUsed, setTrayUsed] = useState(() => { try { return localStorage.getItem('fit.hint.plateTray') === '1'; } catch { return false; } });
   const moveExercise = useWorkout((s) => s.moveExercise);
   // о тяжести спрашиваем один раз на упражнение — после первого подхода; ответ переживает перезагрузку
   const askedFirst = useWorkout((s) => s.askedFirst);
@@ -276,6 +277,36 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
   const plates = bar && weight > 20 ? platesFor(weight, 20) : null;
   // вес не собрать из блинов — говорим ближайший, а не молча рисуем меньший (разбор 03.11.2026)
   const nearestKg = plates?.approximate ? (() => { const n = nearestAchievable(weight, 20); return Math.abs(n.up - weight) < Math.abs(weight - n.down) ? n.up : n.down; })() : null;
+  // лоток блинов: вес штанги набирают как в зале — парой блинов; касание грифа снимает внешнюю пару
+  const trayOn = !!ex && bar && !!curWork?.id && !timed;
+  function hangPlate(kg: number) {
+    if (!ex || !curWork?.id) return;
+    const base = Math.max(20, nearestKg ?? weight);
+    const next = Math.round((base + kg * 2) * 100) / 100;
+    // на втулку больше 10 блинов не влезает, и дальше 500 кг — уже не вес, а промах пальцем
+    const onSleeve = next > 20 ? platesFor(next, 20).perSide.length : 0;
+    if (next > 500 || onSleeve > 10) {
+      haptics.impact('rigid');
+      useApp.getState().toast('Больше на гриф не повесить — поправь вес числом');
+      return;
+    }
+    haptics.impact('light');
+    touch(ex.id);
+    setSetWeight(ex.id, curWork.id, next);
+    try { localStorage.setItem('fit.hint.plateTray', '1'); } catch { /* без хранилища подсказка просто останется */ }
+    setTrayUsed(true);
+  }
+  function takeOuterPlate() {
+    if (!ex || !curWork?.id) return;
+    const base = nearestKg ?? weight;
+    const side = base > 20 ? platesFor(base, 20).perSide : [];
+    const outer = side[side.length - 1];
+    // пустой гриф: снимать нечего — палец чувствует упор, а не тишину
+    if (!outer) { haptics.impact('rigid'); return; }
+    haptics.impact('light');
+    touch(ex.id);
+    setSetWeight(ex.id, curWork.id, Math.max(20, Math.round((base - outer * 2) * 100) / 100));
+  }
   // до 60 кг лесенка выходит бессмысленной (22,5×3 к рабочим 40) — там хватает пустого грифа
   const warmNow = !!ex && bar && doneOfEx === 0 && !ex.sets.some(isWarm) && weight >= 60;
   const warmOn = ex ? (warmShown[ex.id] ?? warmNow) : false;
@@ -506,7 +537,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
               )}
 
               {/* разминка и блины — у активного упражнения */}
-              {active && (plates?.perSide.length || warm.length > 0 || nearestKg != null) ? (
+              {active && (trayOn || plates?.perSide.length || warm.length > 0 || nearestKg != null) ? (
                 <div style={{ marginTop: 10, padding: '10px 12px', borderRadius: 14, background: 'var(--surface-2)', display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {warm.length > 0 && (
                     <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
@@ -526,7 +557,15 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
                       </button>
                     </div>
                   )}
-                  {plates && (plates.perSide.length > 0 || nearestKg != null) && <LoadedBar weightKg={nearestKg ?? weight} caption={nearestKg == null} />}
+                  {trayOn ? (
+                    <>
+                      <LoadedBar weightKg={nearestKg ?? Math.max(20, weight)} caption={nearestKg == null} onRemoveOuter={takeOuterPlate} />
+                      <PlateTray onAdd={hangPlate} />
+                      {/* подсказка — пока человек ни разу не повесил блин: дальше она шум */}
+                      {!trayUsed && <div className="plate-tray-hint">Касание блина — повесить пару, по грифу — снять внешнюю</div>}
+                      <span className="sr-only" aria-live="polite">На штанге {fmt(Math.max(20, nearestKg ?? weight))} кг</span>
+                    </>
+                  ) : plates && (plates.perSide.length > 0 || nearestKg != null) && <LoadedBar weightKg={nearestKg ?? weight} caption={nearestKg == null} />}
                   {nearestKg != null && (
                     <div className="loaded-bar-cap">
                       {fmt(weight)} из блинов не собрать — ближайшее <b>{fmt(nearestKg)}</b>
@@ -901,6 +940,7 @@ function SetRow({ rowRef, index, set, warm, current, rolling, timed, perHand, on
   // Enter — «готово»: убирает клавиатуру и применяет число
   const enter = (e: React.KeyboardEvent<HTMLInputElement>) => { if (e.key === 'Enter') e.currentTarget.blur(); };
   const steppers = current && !set.done;
+  const swipe = useSwipeDone(!set.done, onToggle);
   const weightShown = set.weight > 0 ? fmt(set.weight) : '';
   const repsShown = String(set.reps);
   return (
@@ -908,6 +948,14 @@ function SetRow({ rowRef, index, set, warm, current, rolling, timed, perHand, on
       // прокрутка к подходу учитывает липкую шапку и нижнюю полосу
       scrollMarginTop: 90, scrollMarginBottom: 'calc(var(--bottom-stack, 120px) + 12px)',
     }}>
+      <div {...swipe.handlers} style={{ position: 'relative', touchAction: 'pan-y' }}>
+      {/* провёл вправо — подход готов: зелёная дорожка растёт за пальцем, у порога — галочка */}
+      {(swipe.dx > 0 || swipe.back) && (
+        <div aria-hidden className={swipe.back ? 'set-swipe back' : swipe.armed ? 'set-swipe armed' : 'set-swipe'} style={{ width: swipe.back ? 44 : swipe.dx + 44 }}>
+          {swipe.armed && <span>Подход готов</span>}
+          <Icon name="check" size={17} strokeWidth={2.8} />
+        </div>
+      )}
       <div style={{ display: 'grid', gridTemplateColumns: TABLE_COLS, alignItems: 'center', gap: 6 }}>
         {/* сделан — номер, поля и галочка зелёные: строка видна издалека; разминка — «Р» вместо номера */}
         <span aria-hidden={warm ? undefined : true} aria-label={warm ? name : undefined} style={{
@@ -945,7 +993,7 @@ function SetRow({ rowRef, index, set, warm, current, rolling, timed, perHand, on
         />
         </NumberField>
         <button
-          onClick={onToggle}
+          onClick={() => { const marking = !set.done && set.reps > 0; onToggle(); if (marking) swipeHintOnce(); }}
           aria-pressed={set.done}
           aria-label={set.done ? `${name} сделан — снять отметку` : `Отметить ${warm ? 'разминку' : 'подход'} ${index + 1}`}
           style={{
@@ -960,6 +1008,7 @@ function SetRow({ rowRef, index, set, warm, current, rolling, timed, perHand, on
           <Icon name="check" size={17} strokeWidth={2.8} />
         </button>
       </div>
+      </div>
       {steppers && (
         <div style={{ display: 'grid', gridTemplateColumns: TABLE_COLS, gap: 6, padding: '6px 0 2px', animation: 'rise-in .3s var(--ease-out) both' }}>
           <span />
@@ -973,6 +1022,89 @@ function SetRow({ rowRef, index, set, warm, current, rolling, timed, perHand, on
       )}
     </div>
   );
+}
+
+/** Про жест говорим один раз — на второй отметке галочкой: первая и так занята вопросом о подходе. */
+function swipeHintOnce() {
+  try {
+    const key = 'fit.hint.swipeSet';
+    const n = Number(localStorage.getItem(key) ?? '0');
+    if (n >= 2) return;
+    localStorage.setItem(key, String(n + 1));
+    if (n === 1) window.setTimeout(() => useApp.getState().toast('Можно и без галочки: проведи по строке подхода вправо'), 900);
+  } catch { /* нет хранилища — без подсказки */ }
+}
+
+/**
+ * Отметка подхода движением (направление «Тренировка жестами», 10.11.2026): провёл по строке вправо
+ * дальше порога — подход готов, как галочкой. Вертикальный жест остаётся прокруткой: свайп начинается,
+ * только когда палец ушёл вправо заметно сильнее, чем вниз. Галочка в строке остаётся — для диктора,
+ * клавиатуры и тех, кому так привычнее; снять отметку — только галочкой.
+ */
+function useSwipeDone(enabled: boolean, onDone: () => void) {
+  const start = useRef<{ id: number; x: number; y: number; on: boolean; w: number } | null>(null);
+  const justSwiped = useRef(false);
+  const [dx, setDx] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const armedRef = useRef(false);
+  const latest = useRef(onDone);
+  latest.current = onDone;
+  const threshold = (w: number) => Math.max(96, w * 0.38);
+  // не дотянул до порога — полоса уезжает обратно, а не пропадает рывком
+  const [back, setBack] = useState(false);
+  const backTimer = useRef<number | null>(null);
+  useEffect(() => () => { if (backTimer.current != null) window.clearTimeout(backTimer.current); }, []);
+  const reset = (slide = false) => {
+    start.current = null; armedRef.current = false; setDragging(false); setDx(0);
+    if (backTimer.current != null) window.clearTimeout(backTimer.current);
+    setBack(slide);
+    if (slide) backTimer.current = window.setTimeout(() => setBack(false), 220);
+  };
+  const handlers = {
+    onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
+      if (!enabled || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      // от самого края экрана — системный жест «назад» (iOS, Telegram): ему не мешаем
+      if (e.pointerType !== 'mouse' && (e.clientX < 24 || e.clientX > window.innerWidth - 24)) return;
+      start.current = { id: e.pointerId, x: e.clientX, y: e.clientY, on: false, w: e.currentTarget.getBoundingClientRect().width };
+    },
+    onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
+      const st = start.current;
+      if (!st || st.id !== e.pointerId) return;
+      const mx = e.clientX - st.x;
+      const my = e.clientY - st.y;
+      if (!st.on) {
+        if (Math.abs(my) > 10 && Math.abs(my) >= Math.abs(mx)) { start.current = null; return; }
+        if (mx < 14 || mx < Math.abs(my) * 1.6) return;
+        st.on = true;
+        setDragging(true);
+        try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* нет захвата — жест всё равно дойдёт */ }
+        // начали жест с поля — клавиатура не нужна
+        if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
+      }
+      const d = Math.max(0, mx - 14);
+      const armed = d >= threshold(st.w);
+      if (armed !== armedRef.current) { armedRef.current = armed; haptics.selection(); }
+      setDx(Math.min(d, st.w));
+    },
+    onPointerUp: (e: React.PointerEvent<HTMLDivElement>) => {
+      const st = start.current;
+      if (!st || st.id !== e.pointerId) return;
+      const was = st.on;
+      const go = was && armedRef.current;
+      reset(was && !go);
+      if (was) {
+        justSwiped.current = true;
+        window.setTimeout(() => { justSwiped.current = false; }, 350);
+      }
+      if (go) latest.current();
+    },
+    onPointerCancel: () => reset(start.current?.on ?? false),
+    // палец ушёл со строки после жеста — касание под ним не должно открыть поле или нажать галочку
+    onClickCapture: (e: React.MouseEvent) => {
+      if (justSwiped.current) { e.preventDefault(); e.stopPropagation(); }
+    },
+  };
+  return { handlers, dx, back, armed: dragging && armedRef.current };
 }
 
 /**
