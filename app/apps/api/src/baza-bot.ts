@@ -115,6 +115,18 @@ function bookButton(): Record<string, string> {
   return BOOK_URL ? { text: 'Забрать книгу', url: BOOK_URL } : { text: 'Хочу книгу', callback_data: 'b:book' };
 }
 
+/** Письмо про книгу: 4-й день цепочки и ответ на «книга» / «РОСТ» / /book / ?start=rost (11.11.2026). */
+function bookOffer(): [string, Markup] {
+  const bonus = OFFER_BONUS ? `\nкто возьмет в ближайшие 72 часа: ${OFFER_BONUS} 🤝` : '';
+  return [`короче, все, что я знаю про зал, я собрал в книгу «РОСТ» 📘\nот первой тренировки до 205 без химии\n\nвнутри:\n✅ тест, который покажет твой уровень и с какой главы начать\n✅ 8 готовых программ на 12 недель, открываются в Setly одной кнопкой\n✅ мой путь к 205: что работало и где я сам ошибался\n\n1 390 ₽, оплата картой или СБП. книга сразу придет в Телеграм\nесли потом захочешь личное ведение, цену книги засчитаю в первый месяц${bonus}`, { inline_keyboard: [[bookButton()]] }];
+}
+
+/** «книга», «книгу», «РОСТ», /book — человек просит книгу сам. */
+export function asksForBook(text: string): boolean {
+  const t = text.toLowerCase().replace(/[«»"'!.,?\s]/g, '');
+  return /^\/book(@\w+)?$/.test(t) || ['книга', 'книгу', 'рост', 'хочукнигу', 'книгарост'].includes(t);
+}
+
 const WELCOME = 'привет, это Рома 🤝\nдержи БАЗУ, 10 правил, которые я бы хотел знать в 15 лет';
 
 const Q_LEVEL: [string, Markup] = [
@@ -151,12 +163,8 @@ export const STEPS: Step[] = [
   { day: 3, build: (l) => bench(l)
     ? ['как я завалил соревнования за 2 дня до старта\n\nхотел пожать 200, собрал пацанов у друга в квартире. мазь, кофеин, бинты, все в ход\nштанга сначала летела, но 200 придавили. пацаны ушли расстроенные\nчерез 2 дня на соревнованиях все болело, только 172,5 с паузой\n\nурок: не проверяй максимум перед стартом. сейчас жму 205 и к декабрю готовлюсь уже по-другому\nзавтра расскажу, где у меня собрано все, что работает']
     : ['один мой клиент ни разу в жизни не занимался спортом\nза пару месяцев скинул еще 3 кг и первый раз подтянулся, сразу 3 раза 💪\n\nа вот что сказал другой клиент, мне приятно до сих пор:\n«не давил, но давал ту нагрузку, которая была нужна»\n\nзавтра расскажу, как пройти тот же путь самому'] },
-  // 4 — предложение
-  { day: 4, build: (l) => {
-    if (l.boughtAt) return null;
-    const bonus = OFFER_BONUS ? `\nкто возьмет в ближайшие 72 часа: ${OFFER_BONUS} 🤝` : '';
-    return [`короче, все, что я знаю про зал, я собрал в книгу «РОСТ» 📘\nот первой тренировки до 205 без химии\n\nвнутри:\n✅ тест, который покажет твой уровень и с какой главы начать\n✅ 8 готовых программ на 12 недель, открываются в Setly одной кнопкой\n✅ мой путь к 205: что работало и где я сам ошибался\n\n1 390 ₽. если потом захочешь личное ведение, цену книги засчитаю в первый месяц${bonus}`, { inline_keyboard: [[bookButton()]] }];
-  } },
+  // 4 — предложение (кто уже сам попросил книгу, письмо не получает)
+  { day: 4, build: (l) => (l.boughtAt || l.wantsBookAt) ? null : bookOffer() },
   // 5 — напоминание (кто ещё не откликнулся)
   { day: 6, build: (l) => (l.boughtAt || l.wantsBookAt || l.coachStage) ? null
     : [`напомню один раз и отстану 😁\n\nесли тренируешься и не понимаешь, что делать следующие 3 месяца, в книге программа под твой уровень на 12 недель${OFFER_BONUS ? `\nбонус к книге заканчивается завтра` : ''}`, { inline_keyboard: [[bookButton()]] }] },
@@ -194,26 +202,42 @@ const isOwner = (id: number | string | undefined) => id != null && adminIds().in
 
 function sourceFrom(text: string): string {
   const p = text.split(/\s+/)[1] ?? '';
-  const v = p.replace(/^src_/, '').toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 20);
-  return v || 'direct';
+  const v = p.replace(/^src_/, '').replace(/^rost_?/, '').toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 20);
+  return v || (/^rost/.test(p) ? 'rost' : 'direct');
+}
+/** ?start=rost или ?start=rost_ig — человек пришёл за книгой. */
+const startWantsBook = (text: string) => /^rost/i.test(text.split(/\s+/)[1] ?? '');
+
+/** Показать книгу тому, кто попросил сам; отметить и сказать Роме один раз. */
+async function sendBook(chatId: number, lead: { id: string; wantsBookAt: Date | null } & Parameters<typeof who>[0]) {
+  await say(chatId, ...bookOffer());
+  if (!lead.wantsBookAt) {
+    await prisma.bazaLead.update({ where: { id: lead.id }, data: { wantsBookAt: new Date() } });
+    const n = await prisma.bazaLead.count({ where: { wantsBookAt: { not: null } } });
+    await tellRoma(`📘 открыл книгу: ${who(lead)} · всего ${n}`);
+  }
 }
 
 async function onStart(chatId: number, from: TgUser, text: string) {
   const existing = await prisma.bazaLead.findUnique({ where: { tgId: String(from.id) } });
-  await sendPdf(chatId);
+  const wantsBook = startWantsBook(text);
   if (existing) {
-    // второй раз — просто файл; если цепочку останавливали, не перезапускаем
+    // второй раз — просто файл (или книга, если пришёл по ссылке на книгу); цепочку не перезапускаем
     if (existing.blockedAt) await prisma.bazaLead.update({ where: { id: existing.id }, data: { blockedAt: null } });
+    if (wantsBook) await sendBook(chatId, existing);
+    else await sendPdf(chatId);
     return;
   }
+  await sendPdf(chatId);
   const now = new Date();
   const lead = await prisma.bazaLead.create({ data: {
     tgId: String(from.id), firstName: from.first_name ?? null, username: from.username ?? null,
     source: sourceFrom(text), step: 1, nextAt: slotAfter(now, STEPS[0]?.day ?? 1),
   } });
-  await say(chatId, ...Q_LEVEL);
   const total = await prisma.bazaLead.count();
   await tellRoma(`новый: ${who(lead)} · источник ${lead.source} · всего ${total}`);
+  if (wantsBook) await sendBook(chatId, lead);
+  await say(chatId, ...Q_LEVEL);
 }
 
 async function onCallback(q: NonNullable<Update['callback_query']>) {
@@ -375,6 +399,12 @@ async function handle(update: Update) {
   if (text.startsWith('/start')) { await onStart(chatId, from, text); return; }
   if (isOwner(from.id) && await onOwner(chatId, msg)) return;
   if (text.toLowerCase().replace(/[«»"!.\s]/g, '') === 'база') { await onStart(chatId, from, '/start'); return; }
+  if (asksForBook(text)) {
+    const lead = await prisma.bazaLead.findUnique({ where: { tgId: String(from.id) } });
+    if (lead) await sendBook(chatId, lead);
+    else await onStart(chatId, from, '/start rost');
+    return;
+  }
   if (text) await onText(chatId, from, text);
 }
 
@@ -438,7 +468,7 @@ export async function setupBazaWebhook(log: (m: string) => void) {
   const r = await call('setWebhook', { url, secret_token: SECRET, allowed_updates: ['message', 'callback_query', 'my_chat_member'] })
     .catch((e: unknown) => ({ ok: false, description: String(e) }));
   log(r.ok ? `БАЗА-бот: вебхук → ${url}` : `БАЗА-бот: setWebhook не удался (${r.description})`);
-  await call('setMyCommands', { commands: [{ command: 'start', description: 'Забрать БАЗУ' }] }).catch(() => undefined);
+  await call('setMyCommands', { commands: [{ command: 'start', description: 'Забрать БАЗУ' }, { command: 'book', description: 'Книга «РОСТ»' }] }).catch(() => undefined);
 }
 
 /** «/baza_token <токен>» владельца основному боту Setly. null — не владелец (бот молчит). */
