@@ -1090,3 +1090,42 @@ model ProductEvent {
   @@index([name, at])
   @@index([userId, at])
 }
+
+/// Воронка «БАЗА» (09.11.2026): отдельный бот @roma_baza_bot. Человек из ролика пишет «БАЗА» →
+/// бот отдаёт PDF, задаёт два вопроса и 8 дней шлёт цепочку (польза → история → клиент →
+/// книга «РОСТ» → напоминание → ведение). С Setly-пользователями не связан: это лиды Ромы.
+model BazaLead {
+  id            String    @id @default(uuid())
+  tgId          String    @unique
+  firstName     String?
+  username      String?
+  /// откуда пришёл: ig, tt, yt, tg… (start-параметр), иначе direct
+  source        String    @default("direct")
+  /// стаж: lt1 | y1_3 | gt3
+  level         String?
+  /// цель: muscle | bench | fat
+  goal          String?
+  /// номер следующего письма цепочки (1…6); 7 — цепочка пройдена
+  step          Int       @default(1)
+  nextAt        DateTime?
+  wantsBookAt   DateTime?
+  boughtAt      DateTime?
+  /// анкета на ведение: q1 | q2 | q3 | done | declined
+  coachStage    String?
+  coachGoal     String?
+  coachTried    String?
+  coachAt       DateTime?
+  blockedAt     DateTime?
+  stoppedAt     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([nextAt])
+}
+
+/// Настройки бота «БАЗА», которые Рома меняет сам из чата с ботом (file_id PDF и т. п.).
+model BazaSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}

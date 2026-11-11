@@ -1,3 +1,4 @@
+import { runBazaChain } from './baza-bot.js';
 import { runUnfinishedWorkouts, registerUnfinishedWorkouts } from './unfinished-workouts.js';
 import type { FastifyInstance } from 'fastify';
 import { prisma } from '@fit/db';
@@ -622,7 +623,9 @@ export function registerReminders(app: FastifyInstance) {
     if (now - lastTickAt < TICK_MIN_GAP_MS) return ok({ skipped: 'too-soon' });
     lastTickAt = now;
     const result = await runScheduledNotifications(new Date(now), (e) => app.log.error({ e }, 'notifications failed'));
-    app.log.info({ tick: result }, 'cron tick');
-    return ok(result);
+    // воронка «БАЗА» (baza-bot.ts): письма цепочки, чьё время пришло
+    const baza = await runBazaChain(new Date(now)).catch((e: unknown) => { app.log.error({ e }, 'baza chain failed'); return null; });
+    app.log.info({ tick: result, baza }, 'cron tick');
+    return ok({ ...result, baza });
   });
 }
