@@ -112,7 +112,11 @@ const STATUS_DOT: Record<string, string> = {
   fatigued: 'var(--fatigued)',
 };
 
-export function ClientsScreen() {
+/**
+ * Список клиентов. На компьютере он же — левая колонка рядом с карточкой клиента
+ * (ClientsSplit): `selectedId` подсвечивает открытого, `onOpen` открывает без перелёта.
+ */
+export function ClientsScreen({ selectedId, onOpen }: { selectedId?: string; onOpen?: (id: string) => void } = {}) {
   const go = useTransitionNav();
   const show = useOverlay((s) => s.show);
   const theme = useApp((s) => s.theme);
@@ -160,6 +164,7 @@ export function ClientsScreen() {
    * по запомненному последнему открытому клиенту.
    */
   function openClient(clientId: string) {
+    if (onOpen) { onOpen(clientId); return; }
     flownClientId = clientId;
     const ring = document.querySelector<HTMLElement>(`[data-vt-ring="${clientId}"]`);
     const name = document.querySelector<HTMLElement>(`[data-vt-name="${clientId}"]`);
@@ -253,7 +258,8 @@ export function ClientsScreen() {
           {sortedClients.map((c, i) => {
             const st = readinessStatus(c.avgReadiness);
             return (
-              <ListRow key={c.id} first={i === 0} onClick={() => openClient(c.id)}>
+              <ListRow key={c.id} first={i === 0} selected={c.id === selectedId} onClick={() => openClient(c.id)}>
+                <span hidden data-client-row={c.id} />
                 {/* точки состояния у аватара нет: готовность уже в кольце справа — два знака об одном */}
                 <Avatar name={c.fullName} src={c.avatarFileId ? photoUrl(c.avatarFileId) : null} />
                 <div style={{ flex: 1, minWidth: 0 }}>

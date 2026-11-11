@@ -12,6 +12,7 @@ import { useOverlay } from '../store/ui.js';
 import { useTransitionNav } from '../lib/transitions.js';
 import { fmtRelativeDay } from '../lib/dates.js';
 import { errorText } from '../lib/errors.js';
+import { useDesktop } from '../lib/desktop.js';
 import { Header } from '../components/Header.js';
 import { Card, Avatar, ProgressBar, Button, LoadError, Sheet } from '../components/ui.js';
 import { HabitsCard, habitsCount } from '../components/Habits.js';
@@ -105,6 +106,7 @@ function ClientHomeInner() {
   const [dayOffset, setDayOffset] = useState<DayOffset>(0);
   const [homeEdit, setHomeEdit] = useState(false);
   const { layout, setLayout } = useHomeLayout();
+  const desk = useDesktop();
 
   // реальный вошедший клиент (role=client) или демо-Анна в превью тренера
   const { data: me } = useQuery({ queryKey: ['me-client'], queryFn: () => api.getMyClient() });
@@ -504,51 +506,14 @@ function ClientHomeInner() {
   };
   const shownBlocks = layout.order.filter((b) => !layout.off.includes(b));
 
-  return (
+  // куски «сегодня»: на телефоне — колонкой, на компьютере — по трём колонкам (макет А, 11.11.2026)
+  const ringsEl = (
     <>
-      <Header />
-      <div className="screen home-chalk stagger-in">
-        <HomeHead
-          name={clientName}
-          avatarSrc={me?.avatarFileId ? photoUrl(me.avatarFileId) : session?.user.telegramPhotoUrl ?? null}
-          newsDot={newsDot}
-          onAvatar={() => { haptics.selection(); go('/me/profile'); }}
-          chat={isSelf ? undefined : { unread: chatUnread, onOpen: openChat }}
-          streak={game?.daily ? <StreakChip daily={game.daily} onOpen={() => setStreakOpen(true)} /> : undefined}
-        />
-        {game?.daily && (
-          <StreakSheet
-            open={streakOpen}
-            onClose={() => setStreakOpen(false)}
-            daily={game.daily}
-            onCheckIn={() => { setStreakOpen(false); setHomeParams({ checkin: '1' }, { replace: true }); }}
-            onHabits={() => { setStreakOpen(false); document.querySelector('[data-tour="habits"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }}
-            onWorkout={() => { setStreakOpen(false); if (todayDay) startToday(); else show('newWorkout', { clientId }); }}
-          />
-        )}
-        {streakParty.milestone != null && <StreakCelebration days={streakParty.milestone} onClose={streakParty.close} />}
-
-        <div className="hc-flow air">
-          <DayTabs value={dayOffset} onChange={setDayOffset} />
-
-          {dayOffset !== 0 && (
-            <>
-              {dayOffset < 0 && yesterdayDone != null && (
-                <p className="day-note">{yesterdayDone ? 'Вчера была тренировка' : 'Вчера был день отдыха'}</p>
-              )}
-              {dayOffset > 0 && (nextDayPlan
-                ? <GymCard ariaLabel="Тренировка на завтра" tag={`Завтра в ${timeOf(nextDaySession!.scheduledAt)}`} title={nextDayPlan.title.split(':')[0]!.trim()} sub={daySummary(nextDayPlan)} barKg={firstBarKg(nextDayPlan)} />
-                : scheduled ? <p className="day-note">Завтра по расписанию отдых</p> : null)}
-              <h2 className="board-title">Питание</h2>
-              <NutritionBoard clientId={clientId} offset={dayOffset} onOpen={openFood} onLog={logFood} />
-            </>
-          )}
-
-          {/* сегодня: кольца, срочное, потом блоки в выбранном порядке. Скрыто, а не снято: */}
-          {/* в этих блоках шторки и панели, у которых своё состояние */}
-          <div className="air" style={{ display: dayOffset === 0 ? undefined : 'none' }}>
           {rings.length > 0 && <Rings items={rings} />}
-
+    </>
+  );
+  const activeEl = (
+    <>
           {/* идёт тренировка — самое важное, что сейчас можно показать */}
           {activeWorkout && (
             <Card onClick={() => go(`/clients/${activeWorkout.clientId}/workout`)}>
@@ -571,7 +536,10 @@ function ClientHomeInner() {
               )}
             </Card>
           )}
-
+    </>
+  );
+  const urgentEl = (
+    <>
           {/* срочное — по одному: забытая тренировка, пропущенная, пауза, переезд бота */}
           <Notices>
             <StaleWorkoutBanner />
@@ -579,10 +547,10 @@ function ClientHomeInner() {
             {me?.pause && <PauseBanner clientId={clientId} pause={me.pause} />}
             <BotMoveCard />
           </Notices>
-
-          {checkInRingSheet}
-          {shownBlocks[0] && <div className="air">{blocks[shownBlocks[0]]}</div>}
-
+    </>
+  );
+  const previewsEl = (
+    <>
           {pickedPlan && pickedDay && dayPreview && (
             <DayPreview
               day={pickedPlan}
@@ -622,7 +590,10 @@ function ClientHomeInner() {
               onClose={() => setDayPreview(false)}
             />
           )}
-
+    </>
+  );
+  const noteEl = (
+    <>
           {/* последнее сообщение тренера — касание открывает переписку */}
           {!isSelf && lastNote && (
             <Card onClick={openChat} ariaLabel="Сообщение от тренера — открыть переписку">
@@ -639,7 +610,10 @@ function ClientHomeInner() {
               </div>
             </Card>
           )}
-
+    </>
+  );
+  const hintsEl = (
+    <>
           {/* подсказки — по одной (правило 2 «Воздуха»): отчёт тренеру, обычное время, замеры,
               итоги месяца, первые шаги, значок на экран */}
           <Notices label={['подсказка', 'подсказки', 'подсказок']}>
@@ -660,10 +634,10 @@ function ClientHomeInner() {
             {!activeWorkout && workoutsTotal > 0 && <HomeScreenHint />}
             <InstallAppHint />
           </Notices>
-          {checkInSheet}
-
-          {shownBlocks.slice(1).map((b) => <div key={b} className="air">{blocks[b]}</div>)}
-
+    </>
+  );
+  const bookingEl = (
+    <>
           {/* записаться к тренеру самому — без переписки «а в четверг можно?» */}
           {!isSelf && booking && (booking.enabled || nextBooking) && (
             <Card onClick={() => show('booking')} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -681,12 +655,104 @@ function ClientHomeInner() {
               <Icon name="chevron" size={16} color="var(--text-mute)" />
             </Card>
           )}
-
+    </>
+  );
+  const editEl = (
+    <>
           <button type="button" className="home-edit" onClick={() => { haptics.selection(); setHomeEdit(true); }}>
             <Icon name="stack" size={16} />
             Настроить главный экран
           </button>
           <HomeEditSheet open={homeEdit} onClose={() => setHomeEdit(false)} layout={layout} onChange={setLayout} />
+    </>
+  );
+
+  return (
+    <>
+      <Header />
+      <div className={desk ? 'screen home-chalk stagger-in desk-home-screen' : 'screen home-chalk stagger-in'}>
+        <HomeHead
+          name={clientName}
+          avatarSrc={me?.avatarFileId ? photoUrl(me.avatarFileId) : session?.user.telegramPhotoUrl ?? null}
+          newsDot={newsDot}
+          onAvatar={() => { haptics.selection(); go('/me/profile'); }}
+          chat={isSelf ? undefined : { unread: chatUnread, onOpen: openChat }}
+          streak={game?.daily ? <StreakChip daily={game.daily} onOpen={() => setStreakOpen(true)} /> : undefined}
+        />
+        {game?.daily && (
+          <StreakSheet
+            open={streakOpen}
+            onClose={() => setStreakOpen(false)}
+            daily={game.daily}
+            onCheckIn={() => { setStreakOpen(false); setHomeParams({ checkin: '1' }, { replace: true }); }}
+            onHabits={() => { setStreakOpen(false); document.querySelector('[data-tour="habits"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }}
+            onWorkout={() => { setStreakOpen(false); if (todayDay) startToday(); else show('newWorkout', { clientId }); }}
+          />
+        )}
+        {streakParty.milestone != null && <StreakCelebration days={streakParty.milestone} onClose={streakParty.close} />}
+
+        <div className="hc-flow air">
+          <DayTabs value={dayOffset} onChange={setDayOffset} />
+
+          {dayOffset !== 0 && (
+            <>
+              {dayOffset < 0 && yesterdayDone != null && (
+                <p className="day-note">{yesterdayDone ? 'Вчера была тренировка' : 'Вчера был день отдыха'}</p>
+              )}
+              {dayOffset > 0 && (nextDayPlan
+                ? <GymCard ariaLabel="Тренировка на завтра" tag={`Завтра в ${timeOf(nextDaySession!.scheduledAt)}`} title={nextDayPlan.title.split(':')[0]!.trim()} sub={daySummary(nextDayPlan)} barKg={firstBarKg(nextDayPlan)} />
+                : scheduled ? <p className="day-note">Завтра по расписанию отдых</p> : null)}
+              <h2 className="board-title">Питание</h2>
+              <NutritionBoard clientId={clientId} offset={dayOffset} onOpen={openFood} onLog={logFood} />
+            </>
+          )}
+
+          {/* сегодня: кольца, срочное, потом блоки в выбранном порядке. Скрыто, а не снято: */}
+          {/* в этих блоках шторки и панели, у которых своё состояние */}
+          <div className="air" style={{ display: dayOffset === 0 ? undefined : 'none' }}>
+          {desk ? (
+            <div className="desk-home">
+              <div className="desk-home-top">
+                {ringsEl}
+                {activeEl}
+                {urgentEl}
+              </div>
+              {checkInRingSheet}
+              {checkInSheet}
+              {previewsEl}
+              <div className="desk-home-cols">
+                {/* тренировка — первой колонкой всегда, как бы ни стоял порядок блоков: правило «что делать сегодня» */}
+                <div className="desk-col">
+                  {shownBlocks.includes('gym') && <div className="air">{blocks.gym}</div>}
+                </div>
+                <div className="desk-col">
+                  {shownBlocks.includes('nutrition') && <div className="air">{blocks.nutrition}</div>}
+                </div>
+                <div className="desk-col">
+                  {shownBlocks.filter((b) => b !== 'gym' && b !== 'nutrition').map((b) => <div key={b} className="air">{blocks[b]}</div>)}
+                  {noteEl}
+                  {hintsEl}
+                  {bookingEl}
+                </div>
+              </div>
+              {editEl}
+            </div>
+          ) : (
+            <>
+              {ringsEl}
+              {activeEl}
+              {urgentEl}
+              {checkInRingSheet}
+          {shownBlocks[0] && <div className="air">{blocks[shownBlocks[0]]}</div>}
+              {previewsEl}
+              {noteEl}
+              {hintsEl}
+              {checkInSheet}
+          {shownBlocks.slice(1).map((b) => <div key={b} className="air">{blocks[b]}</div>)}
+              {bookingEl}
+              {editEl}
+            </>
+          )}
           </div>
         </div>
       </div>

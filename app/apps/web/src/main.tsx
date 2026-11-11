@@ -5,6 +5,7 @@ import { BrowserRouter } from 'react-router-dom';
 import './theme/global.css';
 import './theme/vozdukh.css';
 import './theme/motion.css';
+import './theme/desktop.css';
 import { App } from './App.js';
 
 // «Тарифы и условия», оферта и политика — открыты без входа (их смотрит ЮKassa); код отдельным файлом

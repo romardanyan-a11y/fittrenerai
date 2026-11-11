@@ -5,6 +5,7 @@ import { isTimedExercise } from '@fit/shared';
 import type { Momentum } from '@fit/domain';
 import { pluralRu } from '@fit/domain';
 import { Avatar } from './ui.js';
+import { useDesktop } from '../lib/desktop.js';
 import { WhatsNewDot } from './WhatsNew.js';
 import { Icon } from './Icon.js';
 import { CountUpText } from '../lib/fx.js';
@@ -39,11 +40,14 @@ export function HomeHead({ date, name, avatarSrc, newsDot, onAvatar, chat, strea
   /** огонёк серии активных дней (DailyStreak) — первым в ряду кнопок шапки */
   streak?: ReactNode;
 }) {
+  // на компьютере «Setly» уже стоит в боковом меню — в шапке день, как у других экранов
+  const desk = useDesktop();
+  const today = desk ? new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' }) : '';
   return (
     <div className="hc-head">
       <div style={{ minWidth: 0 }}>
-        {date && <div className="hc-date">{date}</div>}
-        <h1 className="hc-logo">Setly</h1>
+        {desk ? <div className="hc-date">{today.charAt(0).toUpperCase() + today.slice(1)}</div> : date && <div className="hc-date">{date}</div>}
+        <h1 className="hc-logo">{desk ? 'Сегодня' : 'Setly'}</h1>
       </div>
       <div className="hc-head-actions">
         {streak}

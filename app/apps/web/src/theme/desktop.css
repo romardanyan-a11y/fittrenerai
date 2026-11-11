@@ -1,0 +1,423 @@
+/*
+ * Версия для компьютера — макет А «Боковое меню и колонки» (владелец 11.11.2026: «с компа прям
+ * удобнее и круче делать»; макеты — https://claude.ai/artifact/Gd6kyR6gFpFGTiRgMoXMgL).
+ * Включается атрибутом data-desk на <html> (lib/desktop.ts): браузер, окно от 1100 px, не
+ * Telegram. Телефон и мини-приложение эти правила не трогают.
+ */
+
+:root[data-desk] {
+  --side-w: 248px;
+  /* колонка обычных экранов: шире телефона, но строка текста ещё читается */
+  --desk-col: 840px;
+}
+
+/* ── Каркас: меню слева, экран справа ── */
+:root[data-desk] .app-frame {
+  max-width: none;
+  padding-left: var(--side-w);
+  box-sizing: border-box;
+}
+:root[data-desk] .app-frame > .screen,
+:root[data-desk] .app-frame > .panel-tab {
+  width: 100%;
+  max-width: var(--desk-col);
+  margin: 0 auto;
+  box-sizing: border-box;
+  padding-left: 32px;
+  padding-right: 32px;
+  /* дока снизу нет — место под него не нужно */
+  padding-bottom: 48px;
+}
+/* вкладка-панель («Прогресс», «Расписание») держит поля сама, внутри своей .screen */
+:root[data-desk] .app-frame > .panel-tab {
+  padding: 0;
+}
+:root[data-desk] .app-frame > .panel-tab > .screen,
+:root[data-desk] .app-frame > .panel-tab > .panel-head {
+  padding-left: 32px !important;
+  padding-right: 32px !important;
+}
+:root[data-desk] .app-frame > .app-header {
+  width: 100%;
+  max-width: var(--desk-col);
+  margin: 0 auto;
+  box-sizing: border-box;
+  padding-left: 32px !important;
+  padding-right: 32px !important;
+}
+
+/* ── Боковое меню ── */
+.side-nav {
+  position: fixed;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: var(--side-w);
+  box-sizing: border-box;
+  padding: 24px 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: var(--bg);
+  z-index: 700;
+}
+.side-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px 22px;
+}
+.side-logo {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: var(--volt);
+  color: var(--volt-ink);
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: 16px;
+}
+.side-name {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.side-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.side-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 12px 0 14px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--text-dim);
+  font: 500 15px var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.side-item:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.side-item.on {
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: var(--card-shadow);
+}
+.side-label {
+  flex: 1;
+  min-width: 0;
+}
+.side-kbd {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--text-mute);
+  font: 600 12px var(--font-ui);
+  display: inline-grid;
+  place-items: center;
+}
+.side-item.on .side-kbd {
+  background: var(--bg);
+}
+.side-foot {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.side-add {
+  position: relative;
+  z-index: 2;
+}
+.side-main {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--volt);
+  color: var(--volt-ink);
+  font: 600 15px var(--font-ui);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  transition: transform 0.08s ease, opacity 0.15s ease;
+}
+.side-main:hover {
+  opacity: 0.88;
+}
+.side-main:active {
+  transform: scale(0.97);
+}
+.side-main.open {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.side-main-meta {
+  margin-left: auto;
+  font-weight: 500;
+  opacity: 0.8;
+}
+.side-menu {
+  position: absolute;
+  left: 0;
+  right: -40px;
+  bottom: calc(100% + 8px);
+  padding: 6px;
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: var(--shadow, 0 18px 44px rgba(23, 24, 25, 0.16));
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  animation: fade-in 0.15s ease;
+}
+.side-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.side-menu-item:hover,
+.side-menu-item:focus-visible {
+  background: var(--surface-2);
+}
+.side-menu-icon {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 12px;
+  background: var(--surface-2);
+  display: grid;
+  place-items: center;
+  color: var(--text-dim);
+}
+.side-menu-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.side-menu-label {
+  font: 600 14px var(--font-ui);
+}
+.side-menu-hint {
+  font: 400 13px var(--font-ui);
+  color: var(--text-mute);
+}
+.side-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+}
+.side-me {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 6px;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.side-me:hover {
+  background: var(--surface-2);
+}
+.side-me-name {
+  font: 600 14px var(--font-ui);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ── Главные (клиента и тренера): шире колонки обычного экрана ── */
+:root[data-desk] .app-frame > .screen.home-chalk {
+  max-width: 1320px;
+}
+/* шапка и поток главной — на всю колонку, без своих полей: поля даёт экран */
+:root[data-desk] .home-chalk .hc-head,
+:root[data-desk] .home-chalk .hc-flow {
+  max-width: none;
+  padding-left: 0;
+  padding-right: 0;
+}
+:root[data-desk] .home-chalk .hc-head {
+  padding-top: 28px;
+}
+
+/* ── «Сегодня» тренера: день слева, люди справа ── */
+.desk-coach {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+/* ── Главная клиента: сводка дня в три колонки ── */
+.desk-home {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.desk-home-top {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.desk-home-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 0.85fr);
+  gap: 16px;
+  align-items: start;
+}
+.desk-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+/* заголовок «Питание» в колонке — первая строка, без воздуха сверху */
+.desk-col .board-title:first-child {
+  margin-top: 0;
+}
+.desk-home > .home-edit {
+  align-self: center;
+}
+/* на окне поуже третья колонка уходит под первые две */
+@media (max-width: 1279px) {
+  .desk-home-cols {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  }
+  .desk-home-cols > .desk-col:nth-child(3) {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+
+/* ── Клиенты тренера: список и карточка рядом ── */
+:root[data-desk] .app-frame:has(.desk-split) {
+  /* поля даёт сама раскладка */
+  padding-right: 0;
+}
+.desk-split {
+  display: grid;
+  grid-template-columns: 380px minmax(0, 1fr);
+  min-height: 100vh;
+}
+/* список прилипает и листается сам: карточка справа длинная */
+.desk-split-list {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+}
+.desk-split-list > .screen {
+  flex: none;
+  padding: 20px 16px 8px 8px;
+  animation: none;
+}
+.desk-split-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.desk-split-main > .screen {
+  width: 100%;
+  max-width: 920px;
+  margin: 0 auto;
+  box-sizing: border-box;
+  padding: 8px 32px 48px;
+}
+/* «назад» в карточке рядом со списком некуда вести — шапку со стрелкой прячем */
+.desk-split-main > .app-header {
+  display: none !important;
+}
+.desk-split-empty {
+  display: grid;
+  place-items: center;
+  min-height: 60vh;
+  color: var(--text-mute);
+  font-size: 15px;
+}
+.desk-hint {
+  margin: 0 0 20px;
+  padding: 0 14px;
+  font-size: 13px;
+  color: var(--text-mute);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.list-row.is-selected {
+  background: var(--surface-2) !important;
+  box-shadow: inset 0 0 0 1.5px var(--text);
+  border-radius: 16px;
+}
+
+/* ── Панели и шторки поверх экрана ── */
+/* панель встаёт справа от меню на всю высоту, содержимое — колонкой по центру */
+:root[data-desk] .panel-ov {
+  left: var(--side-w) !important;
+  max-width: none !important;
+}
+:root[data-desk] .panel-ov > * {
+  width: 100%;
+  max-width: var(--desk-col);
+  margin-left: auto;
+  margin-right: auto;
+  box-sizing: border-box;
+}
+:root[data-desk] .panel-ov > .screen {
+  padding-left: 32px;
+  padding-right: 32px;
+}
+/* шторка — окном по центру, а не листом от нижнего края */
+:root[data-desk] .sheet-scrim {
+  align-items: center !important;
+  padding: 24px;
+  box-sizing: border-box;
+}
+:root[data-desk] .sheet-scrim > [role='dialog'] {
+  max-width: 560px !important;
+  border-radius: 22px !important;
+  padding-bottom: 24px !important;
+}
+
+/* ── Мышь: подсветка под указателем ── */
+@media (hover: hover) and (pointer: fine) {
+  :root[data-desk] .list-row[role='button']:hover {
+    background: var(--surface-2);
+  }
+  :root[data-desk] .card[role='button']:hover,
+  :root[data-desk] [data-hover-lift]:hover {
+    box-shadow: var(--card-shadow), 0 0 0 1px var(--line);
+  }
+}
