@@ -32,6 +32,9 @@ import type {
   ImportParseResult, ImportProgramRequest, ImportHistoryRequest, WeeklyReportDto, WeeklyReportAnswersDto, WeeklyReportStatsDto,
 } from '@fit/shared';
 
+/** Что сняло «Мало времени» к моменту завершения: минуты и рабочие подходы по упражнению каталога. */
+export interface TimeBoxReport { minutes: number; cut: Array<{ exerciseId: string; sets: number }> }
+
 export interface ProgramTemplateInfo { id: string; title: string; weeks: number; daysPerWeek: number; createdAt: string }
 
 /** Рецепт тренера: та же форма, что встроенные (domain Recipe), продукты из справочника. */
@@ -88,7 +91,25 @@ export interface StartWorkoutOpts {
   repeatWorkoutId?: string;
   /** когда начали на самом деле — при пересохранении тренировки, которой нет на сервере */
   startedAt?: string;
+  /** у клиента уже идёт тренировка (начата на другом устройстве) — вернуть её. Без этого сервер
+   *  отказывает (WORKOUT_IN_PROGRESS): ИИ-генератор, конструктор и группа положили бы поверх свои упражнения */
+  resume?: boolean;
 }
+
+/**
+ * Ответ фоновой отправки. merged — тренировку уже закрыл сервер по старому срезу, и отметки телефона
+ * дописаны в неё. remote и gone — строки, которых это устройство не трогало, а на сервере они другие
+ * (отметка с другого устройства) или их уже нет (удалили там): устройство берёт их к себе.
+ */
+export interface SyncResult {
+  status: string;
+  merged?: boolean;
+  remote?: Array<{ id: string; done: boolean; weight: number; reps: number; rpe: number | null }>;
+  gone?: string[];
+}
+
+/** Ответ старта: resumed — это уже идущая тренировка (с другого устройства), а не новая. */
+export type StartedWorkout = Workout & { resumed?: boolean; lastActiveAt?: string | null; mode?: string };
 
 export interface ProgressPhoto {
   id: string;
@@ -188,7 +209,10 @@ export interface CoachFeedItem {
   completedAt: string;
   minutes: number | null;
   doneSets: number;
+  /** после «Мало времени» — полный план, а не урезанный */
   totalSets: number;
+  /** тренировку сжимали под время («12/16 · подходы · сжата») */
+  timeBoxed?: boolean;
   tonnageKg: number;
   reaction: WorkoutReaction | null;
   /** последняя пара слов тренера о тренировке («💬») */
@@ -286,24 +310,29 @@ export interface Api {
   }>;
 
   /* workouts */
-  startWorkout(clientId: string, opts?: StartWorkoutOpts): Promise<Workout>;
+  startWorkout(clientId: string, opts?: StartWorkoutOpts): Promise<StartedWorkout>;
   /** load — условные единицы для тепловой карты, sets — «эффективные подходы» (с contribution) для MEV/MAV/MRV */
   getMuscleWeek(clientId: string): Promise<{ load: Record<string, number>; sets: Record<string, number> }>;
   getAssignedWorkouts(clientId: string): Promise<AssignedWorkout[]>;
   /** Идёт ли прямо сейчас тренировка у этого клиента (её мог начать тренер). */
   getMyActiveWorkout(): Promise<ActiveWorkout | null>;
   assignWorkout(clientId: string, opts: { templateId?: string; scheduledAt?: string }): Promise<{ id: string }>;
-  startAssignedWorkout(workoutId: string): Promise<Workout>;
+  startAssignedWorkout(workoutId: string): Promise<StartedWorkout>;
   /** «Как в плане» (apply=false) / «Снова легче» (true) — поправка весов на самочувствие */
   setLoadAdjust(workoutId: string, apply: boolean): Promise<Workout>;
   getWorkout(id: string): Promise<Workout>;
   addExerciseToWorkout(workoutId: string, exerciseId: string): Promise<Workout>;
-  saveWorkout(workout: Workout): Promise<Workout>;
-  /** Отметки идущей тренировки — в фоне, чтобы не лежали только на телефоне (lib/workoutSync.ts). */
-  syncWorkout(workout: Workout, opts: { lastActiveAtMs: number | null; keepalive?: boolean }): Promise<{ status: string }>;
+  /** touched — строки, которые устройство изменило само (lib/workoutSync.ts): в идущей сервер применяет только их */
+  saveWorkout(workout: Workout, opts?: { touched?: string[]; timeBox?: TimeBoxReport | null }): Promise<Workout>;
+  /**
+   * Отметки идущей тренировки — в фоне, чтобы не лежали только на телефоне (lib/workoutSync.ts).
+   * touched — что изменило само устройство; timeBox — «Мало времени», когда оно здесь поменялось.
+   */
+  syncWorkout(workout: Workout, opts: { lastActiveAtMs: number | null; keepalive?: boolean; touched?: string[]; timeBox?: TimeBoxReport | null }): Promise<SyncResult>;
   /** carryOver — сохранить сделанное, а несделанные подходы — в тренировку «Добить: …» */
   /** endedAt — когда был последний подход (тренировку забыли завершить), activeSec — сколько шла без простоя */
-  completeWorkout(workoutId: string, opts?: { carryOver?: boolean; endedAt?: string; activeSec?: number }): Promise<{ ok: true; report?: WorkoutReport | null; carryOverId?: string | null }>;
+  /** timeBox — тренировку сжимали «Мало времени»: что снято (на сервере этих подходов уже нет), lib/timeBox.ts */
+  completeWorkout(workoutId: string, opts?: { carryOver?: boolean; endedAt?: string; activeSec?: number; timeBox?: TimeBoxReport | null }): Promise<{ ok: true; report?: WorkoutReport | null; carryOverId?: string | null }>;
   /** Выйти, не завершая, и отменить: из расписания — вернётся в расписание, разовая — отменена. */
   cancelWorkout(workoutId: string): Promise<{ status: 'planned' | 'cancelled' }>;
   /** удалить проведённую тренировку; занятие из пакета возвращается */

@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/index.js';
 import { useWorkout } from '../store/workout.js';
+import { takeStartedWorkout } from '../lib/startedWorkout.js';
 import { averageReadiness } from '@fit/domain';
 import type { DailyCheckIn } from '../api/types.js';
 import { useApp, useIsSelf } from '../store/app.js';
@@ -143,7 +144,7 @@ function ClientHomeInner() {
   async function startPlannedNow(id: string) {
     try {
       const w = await api.startAssignedWorkout(id);
-      useWorkout.getState().setWorkout(w);
+      takeStartedWorkout(w);
       void qcHome.invalidateQueries({ queryKey: ['assigned', clientId] });
       go(`/clients/${clientId}/workout`);
     } catch {
@@ -205,7 +206,7 @@ function ClientHomeInner() {
   });
 
   // Идёт тренировка (в телефоне или на сервере): «Начать» не подменяет её другой, а возвращает в неё;
-  // другой день — уведомление «Сначала заверши …». Раньше открывалась идущая — без единого слова (разбор 03.11.2026, №9).
+  // другой день — тоже в идущую, но со словами «Сейчас идёт …» (без слов — разбор 03.11.2026, №9; одно уведомление без перехода — тупик, журнал 09.11.2026).
   const storedWorkout = useWorkout((s) => s.workout);
   const runningNow = storedWorkout && storedWorkout.status !== 'completed' ? storedWorkout : null;
   const dayName = (t?: string | null) => (t ?? '').split(':')[0]!.split(' · ')[0]!.trim().toLowerCase();
@@ -215,10 +216,11 @@ function ClientHomeInner() {
   /** true — старт перехвачен: либо вернули в идущую, либо объяснили, почему другую нельзя */
   function blockedByRunning(dayTitle?: string | null): boolean {
     if (!isRunning) return false;
-    if (dayTitle && sameAsRunning(dayTitle)) {
-      go(`/clients/${runningNow?.clientId ?? activeWorkout?.clientId ?? clientId}/workout`);
-    } else {
-      toast(`Сначала заверши «${runningTitle ? dayName(runningTitle).replace(/^./, (c) => c.toUpperCase()) : 'тренировку'}»`);
+    go(`/clients/${runningNow?.clientId ?? activeWorkout?.clientId ?? clientId}/workout`);
+    // другой день: уведомление на главной было тупиком (журнал 04–09.11.2026: 9 раз подряд
+    // у двух человек) — ведём в идущую, где «Завершить» и «Отменить», и говорим зачем
+    if (!(dayTitle && sameAsRunning(dayTitle))) {
+      toast(`Сейчас идёт «${runningTitle ? dayName(runningTitle).replace(/^./, (c) => c.toUpperCase()) : 'тренировка'}» — заверши или отмени её, потом начнёшь другую`);
     }
     return true;
   }
@@ -267,7 +269,7 @@ function ClientHomeInner() {
     try {
       // запись из расписания: упражнения и веса подставит сервер — из программы, какой она стала к сегодня
       const w = await api.startAssignedWorkout(booked.id);
-      useWorkout.getState().setWorkout(w);
+      takeStartedWorkout(w);
       go(`/clients/${clientId}/workout`);
     } catch {
       toast('Не удалось начать тренировку');

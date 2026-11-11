@@ -12,7 +12,7 @@ import { api } from '../../api/index.js';
 import { renderReportCard } from '../../lib/reportCard.js';
 import { useCountUp } from '../../lib/motion.js';
 import { APP_NAME } from '@fit/shared';
-import { pluralRu, tonnageComparison, averageReadiness, type Momentum, type DuelScore } from '@fit/domain';
+import { pluralRu, tonnageComparison, averageReadiness, reportSetsLine, reportPlannedSets, reportTimeBox, type Momentum, type DuelScore } from '@fit/domain';
 import { PastSelfSummary } from '../../components/PastSelf.js';
 import { WorkoutPrint } from '../../components/WorkoutPrint.js';
 import { useQuery } from '@tanstack/react-query';
@@ -141,7 +141,8 @@ export function ReportSheet() {
       )}
       {/* KPI row */}
       {!forClient && <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
-        <Kpi value={`${report.doneSets}/${report.totalSets}`} label="подходы" />
+        {/* сжатую «Мало времени» — от полного плана: 12/12 по урезанному обманывало бы тренера */}
+        <Kpi value={`${report.doneSets}/${reportPlannedSets(report)}`} label={reportTimeBox(report) ? 'подходы · сжата' : 'подходы'} />
         <CountUpKpi target={report.tonnageKg} label="кг тоннаж" />
         {report.durationMinutes != null && <CountUpKpi target={report.durationMinutes} label={word(report.durationMinutes, 'минута', 'минуты', 'минут')} />}
         {report.calories != null && <CountUpKpi target={report.calories} label="ккал" prefix="~" />}
@@ -444,7 +445,7 @@ function printVerdict(report: WorkoutReport): { main: string; sub: string | null
   const loads = report.nextLoads ?? [];
   const up = loads.filter((l) => l.kind === 'up').length;
   if (up > 0) return { main: `В следующий раз прибавка в ${up} из ${pluralRu(loads.length, 'упражнения', 'упражнений', 'упражнений')}`, sub: funLine };
-  return { main: `${report.doneSets} из ${pluralRu(report.totalSets, 'подхода', 'подходов', 'подходов')}`, sub: funLine };
+  return { main: `${report.doneSets} из ${pluralRu(reportPlannedSets(report), 'подхода', 'подходов', 'подходов')}`, sub: funLine };
 }
 
 const fmtKg = (n: number) => String(n).replace('.', ',');
@@ -495,7 +496,8 @@ function ClientSummary({ report, duel, slides }: { report: WorkoutReport; duel: 
           отправки; меньше — честно и без заливки: начало положено */}
       <div className={most ? 'report-head done' : 'report-head'}>
         <h2 className="display">{all ? 'Тренировка закончена' : most ? 'Почти всё' : 'Начало положено'}</h2>
-        <p>{all ? `${report.doneSets} ${word(report.doneSets, 'подход', 'подхода', 'подходов')} — все по плану` : `${report.doneSets} из ${report.totalSets} ${word(report.totalSets, 'подхода', 'подходов', 'подходов')}${most ? '' : ' — остальное в следующий раз'}`}</p>
+        {/* заголовок — по сделанному от того, на что решился; подпись — честно, если сжимали по времени */}
+        <p>{reportSetsLine(report)}</p>
       </div>
       {slides}
       {/* главное после отпечатка: что ставить в следующий раз */}

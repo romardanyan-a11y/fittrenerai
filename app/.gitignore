@@ -9,6 +9,7 @@ packages/db/prisma/migrations/dev.db*
 
 # рабочие файлы перерисовки фото упражнений (venv, модель, кэш кадров)
 .exdraw-work/
+.technique-trial/
 
 # фото и видео при запуске на своём компьютере (apps/api/src/storage.ts)
 .media/

@@ -7,6 +7,7 @@ import { useOverlay } from '../../store/ui.js';
 import { useBuilder } from '../../store/builder.js';
 import { useWorkout } from '../../store/workout.js';
 import { errorText } from '../../lib/errors.js';
+import { isWorkoutBusy, runningRoute } from '../../lib/startedWorkout.js';
 import { sessionRoute } from '../../lib/startSession.js';
 import { withTransition } from '../../lib/transitions.js';
 import type { WorkoutExercise } from '@fit/shared';
@@ -110,6 +111,9 @@ export function WorkoutBuilderPanel() {
       withTransition(() => { closeNow(); nav(`/clients/${targetId}/workout`); }, 'forward');
     } catch (err) {
       toast(errorText(err, 'Не удалось начать тренировку'));
+      // уже идёт другая (с другого устройства): ведём в неё — экран тренировки её продолжит
+      const busyTo = isWorkoutBusy(err) ? runningRoute(targetId) : null;
+      if (busyTo) withTransition(() => { closeNow(); nav(busyTo); }, 'forward');
     } finally {
       setSaving(false);
     }

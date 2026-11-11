@@ -28,6 +28,73 @@ export function unfinishedAction(a: {
 }
 
 /**
+ * Идёт ли тренировка «по-настоящему»: простой меньше 3 часов (тогда же бот спросит «Сохранить?»).
+ * Решает простой, а не возраст: старт пять дней назад с отметкой час назад — идёт. Брошенная
+ * давно новой не мешает: очную тренировку тренера бот не спасает, и она заперла бы клиента навсегда.
+ */
+export function liveRunning(a: { startedAtMs: number; lastActiveAtMs: number | null; nowMs: number }): boolean {
+  return a.nowMs - Math.max(a.startedAtMs, a.lastActiveAtMs ?? 0) < UNFINISHED_NOTICE_AFTER_MS;
+}
+
+/**
+ * Старт тренировки, когда у клиента может уже идти другая (два устройства, вторая вкладка, тренер
+ * и клиент сразу). Одна идущая на клиента, а не на тренера: у тренера их бывает несколько.
+ * - назначить (assign) и пересохранить потерянную (resave, есть startedAt) — всегда создаём:
+ *   первое в расписание, второе спасает подходы, которым на сервере больше некуда лечь;
+ * - идёт живая и просят продолжить (resume) — отдаём её;
+ * - идёт живая, а продолжить не просили — отказ: ИИ-генератор, конструктор и группа кладут в ответ
+ *   свои упражнения, а группа ещё и завершает — идущая с отметками потерялась бы.
+ */
+export type StartDecision = 'create' | 'resume' | 'busy';
+
+export function startDecision(a: {
+  assign: boolean;
+  resave: boolean;
+  resume: boolean;
+  running: { startedAtMs: number; lastActiveAtMs: number | null } | null;
+  nowMs: number;
+}): StartDecision {
+  if (a.assign || a.resave || !a.running) return 'create';
+  if (!liveRunning({ ...a.running, nowMs: a.nowMs })) return 'create';
+  return a.resume ? 'resume' : 'busy';
+}
+
+/**
+ * Телефон прислал отметки в тренировку, которую уже закрыли. Без сети фоновая отправка не доходит,
+ * и через сутки сервер сохраняет то, что успело дойти; отметки новее лежат только на телефоне.
+ * Принимаем их, если тренировку закрыл сервер (автосохранение или «Сохранить» в боте по старому
+ * срезу), а у телефона действия новее. Отменил, вернул в расписание или уже правил в истории —
+ * телефон её не переписывает. Занятие при этом второй раз не трогаем.
+ *
+ * Закрыл человек с другого устройства (тренер нажал «Завершить», пока отметки с телефона клиента
+ * ещё не дошли) — тоже принимаем, но только отправку, которая называет свои строки (ownChanges,
+ * domain/sync-delta.ts): она меняет лишь то, что тронул сам телефон, и чужого не снимает. Старый
+ * снимок целиком — нет: он затёр бы то, с чем тренировку закрыли. Окно — сутки после закрытия.
+ */
+export const LATE_MERGE_WINDOW_MS = 24 * 3_600_000;
+
+export type LateSyncAction = 'merge' | 'closed';
+
+export function lateSyncAction(a: {
+  status: string;
+  autoSaved: boolean;
+  /** бот спрашивал «Сохранить?» — значит, закрыть её мог ответ в боте */
+  noticed: boolean;
+  completedAtMs: number | null;
+  localLastActiveAtMs: number | null;
+  /** после закрытия подходы уже меняли (история, другое устройство) или при закрытии несделанное уехало в «Добить» */
+  editedAfterClose: boolean;
+  /** отправка называет строки, которые телефон изменил сам, и они есть (touched не пуст) */
+  ownChanges: boolean;
+  nowMs: number;
+}): LateSyncAction {
+  if (a.status !== 'completed' || a.editedAfterClose || a.completedAtMs == null) return 'closed';
+  if ((a.autoSaved || a.noticed) && a.localLastActiveAtMs != null && a.localLastActiveAtMs > a.completedAtMs) return 'merge';
+  if (a.ownChanges && a.nowMs - a.completedAtMs <= LATE_MERGE_WINDOW_MS) return 'merge';
+  return 'closed';
+}
+
+/**
  * Занятие из пакета при завершении. Автосохранение — решение сервера, а не человека, занятие же
  * оплачено (владелец 04.11.2026): не списываем, а спрашиваем тренера. Ответ «Сохранить» в боте —
  * действие человека, это обычное завершение. «Добить» — продолжение той же тренировки, одна

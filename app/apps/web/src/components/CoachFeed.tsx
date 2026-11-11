@@ -32,7 +32,7 @@ function summary(w: CoachFeedItem): string {
   return [
     w.title,
     w.minutes ? `${w.minutes}\u00a0мин` : null,
-    w.totalSets ? `${w.doneSets}/${w.totalSets}\u00a0подх.` : null,
+    w.totalSets ? `${w.doneSets}/${w.totalSets}\u00a0подх.${w.timeBoxed ? ' · сжата' : ''}` : null,
     w.tonnageKg >= 100 ? `${String(Math.round(w.tonnageKg / 100) / 10).replace('.', ',')}\u00a0т` : null,
   ].filter(Boolean).join(' · ');
 }

@@ -1,6 +1,6 @@
 import type { WorkoutReport } from '@fit/shared';
 import { APP_NAME } from '@fit/shared';
-import { pluralRu } from '@fit/domain';
+import { pluralRu, reportPlannedSets, reportTimeBox } from '@fit/domain';
 import heroPlatesWebp from '../../assets/plates/hero-plates.webp';
 import heroPlatesPng from '../../assets/plates/hero-plates.png';
 
@@ -315,7 +315,8 @@ export async function renderReportCard(report: WorkoutReport, opts: { story?: bo
   drawHeroText(ctx, PAD, PAD, inner, heroH, { kicker: 'Тренировка сделана', title: report.title, meta: [date, streak].filter(Boolean).join(' · ') });
 
   const kpis: [string, string][] = [
-    [`${report.doneSets}/${report.totalSets}`, 'подходы'],
+    // после «Мало времени» — из полного плана, как в «Итоге»
+    [`${report.doneSets}/${reportPlannedSets(report)}`, reportTimeBox(report) ? 'подходы · сжата' : 'подходы'],
     report.tonnageKg >= 1000
       ? [comma(Math.round(report.tonnageKg / 100) / 10), 'т тоннаж']
       : [`${Math.round(report.tonnageKg)}`, 'кг тоннаж'],

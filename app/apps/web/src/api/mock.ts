@@ -1,5 +1,5 @@
-import { isDeloadWeek, searchExercises as searchExercisesFuzzy, workoutPrint, workoutReportExtras } from '@fit/domain';
-import type { Api } from './types.js';
+import { isDeloadWeek, liveRunning, searchExercises as searchExercisesFuzzy, workoutPrint, workoutReportExtras } from '@fit/domain';
+import type { Api, StartedWorkout } from './types.js';
 import { useApp } from '../store/app.js';
 import {
   EXERCISES, BASE_WEIGHTS, EXERCISE_ALIASES, PLANS, MUSCLE_GROUPS, isCoreExercise, isCommonExercise, popularRank,
@@ -116,6 +116,22 @@ for (const [ago, kg] of [[26, 63.1], [23, 63.2], [20, 62.8], [17, 62.9], [15, 62
   anna.sort((x, y) => y.measuredAt.localeCompare(x.measuredAt));
 }
 const workouts: Record<string, Workout> = {};
+/** последнее действие идущей тренировки — приходит фоновой отправкой (syncWorkout), как lastActiveAt на сервере */
+const mockLastActive: Record<string, number> = {};
+/**
+ * Одна идущая тренировка на клиента, как на сервере (workout-run.ts): идущая — с простоем меньше 3 часов.
+ * Между вкладками мок этого не видит (у каждой своя память), но поведение экранов то же.
+ */
+function liveWorkoutOf(clientId: string, exceptId?: string): Workout | null {
+  const now = Date.now();
+  return Object.values(workouts)
+    .filter((w) => w.clientId === clientId && w.status === 'in_progress' && w.id !== exceptId && w.startedAt)
+    .sort((a, b) => Date.parse(b.startedAt!) - Date.parse(a.startedAt!))
+    .find((w) => liveRunning({ startedAtMs: Date.parse(w.startedAt!), lastActiveAtMs: mockLastActive[w.id] ?? null, nowMs: now })) ?? null;
+}
+function resumedOf(w: Workout): StartedWorkout {
+  return { ...w, resumed: true, lastActiveAt: mockLastActive[w.id] != null ? new Date(mockLastActive[w.id]!).toISOString() : null };
+}
 /** сколько шла тренировка без простоя — прислал экран при завершении */
 const mockActiveSec: Record<string, number> = {};
 /* заметки к упражнениям прошлых тренировок в демо: у Анны к жиму — как в просьбе владельца */
@@ -1487,16 +1503,26 @@ export const mockApi: Api = {
     // прошлые разы в демо — от программы клиента (первая неделя — то, что было до текущей),
     // иначе от общих весов каталога, уменьшенных под клиента: раньше у Анны в тяге гантели
     // стояло «28×8» при плане 16 — числа на одном экране спорили (разбор 04.10)
-    const planned = (programs[clientId]?.weeks[0]?.days ?? []).flatMap((d) => d.exercises).find((e) => e.exerciseId === exerciseId && (e.weightKg ?? 0) > 0);
+    const planned = (programs[clientId]?.weeks[0]?.days ?? []).flatMap((d) => d.exercises).find((e) => e.exerciseId === exerciseId);
     const k = clientId === 'cl_anna' ? 0.55 : 1;
-    const raw = planned?.weightKg ?? (BASE_WEIGHTS[exerciseId] ?? 20) * k;
+    const raw = planned?.weightKg && planned.weightKg > 0 ? planned.weightKg : (BASE_WEIGHTS[exerciseId] ?? 20) * k;
     const step = raw < 20 ? 1 : 2.5;
     const base = Math.max(0, Math.round(raw / step) * step);
-    const reps = planned?.reps ?? 8;
-    const last = [
+    // без веса (подтягивания, отжимания, планка) — растут повторы или секунды, а не «0×8 · 0×8»;
+    // у планки в reps — секунды, как на сервере (было «0:08»)
+    const ex = exerciseById(exerciseId);
+    const timed = isTimedExercise(ex?.nameRu, ex?.nameEn);
+    const reps = timed ? timedSeconds(planned?.reps, null) : (planned?.reps ?? 8);
+    const top = timed ? reps : (planned?.reps ?? 10);
+    const by = timed ? 5 : 1;
+    const last = base > 0 ? [
       { date: '20.06', weight: base, reps },
       { date: '13.06', weight: Math.max(0, base - step), reps },
       { date: '06.06', weight: Math.max(0, base - 2 * step), reps: reps + 1 },
+    ] : [
+      { date: '20.06', weight: 0, reps: top },
+      { date: '13.06', weight: 0, reps: Math.max(1, top - by) },
+      { date: '06.06', weight: 0, reps: Math.max(1, top - 2 * by) },
     ];
     return {
       timesPerformed: 4,
@@ -1507,6 +1533,15 @@ export const mockApi: Api = {
 
   async startWorkout(clientId, opts) {
     await delay(160);
+    // уже идёт другая: продолжить, если просят, иначе отказ — как сервер. Пересохранение потерянной
+    // (startedAt) — мимо проверки
+    if (!opts?.startedAt) {
+      const running = liveWorkoutOf(clientId);
+      if (running) {
+        if (opts?.resume) return resumedOf(running);
+        throw new Error('WORKOUT_IN_PROGRESS');
+      }
+    }
     // предзаполнение: шаблон | день программы | повтор прошлой
     let title = 'Новая тренировка';
     let fill: { exerciseId: string; sets: number; reps: number; weightKg: number | null; restSeconds?: number | null; targetRpe?: number | null; tempo?: string }[] | null = null;
@@ -1556,6 +1591,11 @@ export const mockApi: Api = {
             if (programDayOfNext && te.weightKg != null && te.weightKg > 0) {
               const was = programs[clientId]?.weeks[programDayOfNext.week - 2]?.days.flatMap((d) => d.exercises).find((e) => e.exerciseId === te.exerciseId);
               we.prev = was?.weightKg ? { weight: was.weightKg, reps: was.reps } : { weight: roundToPlate(te.weightKg * 0.95, te.weightKg < 20 ? 1 : 2.5), reps: te.reps };
+            } else if (programDayOfNext) {
+              // без веса (подтягивания, отжимания, планка) — прошлый раз повторами или секундами, как на сервере
+              const was = programs[clientId]?.weeks[programDayOfNext.week - 2]?.days.flatMap((d) => d.exercises).find((e) => e.exerciseId === te.exerciseId);
+              const r = was?.reps ?? te.reps;
+              we.prev = { weight: 0, reps: isTimedExercise(ex.nameRu) ? timedSeconds(r, null) : r };
             }
             we.sets = Array.from({ length: te.sets }, (_, si) => ({
               id: uid('set'), setIndex: si + 1, weight: te.weightKg ?? 0,
@@ -1640,10 +1680,15 @@ export const mockApi: Api = {
     // (planned → in_progress один раз). Поэтому обещание запоминается сразу, до
     // первого await: двойной эффект React в dev иначе падал бы «не найдено».
     const already = startedSessions.get(workoutId);
-    if (already) return already;
+    // запись уже идёт (её начали раньше, в другом окне) — как сервер: с resumed и временем
+    // последнего действия, иначе секундомер пошёл бы с нуля
+    if (already) return already.then((w) => (workouts[w.id]?.status === 'in_progress' ? resumedOf(workouts[w.id]!) : w));
     for (const cid of Object.keys(programSessions)) {
       const ps = programSessions[cid]!.find((s) => s.id === workoutId);
       if (!ps) continue;
+      // у клиента уже идёт другая — отдаём её, запись остаётся в расписании (как сервер)
+      const running = liveWorkoutOf(cid);
+      if (running) return resumedOf(running);
       programSessions[cid] = programSessions[cid]!.filter((s) => s.id !== workoutId);
       const bi = schedule.findIndex((x) => x.id === workoutId);
       if (bi >= 0) schedule.splice(bi, 1);
@@ -1653,6 +1698,13 @@ export const mockApi: Api = {
     }
     const booked = schedule.findIndex((x) => x.id === workoutId);
     if (booked >= 0) {
+      const busy = liveWorkoutOf(schedule[booked]!.clientId);
+      if (busy) {
+        // очная запись, а клиент уже ведёт свою: она и есть занятие по записи (как сервер,
+        // adoptCoachBooking) — запись уходит из расписания, а не висит непроведённой
+        schedule.splice(booked, 1);
+        return resumedOf(busy);
+      }
       const [sess] = schedule.splice(booked, 1);
       // как на сервере: запись «Верх тела» — упражнения дня программы с тем же названием
       const prog = programs[sess!.clientId];
@@ -1670,6 +1722,8 @@ export const mockApi: Api = {
     for (const cid of Object.keys(assigned)) {
       const item = (assigned[cid] ?? []).find((a) => a.id === workoutId);
       if (!item) continue;
+      const running = liveWorkoutOf(cid);
+      if (running) return resumedOf(running);
       assigned[cid] = (assigned[cid] ?? []).filter((a) => a.id !== workoutId);
       const carried = mockCarry[workoutId];
       if (carried) {
@@ -1699,8 +1753,9 @@ export const mockApi: Api = {
     if (ex) w.exercises.push(makeWorkoutExercise(ex, w.exercises.length + 1, DEFAULT_SET_SCHEME, w.clientId));
     return w;
   },
-  async syncWorkout(workout) {
+  async syncWorkout(workout, opts) {
     workouts[workout.id] = workout;
+    if (opts.lastActiveAtMs != null) mockLastActive[workout.id] = Math.min(opts.lastActiveAtMs, Date.now());
     return { status: workout.status };
   },
   async saveWorkout(workout) {
@@ -1765,6 +1820,11 @@ export const mockApi: Api = {
     // разминка — не работа: ни в счёт подходов, ни в тоннаж, ни в рекорды (как на сервере)
     const doneSets = w.exercises.flatMap((e) => e.sets).filter((s) => s.done && s.setType !== 'warmup');
     const totalSets = w.exercises.reduce((t, e) => t + e.sets.filter((s) => s.setType !== 'warmup').length, 0);
+    // «Мало времени»: снятых подходов в сохранённой тренировке нет — план был больше (как на сервере)
+    const cutBy = new Map<string, number>();
+    for (const r of opts?.timeBox?.cut ?? []) if (r.sets > 0) cutBy.set(r.exerciseId, (cutBy.get(r.exerciseId) ?? 0) + r.sets);
+    const cutSets = [...cutBy.values()].reduce((a, n) => a + n, 0);
+    const timeBox = opts?.timeBox && cutSets > 0 ? { minutes: opts.timeBox.minutes, plannedSets: totalSets + cutSets } : null;
     const tonnage = doneSets.reduce((t, s) => t + s.weight * s.reps, 0);
     const durationMin = Math.max(1, Math.round(mockActiveSec[w.id] != null ? mockActiveSec[w.id]! / 60 : (Date.now() - (workoutStartedAt[w.id] ?? Date.now())) / 60000));
     const calories = client?.currentWeightKg
@@ -1775,7 +1835,8 @@ export const mockApi: Api = {
         .map((s) => e1rm(s.weight, s.reps)).reduce((m, v) => Math.max(m, v), 0);
       if (bestNow <= 0) return [];
       // как на сервере: рекорд — только когда есть с чем сравнить
-      const prevE1rm = ex.prev ? e1rm(ex.prev.weight, ex.prev.reps) : null;
+      // прошлый раз без веса (подтягивания своим весом) — не база для рекорда веса, как на сервере
+      const prevE1rm = ex.prev && ex.prev.weight > 0 ? e1rm(ex.prev.weight, ex.prev.reps) : null;
       return prevE1rm != null && bestNow > prevE1rm && comparable(bestNow, prevE1rm)
         ? [{ exercise: ex.name, e1rm: Math.round(bestNow), prevE1rm: Math.round(prevE1rm) }]
         : [];
@@ -1793,6 +1854,7 @@ export const mockApi: Api = {
         targetReps: plan?.repsMax ?? plan?.reps ?? null,
         targetRepsMin: plan?.repsMin ?? null,
         targetRpe: ex.targetRpe ?? plan?.targetRpe ?? null,
+        cutSets: cutBy.get(ex.exerciseId) ?? 0,
         sets: ex.sets.map((s) => ({ weight: s.weight, reps: s.reps, rpe: s.rpe, done: s.done, warmup: s.setType === 'warmup', plannedReps: s.plannedReps ?? null })),
       };
     }), { deload: isDeloadWeek(prog?.weeks ?? [], pd?.week) });
@@ -1805,6 +1867,7 @@ export const mockApi: Api = {
       title: w.title ?? 'Тренировка',
       doneSets: doneSets.length,
       totalSets,
+      timeBox,
       tonnageKg: Math.round(tonnage),
       calories,
       durationMinutes: durationMin,
@@ -1820,7 +1883,7 @@ export const mockApi: Api = {
     };
     report.text = [
       `💪 Тренировка «${report.title}» завершена`,
-      `Подходы: ${report.doneSets}/${report.totalSets} · Тоннаж: ${report.tonnageKg} кг · ${durationMin} мин${calories ? ` · ~${calories} ккал` : ''}`,
+      `Подходы: ${report.doneSets}/${report.totalSets}${timeBox ? ` · сжата под ${timeBox.minutes} мин, по плану было ${timeBox.plannedSets}` : ''} · Тоннаж: ${report.tonnageKg} кг · ${durationMin} мин${calories ? ` · ~${calories} ккал` : ''}`,
       ...prs.map((p) => `🏆 Рекорд: ${p.exercise} — ≈ ${p.e1rm} кг на раз${p.prevE1rm ? ` (было ${p.prevE1rm})` : ''}`),
       `🔥 Серия: ${report.streakWeeks} нед. подряд`,
       pkg ? `Пакет: осталось ${Math.max(0, pkg.totalSessions - pkg.usedSessions)} из ${pkg.totalSessions} занятий` : '',
@@ -2754,8 +2817,14 @@ export const mockApi: Api = {
   },
   async getMyActiveWorkout() {
     await delay(60);
-    // в мок-режиме «идущая» тренировка живёт в памяти стора, отдельного состояния нет
-    return null;
+    // как сервер: идущая тренировка Анны (своя карточка в демо), если в ней есть жизнь
+    const w = liveWorkoutOf('cl_anna');
+    if (!w) return null;
+    const sets = w.exercises.flatMap((e) => e.sets);
+    return {
+      id: w.id, clientId: w.clientId, title: w.title ?? 'Тренировка', startedAt: w.startedAt,
+      exercisesCount: w.exercises.length, setsDone: sets.filter((x) => x.done).length, setsTotal: sets.length,
+    };
   },
   async updateMyClient(patch) {
     await delay(150);

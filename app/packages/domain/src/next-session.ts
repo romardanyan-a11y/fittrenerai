@@ -16,6 +16,11 @@ export interface NextSessionInput {
   targetRepsMin?: number;
   targetRpe: number | null;
   equipment?: readonly string[];
+  /**
+   * Сколько рабочих подходов сняло «Мало времени»: их нет в списке, но по плану они были.
+   * Сделать урезанный план — не то же, что весь: прибавки за него нет.
+   */
+  cutSets?: number;
 }
 
 export interface NextSessionLoad {
@@ -56,7 +61,10 @@ export function nextSessionLoad(ex: NextSessionInput): NextSessionLoad | null {
   const top = Math.max(...done.map((s) => s.weight));
   const working = done.filter((s) => s.weight >= top * WORKING_SHARE);
   // несделанный рабочий подход: вес записан или ещё нет; несделанная разминка не в счёт
-  const skipped = ex.sets.some((s) => s && !s.done && !(s.weight > 0 && s.weight < top * WORKING_SHARE));
+  const missed = ex.sets.some((s) => s && !s.done && !(s.weight > 0 && s.weight < top * WORKING_SHARE));
+  // мусор вместо числа — как будто не сжимали
+  const cut = typeof ex.cutSets === 'number' && Number.isFinite(ex.cutSets) && ex.cutSets >= 1 ? Math.round(ex.cutSets) : 0;
+  const skipped = missed || cut > 0;
   const low = ex.targetRepsMin != null && Number.isFinite(ex.targetRepsMin) && ex.targetRepsMin > 0 && ex.targetRepsMin <= target ? ex.targetRepsMin : target;
   const step = stepForEquipment(ex.equipment ?? []);
 
@@ -96,10 +104,14 @@ export function nextSessionLoad(ex: NextSessionInput): NextSessionLoad | null {
     }
   }
 
-  const why = skipped
-    ? `Сделаны не все подходы: оставь тот же вес и добери их по ${target} повторов.`
-    : allReps
-      ? 'Повторы есть, но запаса меньше плана: оставь тот же вес, пусть станет легче.'
-      : `Оставь тот же вес и добери до ${target} повторов в каждом подходе.`;
+  // всё сделанное — по плану, но план урезали по времени: тот же вес, а в следующий раз весь объём
+  const planned = done.length + cut;
+  const why = cut > 0 && !missed && allReps && enoughReserve
+    ? `Сделано ${done.length} из ${planned} подходов — тренировку сжимали по времени. Оставь тот же вес и в следующий раз сделай все ${planned}.`
+    : skipped
+      ? `Сделаны не все подходы: оставь тот же вес и добери их по ${target} повторов.`
+      : allReps
+        ? 'Повторы есть, но запаса меньше плана: оставь тот же вес, пусть станет легче.'
+        : `Оставь тот же вес и добери до ${target} повторов в каждом подходе.`;
   return { weight: round2(top), reps: target, kind: 'same', why };
 }

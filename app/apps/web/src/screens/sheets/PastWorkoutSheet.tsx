@@ -51,6 +51,9 @@ export function PastWorkoutSheet() {
   const confirm = useApp((s) => s.confirm);
   const toast = useApp((s) => s.toast);
   const [deleting, setDeleting] = useState(false);
+  // очную тренировку удаляет тренер: клиенту кнопка «Удалить» вела в «Нет доступа» (журнал 08.11.2026)
+  const isClient = useApp((s) => s.session?.role === 'client');
+  const canDelete = !(isClient && full?.mode === 'inperson');
 
   /** правка — в экране тренировки; пока идёт другая, её бы заменило (а потом стёрло) */
   function startEdit() {
@@ -197,13 +200,17 @@ export function PastWorkoutSheet() {
               <Icon name="edit" size={15} />
               Редактировать
             </Button>
-            <Button variant="surface" onClick={() => void remove()} disabled={deleting} aria-label="Удалить тренировку" style={{ flexShrink: 0, padding: '0 16px', color: 'var(--fatigued)' }}>
-              <Icon name="trash" size={15} />
-              Удалить
-            </Button>
+            {canDelete && (
+              <Button variant="surface" onClick={() => void remove()} disabled={deleting} aria-label="Удалить тренировку" style={{ flexShrink: 0, padding: '0 16px', color: 'var(--fatigued)' }}>
+                <Icon name="trash" size={15} />
+                Удалить
+              </Button>
+            )}
           </div>
-          <div style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 10, textAlign: 'center' }}>
-            Поправить веса и повторы, добавить или убрать упражнения — или удалить, если записалась лишняя.
+          <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 10, textAlign: 'center' }}>
+            {canDelete
+              ? 'Поправить веса и повторы, добавить или убрать упражнения — или удалить, если записалась лишняя.'
+              : 'Поправить веса и повторы можно. Это тренировка с тренером — удалить её может только он.'}
           </div>
         </>
       )}

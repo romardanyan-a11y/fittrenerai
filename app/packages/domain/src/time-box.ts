@@ -274,3 +274,28 @@ export function workoutPace(history: ReadonlyArray<{ minutes: number; sets: numb
   const m = paces.length >> 1;
   return { secPerSet: Math.round(paces.length % 2 ? paces[m]! : (paces[m - 1]! + paces[m]!) / 2) };
 }
+
+/** Сколько рабочих подходов упражнения сняло «Мало времени». */
+export interface TimeBoxCutRow {
+  /** упражнение каталога: id строки тренировки меняется, если её заводят заново */
+  exerciseId: string;
+  sets: number;
+}
+
+/**
+ * Что сняло сжатие, для отчёта: рабочие несделанные подходы по упражнению каталога. Разминка не
+ * в счёт — в подходы отчёта она тоже не идёт. Сервер о сжатии не знает (снятых строк в базе уже
+ * нет), поэтому без этой сводки урезанный план выглядел бы полным: «все по плану» и прибавка.
+ */
+export function timeBoxCut(
+  removed: ReadonlyArray<{ exerciseId: string; sets: ReadonlyArray<{ done: boolean; warmup?: boolean }> }> | null | undefined,
+): TimeBoxCutRow[] {
+  if (!Array.isArray(removed)) return [];
+  const by = new Map<string, number>();
+  for (const r of removed) {
+    if (!r || typeof r.exerciseId !== 'string' || !r.exerciseId || !Array.isArray(r.sets)) continue;
+    const n = (r.sets as ReadonlyArray<{ done: boolean; warmup?: boolean } | null>).filter((s) => s && !s.done && !s.warmup).length;
+    if (n > 0) by.set(r.exerciseId, (by.get(r.exerciseId) ?? 0) + n);
+  }
+  return [...by].map(([exerciseId, sets]) => ({ exerciseId, sets }));
+}

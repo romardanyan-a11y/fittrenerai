@@ -1,4 +1,4 @@
-import { flushWorkoutSync, resumeWorkoutSync, settleWorkoutSync } from '../lib/workoutSync.js';
+import { flushWorkoutSync, resumeWorkoutSync, settleWorkoutSync, timeBoxFor, touchedFor } from '../lib/workoutSync.js';
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { perHandLabel } from '../lib/perHand.js';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -8,12 +8,14 @@ import { computeDelta, caloriesBurned, formatClock, rpeColor, rpeWord, workoutTo
 import { MUSCLE_GROUPS, EXERCISES } from '@fit/shared/data';
 import type { MuscleSlug } from '@fit/shared';
 import type { ClientProgram, ParsedWorkout, Workout, WorkoutExercise, WorkoutSet } from '@fit/shared';
+import type { StartedWorkout } from '../api/types.js';
 import { isTimedExercise, fmtSeconds } from '@fit/shared';
 import { withTransition } from '../lib/transitions.js';
 import { useApp, useIsSelf } from '../store/app.js';
 import { burstAtPointer } from '../lib/fx.js';
 import { useOverlay } from '../store/ui.js';
 import { useWorkout, workoutClock, isWarmupSet } from '../store/workout.js';
+import { takeStartedWorkout } from '../lib/startedWorkout.js';
 import { haptics, setClosingConfirmation, setVerticalSwipesEnabled } from '../platform/telegram.js';
 import { copyText } from '../lib/clipboard.js';
 import { storageGet, storageSet } from '../lib/storage.js';
@@ -33,7 +35,7 @@ import { WorkoutModeSwitch } from '../components/WorkoutModeSwitch.js';
 import { exerciseDuel } from '../components/WorkoutExtras.js';
 import { ActionGrid, type ActionGroup } from '../components/ActionGrid.js';
 import { TimeBoxBanner, WorkoutTimeBoxSheet } from '../components/TimeBoxSheet.js';
-import { setPendingTimeBox, takePendingTimeBox, workoutPlanInput, workoutRoles } from '../lib/timeBox.js';
+import { setPendingTimeBox, takePendingTimeBox, timeBoxReport, workoutPlanInput, workoutRoles } from '../lib/timeBox.js';
 import { CommentSheet, type CommentTarget } from '../components/CommentSheet.js';
 import { GymSheet } from '../components/GymSheet.js';
 import { WorkoutSwapSheet } from '../components/WorkoutSwapSheet.js';
@@ -50,11 +52,11 @@ function randId(prefix: string): string {
   return `${prefix}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
-/** «60×8» — или «45 с» у упражнения на время (с весом — «10 кг · 45 с»). */
+/** «60×8» — или «45 с» у упражнения на время (с весом — «10 кг · 45 с»), без веса — «12 повт.». */
 export function setLabel(name: string, weight: number, reps: number): string {
   // «57,5×8», а не «57.5×8»: дробный вес по-русски — с запятой
   const kg = String(weight).replace('.', ',');
-  if (!isTimedExercise(name)) return `${kg}×${reps}`;
+  if (!isTimedExercise(name)) return weight > 0 ? `${kg}×${reps}` : `${reps} повт.`;
   return weight > 0 ? `${kg} кг · ${fmtSeconds(reps)}` : fmtSeconds(reps);
 }
 
@@ -223,15 +225,19 @@ export function WorkoutScreen() {
       const plan = timeBoxPlan(workoutPlanInput(w.exercises, workoutRoles(program, w.programWeek, w.programDay)), box.minutes, box.pace);
       useWorkout.getState().applyTimeBox(box.minutes, plan);
     };
-    const load = editWorkoutId
+    // resume: тренировка уже идёт на другом устройстве (черновик лежит только там) — сервер отдаёт
+    // её, а не заводит вторую пустую рядом
+    const load: Promise<StartedWorkout> = editWorkoutId
       ? api.getWorkout(editWorkoutId)
       : sessionId
         ? api.startAssignedWorkout(sessionId)
-        : api.startWorkout(id, { templateId, programWeek, programDay, repeatWorkoutId });
+        : api.startWorkout(id, { templateId, programWeek, programDay, repeatWorkoutId, resume: true });
     void load.then((w) => {
       if (!cancelled) {
-        useWorkout.getState().setWorkout(w);
-        applyPendingTimeBox(w);
+        // продолжение идущей: секундомер от настоящего старта (иначе завершение отсюда обрезало бы
+        // длительность), а выбор минут в превью был для другого дня — к идущей не относится
+        if (takeStartedWorkout(w)) setPendingTimeBox(null);
+        else applyPendingTimeBox(w);
       }
       if (sessionId) void qc.invalidateQueries({ queryKey: ['schedule'] });
     }).catch(() => toast(editWorkoutId ? 'Не удалось открыть тренировку' : 'Не удалось начать тренировку — проверьте соединение'));
@@ -277,8 +283,14 @@ export function WorkoutScreen() {
       }
       let workoutId = current.id;
       try {
-        // persist current set state first — the workout store is local-only
-        await api.saveWorkout(current);
+        // persist current set state first — the workout store is local-only. Только своё (touched):
+        // идущую мог вести второй телефон, и снимок отсюда не должен снимать его отметки.
+        // «Мало времени» — по тому же правилу, что фоновая отправка: «Вернуть как было» за секунды до
+        // «Завершить» иначе не дошло бы, и отчёт взял бы старое сжатие с сервера. В /complete явный
+        // null не шлём — он стёр бы сжатие, сделанное на другом устройстве
+        const touched = touchedFor(current);
+        const box = timeBoxFor(current, timeBoxReport(useWorkout.getState().timeBox));
+        await api.saveWorkout(current, touched || box !== undefined ? { ...(touched ? { touched } : {}), ...(box !== undefined ? { timeBox: box } : {}) } : undefined);
       } catch (e) {
         // На сервере такой тренировки нет (её удалили, или её начали в демо «Глазами
         // клиента», а заканчивают уже в рабочем режиме). Подходы при этом сделаны —
@@ -287,7 +299,8 @@ export function WorkoutScreen() {
         const startedAt = useWorkout.getState().startedAtMs;
         let fresh;
         try {
-          fresh = await api.startWorkout(current.clientId, startedAt ? { startedAt: new Date(startedAt).toISOString() } : {});
+          // startedAt всегда: пересохранение идёт мимо проверки «уже идёт другая» — подходам больше некуда лечь
+          fresh = await api.startWorkout(current.clientId, { startedAt: new Date(startedAt ?? Date.now()).toISOString() });
         } catch (e2) {
           const code = e2 instanceof Error ? e2.message : '';
           if (code === 'CLIENT_NOT_FOUND' || code === 'FORBIDDEN') {
@@ -307,7 +320,9 @@ export function WorkoutScreen() {
       const duel = live && !editWorkoutId
         ? duelScore(live.exercises.map((e) => exerciseDuel(e)?.verdict).filter((v): v is NonNullable<typeof v> => v != null))
         : null;
-      const res = await api.completeWorkout(workoutId, { ...opts, ...timing });
+      // «Мало времени»: снятых подходов на сервере уже нет — говорим, что план был больше
+      const timeBox = timeBoxReport(useWorkout.getState().timeBox);
+      const res = await api.completeWorkout(workoutId, { ...opts, ...timing, ...(timeBox ? { timeBox } : {}) });
       setSendFailed(null);
       useWorkout.getState().clear();
       // тренировка сделана — праздник: аккорд и конфетти

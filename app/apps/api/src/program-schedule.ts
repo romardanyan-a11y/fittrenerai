@@ -4,6 +4,7 @@ import { isTimedExercise, timedSeconds } from '@fit/shared';
 import { randomUUID } from 'node:crypto';
 import { TZ, addDays, dateWeekday, localDate, localDayRange, localInstant } from './time.js';
 import { dayIsOptional, nextPlannedDay } from '@fit/domain';
+import { lockWorkoutRun, liveWorkoutOf } from './workout-run.js';
 
 /**
  * «Программа → расписание одной кнопкой».
@@ -264,8 +265,19 @@ export function plannedRange(te: { repsMin?: number | null; repsMax?: number | n
  * Кто начал — пишем здесь же: кто первым перевёл, тот и начал, повторный вызов сюда не дойдёт.
  * Пишем всегда, а не только true: отменённая запись возвращается в planned, и начать её может уже тренер.
  */
-export async function claimAndFillPlanned(tenantId: string, workoutId: string, now = new Date(), startedByClient = false): Promise<boolean> {
+export async function claimAndFillPlanned(
+  tenantId: string, workoutId: string, now = new Date(), startedByClient = false,
+  /** не начинать, если у клиента уже идёт другая тренировка (второе устройство, workout-run.ts).
+   *  «Сделал» по пропущенной (resolveMissed) идёт без него: запись сразу закрывается */
+  opts: { guardRunning?: boolean } = {},
+): Promise<boolean> {
   return prisma.$transaction(async (tx) => {
+    if (opts.guardRunning) {
+      const own = await tx.workout.findFirst({ where: { id: workoutId, tenantId }, select: { clientId: true } });
+      if (!own) return false;
+      await lockWorkoutRun(tx, own.clientId);
+      if (await liveWorkoutOf(tx, tenantId, own.clientId, now, workoutId)) return false;
+    }
     const claimed = await tx.workout.updateMany({
       where: { id: workoutId, tenantId, status: 'planned' },
       data: { status: 'in_progress', startedAt: now, startedByClient },

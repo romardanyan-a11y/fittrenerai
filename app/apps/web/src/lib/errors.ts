@@ -25,6 +25,7 @@ const MESSAGES: Record<string, string> = {
   UPLOAD_FAILED: 'Не удалось загрузить файл. Попробуйте ещё раз.',
   CLIENT_NOT_FOUND: 'Клиент не найден.',
   WORKOUT_NOT_FOUND: 'Тренировка не найдена.',
+  WORKOUT_IN_PROGRESS: 'Уже идёт другая тренировка — сначала завершите её.',
   PLAN_NOT_FOUND: 'Тариф не найден.',
   FORBIDDEN: 'Нет доступа к этому действию.',
   CLIENT_NO_TELEGRAM: 'Клиент ещё не подключил Telegram — сначала отправьте ему приглашение.',

@@ -365,12 +365,20 @@ export const liveApi: Api = {
   getWorkout: (id) => req(`/workouts/${id}`),
   addExerciseToWorkout: (workoutId, exerciseId) =>
     req(`/workouts/${workoutId}/exercises`, { method: 'POST', body: JSON.stringify({ exerciseId }) }),
-  saveWorkout: (w) => req(`/workouts/${w.id}`, { method: 'PATCH', body: JSON.stringify(w) }),
+  saveWorkout: (w, opts) => req(`/workouts/${w.id}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ ...w, ...(opts?.touched ? { touched: opts.touched } : {}), ...(opts?.timeBox !== undefined ? { timeBox: opts.timeBox } : {}) }),
+  }),
   syncWorkout: (w, opts) => req(`/workouts/${w.id}?sync=1`, {
     method: 'PATCH', timeoutMs: READ_TIMEOUT_MS, keepalive: opts.keepalive,
-    body: JSON.stringify({ ...w, ...(opts.lastActiveAtMs ? { lastActiveAt: new Date(opts.lastActiveAtMs).toISOString() } : {}) }),
+    body: JSON.stringify({
+      ...w,
+      ...(opts.lastActiveAtMs ? { lastActiveAt: new Date(opts.lastActiveAtMs).toISOString() } : {}),
+      ...(opts.touched ? { touched: opts.touched } : {}),
+      ...(opts.timeBox !== undefined ? { timeBox: opts.timeBox } : {}),
+    }),
   }),
-  completeWorkout: (id, opts) => req(`/workouts/${id}/complete`, { method: 'POST', ...(opts && (opts.carryOver || opts.endedAt) ? { body: JSON.stringify({ ...(opts.carryOver ? { carryOver: true } : {}), ...(opts.endedAt ? { endedAt: opts.endedAt, activeSec: opts.activeSec } : {}) }) } : {}) }),
+  completeWorkout: (id, opts) => req(`/workouts/${id}/complete`, { method: 'POST', ...(opts && (opts.carryOver || opts.endedAt || opts.timeBox) ? { body: JSON.stringify({ ...(opts.carryOver ? { carryOver: true } : {}), ...(opts.endedAt ? { endedAt: opts.endedAt, activeSec: opts.activeSec } : {}), ...(opts.timeBox ? { timeBox: opts.timeBox } : {}) }) } : {}) }),
   cancelWorkout: (id) => req(`/workouts/${id}/cancel`, { method: 'POST' }),
   deleteWorkout: (id) => req(`/workouts/${id}`, { method: 'DELETE' }),
 

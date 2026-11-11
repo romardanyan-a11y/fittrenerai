@@ -4,6 +4,7 @@ import { useOverlay } from '../../store/ui.js';
 import { useApp } from '../../store/app.js';
 import { api } from '../../api/index.js';
 import type { Exercise, WorkoutExercise } from '@fit/shared';
+import { fmtSeconds, isTimedExercise } from '@fit/shared';
 import { resolveMuscleSplit, MUSCLE_GROUPS } from '@fit/shared/data';
 import { frameUrls, videoUrl, mediaKind, videoTechniqueUrl, mediaCredit } from '../../lib/media.js';
 import { xdbGifUrl, xdbEnabled, retryGif, XRAY_FILTER, XRAY_GROUND, XRAY_BLEND } from '../../lib/exerciseArt.js';
@@ -48,6 +49,8 @@ export function TechniqueSheet() {
         techniqueRu: (raw as Exercise).techniqueRu ?? null,
       } as Exercise))
     : null;
+  // планка и другие на время: в истории в reps лежат секунды
+  const timed = isTimedExercise(exercise?.nameRu, exercise?.nameEn);
 
   const { data: history } = useQuery({
     queryKey: ['exHistory', exercise?.id, clientId],
@@ -166,12 +169,15 @@ export function TechniqueSheet() {
             <div style={{ fontSize: 14, color: 'var(--text-mute)' }}>Пока нет записей по этому упражнению.</div>
           ) : (
             <Card>
-              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 10 }}>
-                <span style={{ fontSize: 13, color: 'var(--text-mute)' }}>Максимум на раз — по лучшему подходу</span>
-                <span className="mono display" style={{ fontSize: 22, fontWeight: 650, color: 'var(--text)' }}>
-                  {history.bestE1rm != null ? `${String(history.bestE1rm).replace('.', ',')} кг` : '—'}
-                </span>
-              </div>
+              {/* максимум на раз — только у упражнений с весом: у подтягиваний своим весом его нет */}
+              {history.bestE1rm != null && (
+                <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 10 }}>
+                  <span style={{ fontSize: 13, color: 'var(--text-mute)' }}>Максимум на раз — по лучшему подходу</span>
+                  <span className="mono display" style={{ fontSize: 22, fontWeight: 650, color: 'var(--text)' }}>
+                    {`${String(history.bestE1rm).replace('.', ',')} кг`}
+                  </span>
+                </div>
+              )}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {history.lastPerformances.map((p, i) => (
                   <div
@@ -188,9 +194,11 @@ export function TechniqueSheet() {
                   >
                     <span style={{ fontSize: 12, color: 'var(--text-mute)', minWidth: 78 }}>{p.date}</span>
                     <span className="mono" style={{ flex: 1, fontWeight: 600, fontSize: 14 }}>
-                      {p.weight} × {p.reps}
+                      {/* планка — секунды, без веса — повторы, а не «0 × 12» */}
+                      {timed ? (p.weight > 0 ? `${String(p.weight).replace('.', ',')} кг · ${fmtSeconds(p.reps)}` : fmtSeconds(p.reps))
+                        : p.weight > 0 ? `${String(p.weight).replace('.', ',')} × ${p.reps}` : `${p.reps} повт.`}
                     </span>
-                    <Pill bg="var(--surface)" color="var(--text-dim)">{forClient ? `около ${String(p.e1rm).replace('.', ',')} кг на раз` : `≈ ${p.e1rm} на раз`}</Pill>
+                    {p.e1rm > 0 && <Pill bg="var(--surface)" color="var(--text-dim)">{forClient ? `около ${String(p.e1rm).replace('.', ',')} кг на раз` : `≈ ${p.e1rm} на раз`}</Pill>}
                   </div>
                 ))}
               </div>

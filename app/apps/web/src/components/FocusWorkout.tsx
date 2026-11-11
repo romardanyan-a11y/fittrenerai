@@ -5,7 +5,7 @@ import { api } from '../api/index.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { WorkoutExercise, WorkoutSet } from '@fit/shared';
 import { isTimedExercise, fmtSeconds } from '@fit/shared';
-import { formatClock, platesFor, nearestAchievable, recommendLoad, warmupLadder, pluralRu, loadStep, loadStepLabel } from '@fit/domain';
+import { formatClock, platesFor, nearestAchievable, recommendLoad, loadAdviceVisible, warmupLadder, pluralRu, loadStep, loadStepLabel } from '@fit/domain';
 import { useRecordHint } from './RecordHint.js';
 import { MUSCLE_GROUPS } from '@fit/shared/data';
 import { useWorkout, isWarmupSet } from '../store/workout.js';
@@ -114,13 +114,19 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
   // о тяжести спрашиваем один раз на упражнение — после первого подхода; ответ переживает перезагрузку
   const askedFirst = useWorkout((s) => s.askedFirst);
   const markAskedFirst = useWorkout((s) => s.markAskedFirst);
-  // где человек правил вес и повторы: совет «лучше 42,5» там больше не показываем (№1)
-  const [touched, setTouched] = useState<ReadonlySet<string>>(() => new Set());
-  const touch = (exId: string) => setTouched((prev) => (prev.has(exId) ? prev : new Set(prev).add(exId)));
+  // где человек правил вес и повторы или нажал «Поставить»: совет «лучше 42,5» там больше не
+  // показываем (№1). Живёт в черновике — после перезагрузки совет не всплывает снова
+  const adviceOff = useWorkout((s) => s.adviceOff);
+  const touch = useWorkout((s) => s.markAdviceOff);
   // разминка показывается или нет — решается один раз, когда упражнение впервые на виду: иначе набор
-  // «60» в поле веса вставлял блок и двигал поле на 69 px (№1)
-  const warmDecided = useRef(new Map<string, boolean>());
-  const planAtStart = useRef(new Map<string, number>());
+  // «60» в поле веса вставлял блок и двигал поле на 69 px (№1). Решение и план в заголовке — тоже
+  // в черновике: после «Поставить 62,5» и перезагрузки разминка не появляется, «4 × 8» не становится «4 × 10»
+  const warmShown = useWorkout((s) => s.warmShown);
+  const decideWarm = useWorkout((s) => s.decideWarm);
+  const planReps = useWorkout((s) => s.planReps);
+  const rememberPlan = useWorkout((s) => s.rememberPlan);
+  // у сета без plannedReps план — число повторов, каким оно было, когда упражнение впервые легло на экран
+  const planOf = (e: WorkoutExercise) => planReps[e.id] ?? Math.max(0, ...e.sets.filter((st) => !isWarm(st)).map((st) => st.plannedReps ?? st.reps));
   // первый подход, который ещё предстоит: разминка идёт первой, но пропущенная после начала работы не держит упражнение
   const openIdx = (e: WorkoutExercise) => {
     const workStarted = e.sets.some((st) => st.done && !isWarm(st));
@@ -271,10 +277,16 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
   // вес не собрать из блинов — говорим ближайший, а не молча рисуем меньший (разбор 03.11.2026)
   const nearestKg = plates?.approximate ? (() => { const n = nearestAchievable(weight, 20); return Math.abs(n.up - weight) < Math.abs(weight - n.down) ? n.up : n.down; })() : null;
   // до 60 кг лесенка выходит бессмысленной (22,5×3 к рабочим 40) — там хватает пустого грифа
-  if (ex && !warmDecided.current.has(ex.id)) {
-    warmDecided.current.set(ex.id, bar && doneOfEx === 0 && !ex.sets.some(isWarm) && weight >= 60);
-  }
-  const warm = ex && warmDecided.current.get(ex.id) && doneOfEx === 0 && !ex.sets.some(isWarm) ? warmupLadder(weight, 20) : [];
+  const warmNow = !!ex && bar && doneOfEx === 0 && !ex.sets.some(isWarm) && weight >= 60;
+  const warmOn = ex ? (warmShown[ex.id] ?? warmNow) : false;
+  // записываем в эффекте, а не в рендере (set в zustand во время рендера); до записи — то же значение на лету
+  useLayoutEffect(() => {
+    if (ex && !(ex.id in warmShown)) decideWarm(ex.id, warmNow);
+  }, [ex?.id, warmShown, warmNow]);
+  useLayoutEffect(() => {
+    for (const e of exs) if (!(e.id in planReps)) rememberPlan(e.id, planOf(e));
+  }, [exs, planReps]);
+  const warm = ex && warmOn && doneOfEx === 0 && !ex.sets.some(isWarm) ? warmupLadder(weight, 20) : [];
   const restSec = restEx?.restSeconds ?? REST_DEFAULT;
   // комментарий упражнения и заметка текущего подхода — под названием
   const setNote = cur?.note ?? null;
@@ -282,7 +294,8 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
 
   // вес на сегодня: по прошлому разу, двойная прогрессия — как «умная прогрессия» у Symmetry
   // подсказка веса — не для планки: там растут секунды, а не килограммы
-  const rec = ex?.prev && !timed
+  // и не для отжиманий своим весом: прошлый раз без веса — считать не от чего (вышло бы «0 кг»)
+  const rec = ex?.prev && ex.prev.weight > 0 && !timed
     ? recommendLoad({
       lastWeightKg: ex.prev.weight, lastReps: ex.prev.reps, lastRpe: null,
       targetReps: [plannedReps, plannedReps], daysSinceLast: null, readiness: null, level: 'intermediate',
@@ -305,6 +318,8 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
     if (!ex || recWeight == null) return;
     haptics.success();
     for (const s of ex.sets) if (!s.done && s.id && !isWarm(s)) setSetWeight(ex.id, s.id, recWeight);
+    // решение принято: совет не всплывёт, даже если потом поправить вес
+    touch(ex.id);
   }
   // вес на сегодня — строкой до первого подхода, только если он другой и не дальше 25 % от
   // поставленного: иначе это, скорее всего, другой снаряд (гантель против пары), а не прогрессия
@@ -312,11 +327,12 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
   // прошлому разу не показываем: она этого не знает, и выходило «легче — не восстановился»,
   // а ниже «Сегодня — 35 кг» при 32 в подходах (владелец 09.10.2026)
   const dayLighter = !!workout?.loadAdjust?.applied || lightDay;
-  // другие повторы — другой вес: 60 × 10 ничего не говорит про 15 повторов, там прав план
-  const sameReps = !!ex?.prev && Math.abs(ex.prev.reps - plannedReps) <= 2;
   // правил вес или повторы сам — совет молчит: карточка выпрыгивала под палец и сбивала второе «+» (№1)
-  const showRec = !!ex && !!curWork && !touched.has(ex.id) && !dayLighter && !deloadWeek && sameReps && doneOfEx === 0 && recWeight != null && curWork.weight > 0
-    && recWeight !== curWork.weight && Math.abs(recWeight - curWork.weight) / curWork.weight <= 0.25;
+  // условие целиком — domain/load-advice.ts (с тестами)
+  const showRec = !!ex && !!curWork && loadAdviceVisible({
+    recWeight, curWeight: curWork.weight, prevReps: ex.prev?.reps ?? null, plannedReps, doneOfEx,
+    dismissed: adviceOff.includes(ex.id), dayLighter: !!dayLighter, deload: !!deloadWeek,
+  });
 
   // совет после подхода («вес лёгкий» / «тяжеловат») — кнопкой, если впереди есть подход с весом
   const fbEx = fb ? exs.find((e) => e.id === fb.exId) : undefined;
@@ -410,13 +426,23 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
           const eDone = eWork.filter((st) => st.done).length;
           // план в заголовке — наибольшее плановое число повторов: правка повторов в первом подходе
           // не переписывает «4 × 8» в «4 × 9» (разбор 03.11.2026, №15)
-          // у сета без plannedReps план — число повторов, каким оно было, когда упражнение впервые легло на экран
-          if (!planAtStart.current.has(e.id)) planAtStart.current.set(e.id, Math.max(0, ...eWork.map((st) => st.plannedReps ?? st.reps)));
-          const planned = Math.max(planAtStart.current.get(e.id) ?? 0, ...eWork.map((st) => st.plannedReps ?? 0));
+          const planned = Math.max(planOf(e), ...eWork.map((st) => st.plannedReps ?? 0));
           const warmN = e.sets.length - eWork.length;
           const how = isTimed ? '' : [rirPlain(e.targetRpe ?? null), tempoWords(e.tempo)].filter(Boolean).join(' · ');
           return (
-            <article key={e.id} data-ex={e.id} style={{ ...card, padding: '12px 12px 6px' }}>
+            <article
+              key={e.id}
+              data-ex={e.id}
+              // касание по карточке другого упражнения делает его активным: так и пытались
+              // перейти к нему (журнал 04–09.11.2026: 15 касаний впустую у 4 человек)
+              data-activate={active ? undefined : ''}
+              onClick={active ? undefined : (ev) => {
+                if ((ev.target as Element).closest('button, a, input, label, textarea, select')) return;
+                haptics.selection();
+                setActiveId(e.id);
+              }}
+              style={{ ...card, padding: '12px 12px 6px', cursor: active ? undefined : 'pointer' }}
+            >
               {/* упражнение: техника миниатюрой, название, план; «⋯» — заменить, отдых, заметка */}
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <button
@@ -440,7 +466,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
                   </span>
                   <span style={{ display: 'block', margin: '2px 0 0', fontSize: 14, color: 'var(--text-mute)', lineHeight: 1.3 }}>
                     {eWork.length} × {isTimed ? fmtSeconds(planned) : planned}
-                    {e.prev && <> · в прошлый раз {isTimed ? fmtSeconds(e.prev.reps) : `${fmt(e.prev.weight)}×${e.prev.reps}`}</>}
+                    {e.prev && <> · в прошлый раз {isTimed ? fmtSeconds(e.prev.reps) : e.prev.weight > 0 ? `${fmt(e.prev.weight)}×${e.prev.reps}` : `${e.prev.reps} повт.`}</>}
                     {/* гантели — вес одной: так считает генератор, так пишем и мы (без этого пара против одной давала ложный рекорд) */}
                     {!isTimed && perHandLabel(e.name) ? ` · ${perHandLabel(e.name)}` : ''}
                   </span>

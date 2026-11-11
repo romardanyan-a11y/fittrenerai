@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { estimateMinutes, fitWorkout, timeBoxPlan, workoutPace } from './time-box.js';
+import { estimateMinutes, fitWorkout, timeBoxCut, timeBoxPlan, workoutPace } from './time-box.js';
 
 // Модель: подход = 15 с + 3 с на повтор; отдых между подходами; 60 с на переход к упражнению.
 // main 4×8, отдых 180: 4×39 + 3×180 + 60 = 756 с. acc 3×12, отдых 90: 3×51 + 2×90 + 60 = 393 с.
@@ -285,5 +285,62 @@ describe('timeBoxPlan', () => {
     const plan = timeBoxPlan([], 30);
     expect(plan.alreadyFits).toBe(true);
     expect(plan.minutesBefore).toBe(0);
+  });
+});
+
+describe('timeBoxCut', () => {
+  const st = (done: boolean, warmup = false) => ({ done, ...(warmup ? { warmup } : {}) });
+
+  it('считает только рабочие несделанные подходы, разминку — нет', () => {
+    expect(timeBoxCut([{ exerciseId: 'bench', sets: [st(false, true), st(false), st(false)] }])).toEqual([{ exerciseId: 'bench', sets: 2 }]);
+  });
+
+  it('упражнение целиком после частичного сжатия — сумма без двойного счёта', () => {
+    // сначала сняли 2 из 4 подходов, потом то, что осталось (2), ушло целиком
+    const cut = timeBoxCut([
+      { exerciseId: 'fly', sets: [st(false), st(false)] },
+      { exerciseId: 'fly', sets: [st(false), st(false)] },
+    ]);
+    expect(cut).toEqual([{ exerciseId: 'fly', sets: 4 }]);
+  });
+
+  it('одно упражнение в двух строках складывается, пустые не попадают', () => {
+    expect(timeBoxCut([
+      { exerciseId: 'a', sets: [st(false)] },
+      { exerciseId: 'b', sets: [st(false, true)] },
+      { exerciseId: 'a', sets: [st(false), st(false)] },
+    ])).toEqual([{ exerciseId: 'a', sets: 3 }]);
+  });
+
+  it('пустой и мусорный вход — пусто', () => {
+    expect(timeBoxCut([])).toEqual([]);
+    expect(timeBoxCut(null)).toEqual([]);
+    expect(timeBoxCut(undefined)).toEqual([]);
+    expect(timeBoxCut([null as never, { exerciseId: '', sets: [st(false)] }, { exerciseId: 'x', sets: null as never }])).toEqual([]);
+  });
+
+  it('сквозной: план сжатия → снятое → сводка; итог равен setsBefore − setsAfter', () => {
+    type Row = { id: string; exerciseId: string; role?: string; restSeconds: number; sets: Array<{ done: boolean; reps: number; warmup?: boolean }> };
+    const mk = (id: string, n: number, role: string, rest: number, done = 0, warm = 0): Row => ({
+      id, exerciseId: `cat_${id}`, role, restSeconds: rest,
+      sets: [
+        ...Array.from({ length: warm }, () => ({ done: false, reps: 10, warmup: true })),
+        ...Array.from({ length: n }, (_, i) => ({ done: i < done, reps: 8 })),
+      ],
+    });
+    let rows: Row[] = [mk('m1', 4, 'main', 180, 1, 2), mk('m2', 4, 'main', 180), mk('a1', 4, 'accessory', 90), mk('a2', 3, 'accessory', 90)];
+    const plan = timeBoxPlan(rows, 30);
+    expect(plan.unchanged).toBe(false);
+    // как applyTimeBox: снятое целиком — то, что осталось у упражнения; снятые подходы — по номерам
+    const removed: Array<{ exerciseId: string; sets: Row['sets'] }> = [];
+    rows = rows.flatMap((r) => {
+      if (plan.removedExercises.includes(r.id)) { removed.push({ exerciseId: r.exerciseId, sets: r.sets }); return []; }
+      const drop = new Set(plan.removedSets[r.id] ?? []);
+      if (drop.size) removed.push({ exerciseId: r.exerciseId, sets: r.sets.filter((_, i) => drop.has(i)) });
+      return [{ ...r, sets: r.sets.filter((_, i) => !drop.has(i)) }];
+    });
+    const total = timeBoxCut(removed).reduce((a, r) => a + r.sets, 0);
+    expect(total).toBeGreaterThan(0);
+    expect(total).toBe(plan.setsBefore - plan.setsAfter);
   });
 });

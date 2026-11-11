@@ -164,6 +164,12 @@ function installFrictionWatch(): () => void {
         track('rage_tap', { path: cur.path, label: el ? labelOf(el) : card ? cardTitle(card) : 'фон', panel: useOverlay.getState().open ?? null });
       }
     }
+    // карточка, которая сама отвечает на касание (упражнение в ленте) — не «мимо»
+    if (!el && target?.closest?.('[data-activate]')) {
+      const c = target.closest('[data-activate]')!;
+      track('tap', { path: cur.path, label: `карточка: ${cardTitle(c)}`, panel: useOverlay.getState().open ?? null });
+      return;
+    }
     if (!el) {
       // касание мимо кнопок по карточке — «думал, что это кнопка»
       if (card) track('dead_tap', { path: cur.path, label: cardTitle(card) });
