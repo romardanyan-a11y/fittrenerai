@@ -86,3 +86,12 @@ export function benchVerdict({ bw, weight, reps }: BenchInput): string {
   }
   return `${head}\n${where}\n\n${table}\nцифры по таблице StrengthLog, журналы 17 тысяч мужчин`;
 }
+
+/** Какой бесплатный файл подходит: ниже «среднего» — low, «средний» — mid, «сильный» и «элита» — high (11.11.2026). */
+export function benchTier({ bw, weight, reps }: BenchInput): 'low' | 'mid' | 'high' {
+  const max = oneRepMax(weight, reps);
+  const st = benchStandards(bw);
+  if (max >= st[3]!) return 'high';
+  if (max >= st[2]!) return 'mid';
+  return 'low';
+}

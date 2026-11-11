@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { prisma } from '@fit/db';
 import { TG_API, TG_TIMEOUT_MS, tgCall, botUsername } from './telegram-bot.js';
 import { adminIds } from './analytics.js';
-import { benchVerdict, parseBench } from './baza-level.js';
+import { benchTier, benchVerdict, parseBench } from './baza-level.js';
 
 /**
  * Воронка «БАЗА» (09.11.2026, владелец: «надо всю воронку продумать, как у топовых фитнес-блогеров»).
@@ -193,7 +193,7 @@ async function sendPdf(chatId: string | number) {
 
 interface TgUser { id: number; first_name?: string; username?: string }
 interface Update {
-  message?: { chat?: { id: number }; from?: TgUser; text?: string; document?: { file_id: string; file_name?: string } };
+  message?: { chat?: { id: number }; from?: TgUser; text?: string; caption?: string; document?: { file_id: string; file_name?: string } };
   callback_query?: { id: string; from: TgUser; data?: string; message?: { message_id: number; chat: { id: number } } };
   my_chat_member?: { from: TgUser; new_chat_member?: { status?: string } };
 }
@@ -218,7 +218,7 @@ async function sendBook(chatId: number, lead: { id: string; wantsBookAt: Date | 
   }
 }
 
-async function onStart(chatId: number, from: TgUser, text: string) {
+async function onStart(chatId: number, from: TgUser, text: string, skipPdf = false) {
   const existing = await prisma.bazaLead.findUnique({ where: { tgId: String(from.id) } });
   const wantsBook = startWantsBook(text);
   if (existing) {
@@ -228,7 +228,8 @@ async function onStart(chatId: number, from: TgUser, text: string) {
     else await sendPdf(chatId);
     return;
   }
-  await sendPdf(chatId);
+  // пришёл с «вес и жим» и уже получил файл под свой уровень — второй файл сразу не шлём
+  if (!skipPdf) await sendPdf(chatId);
   const now = new Date();
   const lead = await prisma.bazaLead.create({ data: {
     tgId: String(from.id), firstName: from.first_name ?? null, username: from.username ?? null,
@@ -294,20 +295,31 @@ async function onCallback(q: NonNullable<Update['callback_query']>) {
   await answer('Кнопка устарела');
 }
 
-async function replyLevel(chatId: number, text: string, whoText: string): Promise<boolean> {
+const LEVEL_NAME = { low: 'ниже среднего', mid: 'средний', high: 'сильный' } as const;
+const LEVEL_FILE_TEXT = {
+  low: 'держи файл под твой уровень 📘\nпрограмма на жим на 6 недель: как собрать вес, техника, еда',
+  mid: 'держи файл под твой уровень 📘\nпочему жим встал и программа на 8 недель, чтобы его сдвинуть',
+  high: 'держи файл под твой уровень 📘',
+} as const;
+
+/** Ответ уровнем и файл под этот уровень (если Рома его прислал). 'file' — файл ушёл, 'level' — только уровень. */
+async function replyLevel(chatId: number, text: string, whoText: string): Promise<false | 'level' | 'file'> {
   const input = parseBench(text);
   if (!input) return false;
   await say(chatId, `${benchVerdict(input)}\n\nчтобы видеть, как растешь, записывай подходы. я это делаю в Setly, своем приложении`, { inline_keyboard: [[setlyButton()]] });
-  await tellRoma(`📊 ${whoText} прислал вес и жим: «${text.slice(0, 200)}» — бот ответил уровнем`);
-  return true;
+  const tier = benchTier(input);
+  const fileId = await setting(`pdf_level_${tier}`);
+  const sent = fileId ? (await call('sendDocument', { chat_id: chatId, document: fileId, caption: LEVEL_FILE_TEXT[tier] })).ok : false;
+  await tellRoma(`📊 ${whoText} прислал вес и жим: «${text.slice(0, 200)}» — бот ответил уровнем${sent ? ` и файлом «${LEVEL_NAME[tier]}»` : ''}`);
+  return sent ? 'file' : 'level';
 }
 
 async function onText(chatId: number, from: TgUser, text: string) {
   const lead = await prisma.bazaLead.findUnique({ where: { tgId: String(from.id) } });
   if (!lead) {
     // первым сообщением прислал «вес и жим» — сначала ответ, потом БАЗА и вопросы
-    await replyLevel(chatId, text, `${from.first_name ?? 'новый'}${from.username ? ` @${from.username}` : ''} (id ${from.id})`);
-    await onStart(chatId, from, '/start');
+    const got = await replyLevel(chatId, text, `${from.first_name ?? 'новый'}${from.username ? ` @${from.username}` : ''} (id ${from.id})`);
+    await onStart(chatId, from, '/start', got === 'file');
     return;
   }
   if (lead.coachStage === 'q1') {
@@ -333,8 +345,15 @@ async function onText(chatId: number, from: TgUser, text: string) {
 /** Команды Ромы в чате с этим ботом. */
 async function onOwner(chatId: number, msg: NonNullable<Update['message']>): Promise<boolean> {
   if (msg.document) {
-    await prisma.bazaSetting.upsert({ where: { key: 'pdf_file_id' }, create: { key: 'pdf_file_id', value: msg.document.file_id }, update: { value: msg.document.file_id } });
-    await say(chatId, `запомнил: теперь новым людям уходит этот файл (${msg.document.file_name ?? 'PDF'})`);
+    // подпись «новичок» / «средний» / «сильный» — файл по уровню жима; без подписи — файл БАЗЫ
+    const cap = (msg.caption ?? '').toLowerCase();
+    const tier = /нович/.test(cap) ? 'low' : /средн/.test(cap) ? 'mid' : /сильн/.test(cap) ? 'high' : null;
+    const key = tier ? `pdf_level_${tier}` : 'pdf_file_id';
+    await prisma.bazaSetting.upsert({ where: { key }, create: { key, value: msg.document.file_id }, update: { value: msg.document.file_id } });
+    await say(chatId, tier
+      ? `запомнил: этот файл (${msg.document.file_name ?? 'PDF'}) уходит тем, у кого уровень «${LEVEL_NAME[tier]}»`
+      : `запомнил: теперь новым людям уходит этот файл (${msg.document.file_name ?? 'PDF'})
+файл по уровню жима пришли с подписью: новичок, средний или сильный`);
     return true;
   }
   const text = msg.text ?? '';
