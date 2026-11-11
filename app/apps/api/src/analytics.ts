@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { prisma } from '@fit/db';
 import { SELF_TENANT, APP_NAME } from '@fit/shared';
 import { ok, fail, ctx } from './http.js';
-import { tgCall, onBotStart, appUrl, openAppKeyboard, verifyInitData } from './telegram-bot.js';
+import { tgCall, onBotStart, appUrl, openAppKeyboard, verifyInitData, rememberFork } from './telegram-bot.js';
 import { findOrCreateTelegramUser } from './auth.js';
 import { localDate, localHour, TZ } from './time.js';
 
@@ -508,6 +508,10 @@ export function registerAnalytics(app: FastifyInstance) {
         props: { ...(e.props ?? {}), role: c.role },
       })),
     });
+    // открыл через зеркало — основной ему не открывается: дальше кнопки бота ведут через развилку
+    if (body.events.some((e) => e.name === 'session_start' && (e.props as Record<string, unknown> | undefined)?.path === 'mirror')) {
+      void rememberFork(c.userId).catch(() => undefined);
+    }
     return ok({ saved: body.events.length });
   });
 
@@ -600,6 +604,8 @@ export function registerAnalytics(app: FastifyInstance) {
     const user = v ? await prisma.user.findUnique({ where: { telegramUserId: String(v.user.id) }, select: { id: true } }) : null;
     const { initData: _skip, ...props } = p.data;
     track('signin_unreachable', { userId: user?.id ?? null, props: { ...props, via: props.path, reported: req.headers['cf-worker'] ? 'mirror' : 'main' } });
+    // не дозвался до основного (отчёт пришёл через зеркало) — то же, что вход через зеркало
+    if (user && props.path === 'main') void rememberFork(user.id).catch(() => undefined);
     return ok({ ok: true });
   });
 

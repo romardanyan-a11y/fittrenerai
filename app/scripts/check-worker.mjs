@@ -61,21 +61,30 @@ else {
   const mainUp = await serve(8961, (req, res) => { if (req.url.startsWith('/api/health')) { res.writeHead(200); return res.end('{}'); } page200('<p>main</p>')(req, res); });
   const mirror = await serve(8962, page200('<p>mirror</p>'));
   // старый адрес: развилка из воркера, «основной» — живой (8961) или мёртвый (8969, никто не слушает)
-  const entry = (mainOrigin) => serve(mainOrigin.endsWith('8961') ? 8963 : 8964, async (req, res) => {
+  // «висит»: соединение принимает, но не отвечает — как сеть, которая режет путь в Москву
+  const hang = await serve(8968, () => { /* молчим */ });
+  const entry = (mainOrigin) => serve({ '8961': 8963, '8969': 8964, '8968': 8965 }[mainOrigin.slice(-4)], async (req, res) => {
     const r = await w.fetch(new Request('http://127.0.0.1' + req.url, { headers: { Accept: 'text/html' } }), { NEW_ORIGIN: mainOrigin, MIRROR_ORIGIN: 'http://127.0.0.1:8962' });
     res.writeHead(r.status, Object.fromEntries(r.headers)); res.end(await r.text());
   });
   const e1 = await entry('http://127.0.0.1:8961');
   const e2 = await entry('http://127.0.0.1:8969');
+  const e3 = await entry('http://127.0.0.1:8968');
   const browser = await chromium.launch(process.env.PLAYWRIGHT_CHROMIUM ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM } : {});
   const hash = '#tgWebAppData=user%3D1%26hash%3Dx&tgWebAppVersion=8.0';
-  const land = async (port) => { const p = await browser.newPage(); await p.goto(`http://127.0.0.1:${port}/me?week=1${hash}`); await p.waitForTimeout(5000); const u = p.url(); await p.close(); return u; };
+  const ctxB = await browser.newContext();
+  const land = async (port, wait = 5000) => { const p = await ctxB.newPage(); await p.goto(`http://127.0.0.1:${port}/me?week=1${hash}`); await p.waitForTimeout(wait); const u = p.url(); await p.close(); return u; };
   const u1 = await land(8963);
   ok('основной отвечает — туда, без alt', u1 === `http://127.0.0.1:8961/me?week=1${hash}`, u1);
   const u2 = await land(8964);
   ok('основной молчит — в зеркало с alt=1, данные входа на месте', u2 === `http://127.0.0.1:8962/me?week=1&alt=1${hash}`, u2);
+  const toMirror = `http://127.0.0.1:8962/me?week=1&alt=1${hash}`;
+  const u3 = await land(8965, 4500);
+  ok('основной висит — через 3,5 с в зеркало', u3 === toMirror, u3);
+  const u4 = await land(8965, 700);
+  ok('второе открытие — сразу в зеркало, без ожидания', u4 === toMirror, u4);
   await browser.close();
-  for (const s of [mainUp, mirror, e1, e2]) s.close();
+  for (const s of [mainUp, mirror, e1, e2, e3, hang]) { s.closeAllConnections?.(); s.close(); }
 }
 console.log(bad ? `\nПроблем: ${bad}` : '\nВоркер работает как задумано.');
 process.exit(bad ? 1 : 0);

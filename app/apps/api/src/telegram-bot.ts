@@ -102,6 +102,66 @@ export function openAppKeyboard(text: string, path = '/', base?: string) {
   return { inline_keyboard: [[{ text, web_app: { url } }]] };
 }
 
+/**
+ * Свой вход тем, кого сеть не пускает в Москву (11.11.2026, владелец: «не открывается ни без впна, ни с ним»).
+ * Кнопки бота ведут на setlyfit.ru напрямую: из России без VPN так надёжнее всего (Cloudflare там режут).
+ * Но если сеть человека (VPN, страна) не пускает к серверу в Москве, страница не начинает грузиться,
+ * и приложению нечем помочь — оно просто не приехало. Такого человека сервер узнаёт по тому, что тот
+ * пришёл через зеркало или не дозвался до основного (rememberFork), и дальше его кнопки — меню и
+ * под сообщениями — ведут через развилку (worker.js, smartEntry): отвечает основной — туда, нет — в зеркало.
+ * Только на рабочем (APP_URL = setlyfit.ru) или если FORK_URL задан явно.
+ */
+export const FORK_URL = (process.env.FORK_URL ?? (APP_URL.replace(/\/$/, '') === 'https://setlyfit.ru' ? 'https://fittrenerai1.romardanyan.workers.dev' : '')).replace(/\/$/, '');
+const FORK_FLAG = 'srv.entry';
+const forkCache = new Map<string, { fork: boolean; at: number }>();
+
+async function prefersFork(chatId: string): Promise<boolean> {
+  if (!FORK_URL) return false;
+  const hit = forkCache.get(chatId);
+  if (hit && Date.now() - hit.at < 10 * 60_000) return hit.fork;
+  const u = await prisma.user.findUnique({ where: { telegramUserId: chatId }, select: { uiFlags: true } }).catch(() => null);
+  const fork = ((u?.uiFlags ?? {}) as Record<string, unknown>)[FORK_FLAG] === 'fork';
+  if (forkCache.size > 5000) forkCache.clear();
+  forkCache.set(chatId, { fork, at: Date.now() });
+  return fork;
+}
+
+/** web_app-кнопки на основной адрес → тот же экран через развилку. Остальные кнопки не трогаем. */
+export function viaFork(markup: unknown): unknown {
+  const base = APP_URL.replace(/\/$/, '');
+  if (!FORK_URL || !base) return markup;
+  const walk = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(walk);
+    if (!v || typeof v !== 'object') return v;
+    const o = v as Record<string, unknown>;
+    const wa = o.web_app as { url?: unknown } | undefined;
+    if (wa && typeof wa.url === 'string') {
+      const u = wa.url;
+      const ours = u === base || u.startsWith(base + '/') || u.startsWith(base + '?');
+      return ours ? { ...o, web_app: { ...wa, url: FORK_URL + u.slice(base.length) } } : o;
+    }
+    return Object.fromEntries(Object.entries(o).map(([k, x]) => [k, walk(x)]));
+  };
+  return walk(markup);
+}
+
+/**
+ * Человек открыл приложение через зеркало или не дозвался до основного — запоминаем (User.uiFlags) и
+ * ставим ему личную кнопку меню на развилку. Один раз: дальше ничего не меняется и сообщений нет.
+ */
+export async function rememberFork(userId: string): Promise<void> {
+  if (!FORK_URL) return;
+  const u = await prisma.user.findUnique({ where: { id: userId }, select: { telegramUserId: true, uiFlags: true } });
+  if (!u?.telegramUserId) return;
+  const flags = (u.uiFlags ?? {}) as Record<string, unknown>;
+  if (flags[FORK_FLAG] === 'fork') return;
+  await prisma.user.update({ where: { id: userId }, data: { uiFlags: { ...flags, [FORK_FLAG]: 'fork' } as Record<string, string> } });
+  forkCache.set(u.telegramUserId, { fork: true, at: Date.now() });
+  const chatId = Number(u.telegramUserId);
+  if (!Number.isSafeInteger(chatId) || chatId <= 0) return;
+  await tgCall('setChatMenuButton', { chat_id: chatId, menu_button: { type: 'web_app', text: 'Открыть', web_app: { url: FORK_URL } } }).catch(() => undefined);
+}
+
 /* ---- Кнопки под сообщениями бота («Приду», «Я оплатил», «Подтвердить оплату») ----
  *
  * Нажатие приходит в вебхук как callback_query с data вида «префикс:id». Модули
@@ -571,6 +631,10 @@ export async function setupTelegramWebhook(log: (msg: string) => void): Promise<
 }
 
 async function callBot(bot: Bot, method: string, body: Record<string, unknown>) {
+  // кому основной адрес не открывается — кнопки «открыть» в его чате через развилку (rememberFork)
+  if (FORK_URL && body.reply_markup && typeof body.reply_markup === 'object' && Number(body.chat_id) > 0 && (await prefersFork(String(body.chat_id)))) {
+    body = { ...body, reply_markup: viaFork(body.reply_markup) };
+  }
   const res = await fetch(`${TG_API}/bot${bot.token}/${method}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
