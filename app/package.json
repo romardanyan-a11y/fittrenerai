@@ -20,6 +20,7 @@
     "check:security-flows": "pnpm --filter @fit/api exec tsx scripts/check-security-flows.ts",
     "check:server": "pnpm --filter @fit/api exec tsx scripts/check-server.ts",
     "check:access": "pnpm --filter @fit/api exec tsx scripts/check-client-access.ts",
+    "check:mcp": "pnpm --filter @fit/api exec tsx scripts/check-mcp.ts",
     "check:account": "pnpm --filter @fit/api exec tsx scripts/check-account.ts",
     "check:connect": "pnpm --filter @fit/api exec tsx scripts/check-connect.ts",
     "check:schedule-life": "pnpm --filter @fit/api exec tsx scripts/check-schedule-life.ts",

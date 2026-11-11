@@ -29,6 +29,9 @@ function proxy(request, origin, url) {
   const r = new Request(origin + url.pathname + url.search, request);
   const ip = request.headers.get('CF-Connecting-IP');
   if (ip) r.headers.set('X-Forwarded-For', ip);
+  // адрес зеркала — серверу: Setly для Claude (mcp-oauth.ts) пишет в описании входа тот адрес,
+  // по которому его подключили, иначе Claude, подключённый через зеркало, ушёл бы на прямой
+  r.headers.set('X-Forwarded-Host', url.host);
   // хешированная сборка не меняется — держим на краю Cloudflare, чтобы не гонять её из Москвы
   if (url.pathname.startsWith('/assets/')) return fetch(r, { cf: { cacheEverything: true, cacheTtl: 31536000 } });
   return fetch(r);

@@ -18,6 +18,7 @@ import { installClientGate } from './client-gate.js';
 import { installSecurityHeaders, installErrorHandler, trustProxyOption } from './security.js';
 import { registerAnalytics, track, setSourceOnce, sourceFrom } from './analytics.js';
 import { registerWebLogin } from './web-login.js';
+import { registerMcp } from './mcp.js';
 import {
   parseTextAI, generateAI, generateDeterministic, generateWeekAI, generateNutritionAI, aiLive, type GenerateContext,
 } from './ai.js';
@@ -279,6 +280,8 @@ async function telegramSession(o: {
 
 // вход на сайт через бота — та же сессия, что из Telegram
 registerWebLogin(app, telegramSession);
+// Setly в Claude: MCP-сервер и вход для него через бота (mcp.ts, mcp-oauth.ts)
+registerMcp(app);
 
 /**
  * Сохранённая сессия сайта: приложение вне Telegram держит токен у себя и при запуске
