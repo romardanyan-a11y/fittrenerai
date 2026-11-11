@@ -98,8 +98,46 @@ function flexHalf(el: SVGGElement, side: -1 | 1, angle: number, delay: number) {
   } catch { /* нет анимаций — гриф просто не прогнётся */ }
 }
 
-export function LoadedBar({ weightKg, caption }: { weightKg: number; caption?: boolean }) {
+/** Блины лотка — от тяжёлого к лёгкому, как стоят на стойке. */
+export const TRAY_KG = [25, 20, 15, 10, 5, 2.5, 1.25] as const;
+// надпись на блине: на жёлтом, светлом 5 и сером 2,5 белое не читается
+const TRAY_INK: Record<string, string> = { '15': 'var(--yellow-ink, #3a2600)', '5': '#171819', '2.5': '#171819' };
+
+/**
+ * Лоток блинов под грифом (направление «Тренировка жестами», 10.11.2026): вес штанги набирают так же,
+ * как в зале, — вешают пару блинов. Касание блина лотка вешает пару, касание грифа снимает внешнюю.
+ * Шкала «−/+» под полем остаётся: для гантелей, тренажёров и точной правки.
+ */
+export function PlateTray({ onAdd }: { onAdd: (kg: number) => void }) {
+  return (
+    <div className="plate-tray" role="group" aria-label="Повесить пару блинов">
+      {TRAY_KG.map((kg) => {
+        const p = PLATE[String(kg)] ?? FALLBACK;
+        return (
+          <button
+            key={kg}
+            type="button"
+            className="plate-tray-btn"
+            onClick={() => onAdd(kg)}
+            aria-label={`Повесить по ${fmt(kg)} кг с каждой стороны`}
+          >
+            <span
+              className="plate-tray-disc"
+              style={{ background: p.color, color: TRAY_INK[String(kg)] ?? '#fff', height: `${Math.round(22 + (p.h / 56) * 22)}px` }}
+            >
+              {fmt(kg)}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function LoadedBar({ weightKg, caption, onRemoveOuter }: { weightKg: number; caption?: boolean; onRemoveOuter?: () => void }) {
   const plates = barPlates(weightKg);
+  // с лотком пустой гриф — тоже состояние: первый блин на него вешается, последний с него съезжает
+  const live = !!onRemoveOuter;
   const path = plates?.join('+') ?? '';
   const slots = useMemo(() => (plates ? slotsFor(plates) : []), [path]);
   const prev = useRef<Slot[] | null>(null);
@@ -115,7 +153,7 @@ export function LoadedBar({ weightKg, caption }: { weightKg: number; caption?: b
     setSeen(slots);
     const nowKeys = new Set(slots.map((s) => s.key));
     returning.current = new Set(ghosts.filter((g) => nowKeys.has(g.key)).map((g) => g.key));
-    if (!slots.length || !seen.length || prefersReducedMotion()) {
+    if ((!live && (!slots.length || !seen.length)) || prefersReducedMotion()) {
       if (ghosts.length) setGhosts([]);
     } else {
       const removed = seen.filter((s) => !nowKeys.has(s.key));
@@ -135,8 +173,8 @@ export function LoadedBar({ weightKg, caption }: { weightKg: number; caption?: b
   useLayoutEffect(() => {
     const before = prev.current;
     // первое появление грифа ничего не вешает: он просто стоит; пустой гриф — новое первое появление
-    prev.current = slots.length ? slots : null;
-    if (!before || !slots.length || prefersReducedMotion()) return;
+    prev.current = slots.length || live ? slots : null;
+    if (!before || (!slots.length && !live) || prefersReducedMotion()) return;
     const nowKeys = new Set(slots.map((s) => s.key));
     const wasKeys = new Set(before.map((s) => s.key));
     const added = slots.filter((s) => !wasKeys.has(s.key));
@@ -193,8 +231,12 @@ export function LoadedBar({ weightKg, caption }: { weightKg: number; caption?: b
     }
   }, [slots]);
 
-  if (!plates) return null;
-  const text = `${fmt(weightKg)} кг: на сторону ${plates.map(fmt).join(' + ')}, гриф 20`;
+  // с лотком пустой гриф тоже рисуем: на него вешают первый блин
+  if (!plates && !onRemoveOuter) return null;
+  const text = plates
+    ? `${fmt(weightKg)} кг: на сторону ${plates.map(fmt).join(' + ')}, гриф 20`
+    : 'Пустой гриф, 20 кг';
+  const outer = plates?.[plates.length - 1];
   const liveKeys = new Set(slots.map((s) => s.key));
   const drawn: Array<Slot & { leaving?: boolean }> = [
     ...slots,
@@ -202,7 +244,26 @@ export function LoadedBar({ weightKg, caption }: { weightKg: number; caption?: b
   ];
   return (
     <div className="loaded-bar">
-      <svg ref={svg} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={text}>
+      {onRemoveOuter ? (
+        <button
+          type="button"
+          className="loaded-bar-tap"
+          onClick={outer ? onRemoveOuter : undefined}
+          aria-disabled={!outer}
+          aria-label={outer ? `${text}. Снять внешние блины по ${fmt(outer)} кг` : text}
+        >
+          {bar()}
+        </button>
+      ) : bar()}
+      {caption && plates && (
+        <div className="loaded-bar-cap"><b>{plates.map(fmt).join(' + ')}</b> на сторону · гриф 20</div>
+      )}
+    </div>
+  );
+
+  function bar() {
+    return (
+      <svg ref={svg} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={onRemoveOuter ? undefined : text} aria-hidden={onRemoveOuter ? true : undefined}>
         {/* гриф целиком, его концы спрятаны во втулках: прогиб в полградуса он не выдаёт, а шва посередине нет */}
         <rect x={SLEEVE_FROM} y={MID - 1.5} width={W - SLEEVE_FROM * 2} height={3} rx={1.5} className="lb-shaft" />
         {/* половины порознь: гнётся от середины — втулка и блины на ней */}
@@ -225,9 +286,6 @@ export function LoadedBar({ weightKg, caption }: { weightKg: number; caption?: b
           </g>
         ))}
       </svg>
-      {caption && (
-        <div className="loaded-bar-cap"><b>{plates.map(fmt).join(' + ')}</b> на сторону · гриф 20</div>
-      )}
-    </div>
-  );
+    );
+  }
 }

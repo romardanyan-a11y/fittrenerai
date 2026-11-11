@@ -940,6 +940,107 @@ button.air-ring-cell:active {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+/* гриф, который снимает внешнюю пару по касанию, и лоток блинов под ним (10.11.2026) */
+.loaded-bar-tap {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.loaded-bar-tap[aria-disabled='true'] { cursor: default; }
+.plate-tray {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 2px;
+}
+.plate-tray-btn {
+  height: 48px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: var(--surface);
+  display: grid;
+  place-items: center;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform .18s var(--ease-quick, ease-out);
+}
+.plate-tray-btn:active { transform: scale(.94); }
+.plate-tray-disc {
+  display: grid;
+  place-items: center;
+  width: 78%;
+  max-width: 34px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.02em;
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .14);
+}
+.plate-tray-hint {
+  font-size: 13px;
+  color: var(--text-mute);
+  text-align: center;
+}
+@media (prefers-reduced-motion: reduce) {
+  .plate-tray-btn { transition: none; }
+}
+.set-swipe {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  max-width: 100%;
+  border-radius: 999px;
+  background: var(--tint-green);
+  color: var(--c-green-text);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-right: 13px;
+  box-sizing: border-box;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 15px;
+  font-weight: 650;
+  z-index: 2;
+  pointer-events: none;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .12);
+  transition: background .16s, color .16s;
+}
+.set-swipe.armed {
+  background: var(--plate-green);
+  color: #fff;
+}
+.set-swipe.back {
+  opacity: 0;
+  transition: width .2s var(--ease-out), opacity .2s var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .set-swipe.back { transition: none; }
+}
+/* текст только для диктора: на экране его нет */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
 .wx-note-btn.has::before {
   content: none;
 }
