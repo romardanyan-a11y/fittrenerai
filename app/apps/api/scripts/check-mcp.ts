@@ -217,15 +217,139 @@ try {
   check('день тренера', !today.isError, today.text.slice(0, 300));
   const progress = await call('exercise_progress', { clientId: anna.id });
   check('прогресс по упражнениям', !progress.isError, progress.text.slice(0, 300));
+
+  /* ------------------------------ вторая пачка (mcp-tools-more.ts) ------------------------------ */
+  console.log('Программа целиком');
+  const cat = await call('program_catalog', {});
+  check('каталог программ', !cat.isError && cat.text.includes('fullbody_novice') && cat.text.includes('rost_b1'), cat.text.slice(0, 200));
+  const boris = await prisma.client.create({ data: { tenantId: owner.tenant.id, coachId: owner.coach.id, fullName: 'Борис MCP' } });
+  const created = await call('program_create', { clientId: boris.id, source: 'template', key: 'fullbody_novice' });
+  check('программа из шаблона', !created.isError && (await prisma.clientProgram.count({ where: { clientId: boris.id } })) === 1, created.text.slice(0, 300));
+  const gen = await call('program_generate', { clientId: boris.id, weeks: 4, daysPerWeek: 3, note: 'без становой' });
+  const draftId = (gen.data as { draftId?: string })?.draftId;
+  check('ИИ-программа — черновик, программа не тронута', !gen.isError && draftId && (await prisma.clientProgram.findFirstOrThrow({ where: { clientId: boris.id } })).templateKey === 'fullbody_novice', gen.text.slice(0, 300));
+  const savedDraft = await call('program_save_draft', { draftId: draftId! });
+  check('черновик сохранён', !savedDraft.isError && (await prisma.clientProgram.findFirstOrThrow({ where: { clientId: boris.id } })).templateKey !== 'fullbody_novice', savedDraft.text);
+  const twice = await call('program_save_draft', { draftId: draftId! });
+  check('черновик второй раз не сохранить', twice.isError);
+  const sched = await call('program_schedule', { clientId: boris.id, weekdays: [1, 3, 5], time: '19:00' });
+  check('расписание программы', !sched.isError && ((sched.data as { created?: number })?.created ?? 0) > 0, sched.text);
+  const adapt = await call('program_adapt', { clientId: boris.id, weekdays: [2, 4, 6], optionalDays: [], time: '18:00', apply: false });
+  check('подстроить: показ без изменений', !adapt.isError, adapt.text.slice(0, 300));
+  const unsched = await call('program_schedule', { clientId: boris.id, clear: true });
+  check('расписание снято', !unsched.isError && (await prisma.workout.count({ where: { clientId: boris.id, status: 'planned' } })) === 0, unsched.text);
+  const copy = await call('program_copy', { fromClientId: anna.id, toClientId: boris.id });
+  check('копия программы другому', !copy.isError && (await prisma.clientProgram.findFirstOrThrow({ where: { clientId: boris.id } })).title === 'Проверка', copy.text);
+  const copyOut = await call('program_copy', { fromClientId: anna.id, toClientId: stranger.id });
+  check('чужому клиенту не скопировать', copyOut.isError);
+  const tpl = await call('program_copy', { fromClientId: anna.id, saveAsTemplate: 'Шаблон MCP' });
+  check('шаблон тренера', !tpl.isError && (await call('program_catalog', {})).text.includes('Шаблон MCP'), tpl.text);
+
+  console.log('Клиенты');
+  const newbie = await call('client_create', { fullName: 'Вера MCP', primaryGoal: 'похудеть', heightCm: 168, currentWeightKg: 70 });
+  const veraId = (newbie.data as { id?: string })?.id;
+  const vera = veraId ? await prisma.client.findUnique({ where: { id: veraId } }) : null;
+  check('новый клиент с ростом', !newbie.isError && vera && Number(vera.heightCm) === 168, newbie.text);
+  const upd = await call('client_update', { clientId: anna.id, primaryGoal: 'сила', currentWeightKg: 61.5 });
+  check('карточка изменена', !upd.isError && (await prisma.client.findUniqueOrThrow({ where: { id: anna.id } })).primaryGoal === 'сила', upd.text.slice(0, 200));
+  const knee = await call('client_constraints', { clientId: anna.id, add: { type: 'injury', bodyPart: 'колено', description: 'не грузить глубокий присед' } });
+  const kneeId = ((knee.data as Array<{ id: string }>) ?? [])[0]?.id;
+  check('травма добавлена', !knee.isError && kneeId, knee.text);
+  const foreignC = await prisma.clientConstraint.create({ data: { tenantId: other.tenant.id, clientId: stranger.id, type: 'note', description: 'чужое' } });
+  const delForeign = await call('client_constraints', { clientId: anna.id, removeId: foreignC.id });
+  check('чужое ограничение не снять', delForeign.isError && (await prisma.clientConstraint.findUniqueOrThrow({ where: { id: foreignC.id } })).active);
+  const kneeOff = await call('client_constraints', { clientId: anna.id, removeId: kneeId! });
+  check('травма снята', !kneeOff.isError && !kneeOff.text.includes('колено'), kneeOff.text);
+  await call('client_notes', { clientId: anna.id, text: 'Любит утро' });
+  const notes = await call('client_notes', { clientId: anna.id });
+  check('заметки', !notes.isError && notes.text.includes('Любит утро'), notes.text);
+  const pause = await call('client_pause', { clientId: anna.id, reason: 'sick', days: 3 });
+  const unpause = await call('client_pause', { clientId: anna.id, end: true });
+  check('пауза и снятие', !pause.isError && !unpause.isError, pause.text + unpause.text);
+
+  console.log('Тело');
+  const logged = await call('body_log', { clientId: anna.id, weightKg: 60.8, waistCm: 68 });
+  const body = await call('body_get', { clientId: anna.id });
+  check('вес и замеры', !logged.isError && body.text.includes('60.8'), body.text.slice(0, 300));
+  const ci = await call('checkin_log', { clientId: anna.id, sleep: 4, muscles: 3, energy: 5 });
+  check('самочувствие', !ci.isError && (await prisma.dailyCheckIn.count({ where: { clientId: anna.id } })) === 1, ci.text);
+
+  console.log('Тренировки');
+  const done = await prisma.workout.create({
+    data: { tenantId: owner.tenant.id, clientId: anna.id, coachId: owner.coach.id, title: 'Проверка правки', status: 'completed', startedAt: new Date(Date.now() - 7200_000), completedAt: new Date(Date.now() - 3600_000) },
+  });
+  const mkEx = async (exerciseId: string, orderIndex: number, w: number) => {
+    const we = await prisma.workoutExercise.create({ data: { tenantId: owner.tenant.id, workoutId: done.id, exerciseId, orderIndex } });
+    for (const i of [1, 2]) await prisma.workoutSet.create({ data: { tenantId: owner.tenant.id, workoutExerciseId: we.id, setIndex: i, setType: 'working', actualWeightKg: w, actualReps: 8, completed: true } });
+    return we;
+  };
+  const weB = await mkEx(bench.id, 1, 50);
+  await mkEx(row.id, 2, 40);
+  const wg = await call('workout_get', { workoutId: done.id });
+  check('тренировка подробно', !wg.isError && wg.text.includes('setId') && wg.text.includes('50 × 8'), wg.text.slice(0, 300));
+  const target = await prisma.workoutSet.findFirstOrThrow({ where: { workoutExerciseId: weB.id, setIndex: 2 } });
+  const fix = await call('workout_fix_set', { workoutId: done.id, setId: target.id, weightKg: 52.5 });
+  const sets = await prisma.workoutSet.findMany({ where: { workoutExercise: { workoutId: done.id } }, orderBy: [{ workoutExerciseId: 'asc' }, { setIndex: 'asc' }] });
+  const fixed = sets.find((x) => x.id === target.id);
+  check('подход исправлен', !fix.isError && Number(fixed?.actualWeightKg) === 52.5, fix.text);
+  check('остальные подходы целы', sets.length === 4 && sets.filter((x) => x.id !== target.id).every((x) => [50, 40].includes(Number(x.actualWeightKg)) && x.actualReps === 8 && x.completed), sets.map((x) => `${x.actualWeightKg}×${x.actualReps}`));
+  check('тренировка помечена «исправлена после завершения»', (await prisma.workout.findUniqueOrThrow({ where: { id: done.id } })).editedAfterCloseAt);
+  const strangerW = await prisma.workout.create({ data: { tenantId: other.tenant.id, clientId: stranger.id, coachId: other.coach.id, status: 'completed', completedAt: new Date() } });
+  const peekW = await call('workout_get', { workoutId: strangerW.id });
+  check('чужую тренировку не открыть', peekW.isError);
+  const cm = await call('workout_comment', { workoutId: done.id, text: 'Хорошо держишь технику', reaction: '💪' });
+  check('комментарий тренера', !cm.isError && (await prisma.workout.findUniqueOrThrow({ where: { id: done.id } })).coachComment === 'Хорошо держишь технику', cm.text);
+
+  console.log('Питание и привычки');
+  const np = await call('nutrition_plan_set', { clientId: anna.id, targetKcal: 2000, protein: 130, fat: 65, carbs: 220, goal: 'похудение', applyTargets: true,
+    meals: [{ name: 'Завтрак', time: '8:00', kcal: 500, protein: 30, fat: 15, carbs: 60, items: ['овсянка 60 г', 'творог 150 г'] }] });
+  check('план питания', !np.isError && (await call('nutrition_get', { clientId: anna.id })).text.includes('овсянка 60 г'), np.text);
+  const water = await call('habit_mark', { clientId: anna.id, waterGlasses: 6 });
+  const sleep = await call('habit_mark', { clientId: anna.id, habitId: 'sleep', on: true });
+  const habits = await call('habits_get', { clientId: anna.id });
+  check('привычки и вода', !water.isError && !sleep.isError && habits.text.includes('sleep'), water.text + sleep.text);
+
+  console.log('Деньги');
+  const sold = await call('package_sell', { clientId: anna.id, totalSessions: 10, priceRub: 15000 });
+  const pkgId = (sold.data as { id?: string })?.id;
+  check('пакет продан', !sold.isError && pkgId, sold.text);
+  await call('package_mark', { packageId: pkgId! });
+  const marked = await prisma.clientPackage.findUniqueOrThrow({ where: { id: pkgId! } });
+  await call('package_mark', { packageId: pkgId!, undo: true });
+  check('занятие списано и возвращено', marked.usedSessions === 1 && (await prisma.clientPackage.findUniqueOrThrow({ where: { id: pkgId! } })).usedSessions === 0);
+  const foreignPkg = await prisma.clientPackage.create({ data: { tenantId: other.tenant.id, clientId: stranger.id, totalSessions: 5, priceRub: 1 } });
+  const markForeign = await call('package_mark', { packageId: foreignPkg.id });
+  check('чужой пакет не тронуть', markForeign.isError && (await prisma.clientPackage.findUniqueOrThrow({ where: { id: foreignPkg.id } })).usedSessions === 0);
+  const month = await call('money_month', {});
+  check('мой бизнес', !month.isError && month.text.includes('revenueRub'), month.text.slice(0, 200));
+  const pk = await call('packages_get', { clientId: anna.id });
+  check('пакеты клиента', !pk.isError && pk.text.includes('15000'), pk.text.slice(0, 200));
+
+  console.log('Отчёты и материалы');
+  const wr = await call('weekly_reports', {});
+  check('отчёты за неделю', !wr.isError, wr.text.slice(0, 200));
+  const mats = await call('materials_list', {});
+  check('материалы', !mats.isError && mats.text.includes('protein'), mats.text.slice(0, 120));
+  const ms = await call('material_send', { clientId: anna.id, articleId: 'protein' });
+  check('без Telegram — понятный отказ, а не сбой', ms.isError && !ms.text.includes('Сервер Setly не смог'), ms.text);
+  const bc = await call('broadcast', { clientIds: [anna.id], text: 'Завтра зал закрыт' });
+  check('рассылка', !bc.isError && bc.text.includes('total'), bc.text);
+  const bcForeign = await call('broadcast', { clientIds: [stranger.id], text: 'Привет' });
+  check('рассылка чужим не уходит', bcForeign.isError || !/"sent":[1-9]/.test(bcForeign.text), bcForeign.text);
+  check('всего инструментов', tools.length >= 40, tools.length);
   if (process.env.SHOW) for (const [k, v] of Object.entries({ clients, overview, prog, found, edit, food, hist, chat, today, progress })) console.log(`\n--- ${k} (${v.text.length} знаков)\n${v.text.slice(0, 1500)}`);
 } finally {
-  for (const t of [owner.tenant.id, other.tenant.id]) {
-    await prisma.chatMessage.deleteMany({ where: { tenantId: t } });
-    await prisma.nutritionEntry.deleteMany({ where: { tenantId: t } });
-    await prisma.workout.deleteMany({ where: { tenantId: t } });
-    await prisma.clientProgram.deleteMany({ where: { tenantId: t } });
+  // всё, что инструменты могли завести в тенантах проверки; дважды — из-за связей между таблицами
+  const MODELS = ['chatMessage', 'nutritionEntry', 'workoutSet', 'workoutExercise', 'workout', 'clientProgram', 'clientConstraint', 'clientNote',
+    'measurement', 'dailyCheckIn', 'habitLog', 'waterLog', 'clientPackage', 'packageInvoice', 'nutritionPlan', 'programTemplate', 'aiRequest', 'readinessScore', 'client'];
+  for (let round = 0; round < 2; round++) {
+    for (const t of [owner.tenant.id, other.tenant.id]) {
+      for (const m of MODELS) {
+        const model = (prisma as unknown as Record<string, { deleteMany?: (q: unknown) => Promise<unknown> }>)[m];
+        await model?.deleteMany?.({ where: { tenantId: t } }).catch((e: Error) => { if (round) console.log(`уборка ${m}:`, e.message.split('\n').pop()); });
+      }
+    }
   }
-  await prisma.client.deleteMany({ where: { id: { in: [anna.id, stranger.id] } } }).catch((e) => console.log('уборка клиентов:', e.message));
   await prisma.exercise.deleteMany({ where: { id: { in: [bench.id, row.id, curl.id] } } });
   for (const x of [owner, other]) {
     await prisma.session.deleteMany({ where: { userId: x.user.id } });
