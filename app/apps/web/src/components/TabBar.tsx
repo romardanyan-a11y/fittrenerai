@@ -9,6 +9,7 @@ import { useTransitionNav } from '../lib/transitions.js';
 import { Icon, type IconName } from './Icon.js';
 import { useEscLayer } from './ui.js';
 import { useApp, useIsSelf } from '../store/app.js';
+import { useDesktop } from '../lib/desktop.js';
 
 type Tab = { path: string; icon: IconName; label: string };
 /** Пункт меню красной кнопки: что добавить / начать. */
@@ -58,54 +59,17 @@ function clock(sec: number): string {
 }
 
 /**
- * Нижняя навигация — док, как в приложении владельца «Молитва» (октябрь 2026): слева
- * плавающая «таблетка» с вкладками, справа отдельная круглая красная кнопка. Цвета —
- * облика «Мел и гриф»: таблетка чёрного железа, активная вкладка на белой подложке с
- * красной иконкой, кнопка — красный блина.
- *
- * Красная кнопка — «добавить», как в ONLYFITS (просьба владельца 05.10.2026): тап раскрывает
- * над ней список — тренировка дня, другая тренировка, еда, вес, самочувствие, фото (у тренера —
- * начать тренировку, записать клиента, добавить клиента, рассылка). Всё «записать» — в одном
- * месте под большим пальцем, а не по разным вкладкам.
- *
- * Пока тренировка идёт, кнопка — не меню, а возврат в неё: в ней бегущее время и кольцо
- * прогресса подходов (тренер может уйти в расписание и вернуться одним тапом).
+ * Что можно «добавить» одним касанием — меню красной кнопки дока и кнопки «Добавить»
+ * в боковом меню на компьютере (SideNav): один список на оба места.
  */
-export function TabBar({ forClient = false }: { forClient?: boolean } = {}) {
-  // до раннего выхода ниже: хуки — в одном порядке на каждом рендере
+export function useAddItems(forClient: boolean, clientId: string): AddItem[] {
   const isSelf = useIsSelf();
   const go = useTransitionNav();
   const show = useOverlay((s) => s.show);
-  const { pathname } = useLocation();
-  const workout = useWorkout((s) => s.workout);
-  const elapsed = useWorkout((s) => s.elapsedSec);
-  // перезапускает анимацию нажатия через key: без идущей тренировки тап должен ощущаться
-  const [pressBump, setPressBump] = useState(0);
-  const [menu, setMenu] = useState(false);
-  // своя карточка клиента (тот же запрос, что useMyClient; в превью «глазами клиента» — демо)
-  const { data: me } = useQuery({ queryKey: ['me-client'], queryFn: () => api.getMyClient(), enabled: forClient });
-  // пока карточка не пришла (нет связи) — пусто, меню «+» в это время не открываем
-  const clientId = me?.id ?? (me === null ? PREVIEW_CLIENT_ID : '');
-  const firstItemRef = useRef<HTMLButtonElement | null>(null);
-  // открыли с клавиатуры (у нажатия Enter/пробелом detail = 0) — фокус на первый пункт;
-  // пальцем — без фокуса, иначе на пункте висела бы красная рамка
-  const byKeyboard = useRef(false);
-  useEscLayer(menu, () => setMenu(false));
-  // сменили вкладку или началась тренировка — меню закрывается само
-  useEffect(() => { setMenu(false); }, [pathname, workout?.id]);
-  useEffect(() => { if (menu && byKeyboard.current) firstItemRef.current?.focus({ preventScroll: true }); }, [menu]);
-  if (!isTabRoute(pathname)) return null;
-
-  const active = !!workout;
-  const tabs = forClient ? CLIENT_TABS : TABS;
-  const sets = workout ? workout.exercises.flatMap((e) => e.sets) : [];
-  const progress = sets.length ? sets.filter((st) => st.done).length / sets.length : 0;
-
-  const pick = (fn: () => void) => () => { haptics.selection(); setMenu(false); fn(); };
   // подписи — что человек сделает, а не названия разделов; главное — первым и красным.
   // У клиента «Тренировки дня» здесь нет: она повторяла карточку дня на главной, а меню было
   // на шесть пунктов (разбор глазами клиента 08.10.2026) — тренировка начинается с карточки
-  const items: AddItem[] = forClient
+  return forClient
     ? [
         { key: 'other', icon: 'dumbbell', label: 'Другая тренировка', hint: 'собрать, с ИИ или повторить', run: () => show('newWorkout', { clientId }) },
         { key: 'food', icon: 'utensils', label: 'Записать еду', hint: 'фото, словами или с этикетки', run: () => go('/me/nutrition?log=1', 'tab') },
@@ -121,6 +85,59 @@ export function TabBar({ forClient = false }: { forClient?: boolean } = {}) {
         { key: 'invite', icon: 'users', label: 'Добавить клиента', hint: 'ссылка-приглашение', run: () => show('invite') },
         { key: 'broadcast', icon: 'megaphone', label: 'Рассылка', hint: 'сообщение всем клиентам', run: () => show('broadcast') },
       ];
+}
+
+/** Своя карточка клиента для меню «добавить»: пока не пришла (нет связи) — пусто. */
+export function useAddClientId(forClient: boolean): string {
+  // тот же запрос, что useMyClient; в превью «глазами клиента» — демо-карточка
+  const { data: me } = useQuery({ queryKey: ['me-client'], queryFn: () => api.getMyClient(), enabled: forClient });
+  return me?.id ?? (me === null ? PREVIEW_CLIENT_ID : '');
+}
+
+/**
+ * Нижняя навигация — док, как в приложении владельца «Молитва» (октябрь 2026): слева
+ * плавающая «таблетка» с вкладками, справа отдельная круглая красная кнопка. Цвета —
+ * облика «Мел и гриф»: таблетка чёрного железа, активная вкладка на белой подложке с
+ * красной иконкой, кнопка — красный блина.
+ *
+ * Красная кнопка — «добавить», как в ONLYFITS (просьба владельца 05.10.2026): тап раскрывает
+ * над ней список — тренировка дня, другая тренировка, еда, вес, самочувствие, фото (у тренера —
+ * начать тренировку, записать клиента, добавить клиента, рассылка). Всё «записать» — в одном
+ * месте под большим пальцем, а не по разным вкладкам.
+ *
+ * Пока тренировка идёт, кнопка — не меню, а возврат в неё: в ней бегущее время и кольцо
+ * прогресса подходов (тренер может уйти в расписание и вернуться одним тапом).
+ */
+export function TabBar({ forClient = false }: { forClient?: boolean } = {}) {
+  // до раннего выхода ниже: хуки — в одном порядке на каждом рендере
+  const go = useTransitionNav();
+  const desk = useDesktop();
+  const { pathname } = useLocation();
+  const workout = useWorkout((s) => s.workout);
+  const elapsed = useWorkout((s) => s.elapsedSec);
+  // перезапускает анимацию нажатия через key: без идущей тренировки тап должен ощущаться
+  const [pressBump, setPressBump] = useState(0);
+  const [menu, setMenu] = useState(false);
+  // пока карточка не пришла (нет связи) — пусто, меню «+» в это время не открываем
+  const clientId = useAddClientId(forClient);
+  const items = useAddItems(forClient, clientId);
+  const firstItemRef = useRef<HTMLButtonElement | null>(null);
+  // открыли с клавиатуры (у нажатия Enter/пробелом detail = 0) — фокус на первый пункт;
+  // пальцем — без фокуса, иначе на пункте висела бы красная рамка
+  const byKeyboard = useRef(false);
+  useEscLayer(menu, () => setMenu(false));
+  // сменили вкладку или началась тренировка — меню закрывается само
+  useEffect(() => { setMenu(false); }, [pathname, workout?.id]);
+  useEffect(() => { if (menu && byKeyboard.current) firstItemRef.current?.focus({ preventScroll: true }); }, [menu]);
+  // на компьютере вместо дока — боковое меню (SideNav)
+  if (desk || !isTabRoute(pathname)) return null;
+
+  const active = !!workout;
+  const tabs = forClient ? CLIENT_TABS : TABS;
+  const sets = workout ? workout.exercises.flatMap((e) => e.sets) : [];
+  const progress = sets.length ? sets.filter((st) => st.done).length / sets.length : 0;
+
+  const pick = (fn: () => void) => () => { haptics.selection(); setMenu(false); fn(); };
 
   return (
     <>

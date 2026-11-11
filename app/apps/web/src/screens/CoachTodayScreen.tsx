@@ -11,6 +11,7 @@ import { Button, Card, EmptyState, LoadError, Skeleton } from '../components/ui.
 import { useTodaySessions, NextSessionHero, UrgentLine, NoSessionsCard, RestSessions, CoachWeekCard, StaleWorkoutBanner, localToday } from '../components/CoachDay.js';
 import { HomeHead } from '../components/ChalkHome.js';
 import { photoUrl } from '../lib/media.js';
+import { useDesktop } from '../lib/desktop.js';
 import { haptics } from '../platform/telegram.js';
 import { sessionRoute } from '../lib/startSession.js';
 import { useTransitionNav } from '../lib/transitions.js';
@@ -120,6 +121,7 @@ export function CoachTodayScreen() {
     />
   );
   const today$ = useTodaySessions();
+  const desk = useDesktop();
   const startSession = async (clientId: string, sessionId: string) => {
     const to = await sessionRoute(clientId, sessionId);
     if (to) go(to);
@@ -172,67 +174,137 @@ export function CoachTodayScreen() {
 
         {/* ближайшая тренировка белой карточкой (Монохром) → срочное →
             неделя и три кольца → остальные записи → кому нужно внимание → лента */}
-        <div className="hc-flow air">
-          <BotMoveCard />
-          {/* новый тренер: что дальше после первого клиента — до первой проведённой тренировки */}
-          <CoachFirstSteps />
-          <StaleWorkoutBanner />
+        {desk ? (
+          // компьютер (макет А, 11.11.2026): слева день — ближайшая, срочное, неделя, записи;
+          // справа то, что надо сделать с людьми, — внимание и лента
+          <div className="hc-flow desk-coach">
+            <div className="air">
+              <BotMoveCard />
+              {/* новый тренер: что дальше после первого клиента — до первой проведённой тренировки */}
+              <CoachFirstSteps />
+              <StaleWorkoutBanner />
 
-          {today$.isLoading ? (
-            <Skeleton height={257} radius={22} />
-          ) : today$.next ? (
-            <NextSessionHero
-              s={today$.next}
-              now={today$.now}
-              onStart={() => void startSession(today$.next!.clientId, today$.next!.id)}
-              onOpen={() => go(`/clients/${today$.next!.clientId}`)}
-            />
-          ) : !today$.rest.length ? (
-            <NoSessionsCard onPlan={() => go('/schedule?book=1', 'tab')} />
-          ) : null}
+              {today$.isLoading ? (
+                <Skeleton height={257} radius={22} />
+              ) : today$.next ? (
+                <NextSessionHero
+                  s={today$.next}
+                  now={today$.now}
+                  onStart={() => void startSession(today$.next!.clientId, today$.next!.id)}
+                  onOpen={() => go(`/clients/${today$.next!.clientId}`)}
+                />
+              ) : !today$.rest.length ? (
+                <NoSessionsCard onPlan={() => go('/schedule?book=1', 'tab')} />
+              ) : null}
 
-          {/* срочное — одной строкой сразу под тренировкой (выбор владельца 09.10.2026) */}
-          {urgent && (
-            <UrgentLine
-              name={urgent.clientName}
-              text={urgent.reasons[0]!.text}
-              tone={urgent.reasons[0]!.tone}
-              more={urgentMore}
-              onClick={() => (urgent.act === 'report' ? act(urgent, 'report') : go(`/clients/${urgent.clientId}`))}
-            />
-          )}
+              {/* срочное — одной строкой сразу под тренировкой (выбор владельца 09.10.2026) */}
+              {urgent && (
+                <UrgentLine
+                  name={urgent.clientName}
+                  text={urgent.reasons[0]!.text}
+                  tone={urgent.reasons[0]!.tone}
+                  more={urgentMore}
+                  onClick={() => (urgent.act === 'report' ? act(urgent, 'report') : go(`/clients/${urgent.clientId}`))}
+                />
+              )}
 
-          {/* тап по дню — расписание, по кольцам — «Мой бизнес» */}
-          {day && <CoachWeekCard day={day} onPick={(d) => go(`/schedule?d=${d}`, 'tab')} onStats={() => show('analytics')} />}
+              {/* тап по дню — расписание, по кольцам — «Мой бизнес» */}
+              {day && <CoachWeekCard day={day} onPick={(d) => go(`/schedule?d=${d}`, 'tab')} onStats={() => show('analytics')} />}
 
-          <div>
-            <RestSessions sessions={today$.rest} titled={!!today$.next} onStart={(x) => void startSession(x.clientId, x.id)} />
+              <div>
+                <RestSessions sessions={today$.rest} titled={!!today$.next} onStart={(x) => void startSession(x.clientId, x.id)} />
 
-            {/* кому нужно внимание — выше ленты: здесь то, что надо сделать сегодня */}
-            <AttentionList
-              rows={urgent ? attention.filter((r) => r !== urgent) : attention}
-              done={done}
-              onOpen={(clientId) => go(`/clients/${clientId}`)}
-              onAct={act}
-            />
+              </div>
+            </div>
+            <div>
+              {/* кому нужно внимание — выше ленты: здесь то, что надо сделать сегодня */}
+              <AttentionList
+                rows={urgent ? attention.filter((r) => r !== urgent) : attention}
+                done={done}
+                onOpen={(clientId) => go(`/clients/${clientId}`)}
+                onAct={act}
+              />
 
-            {/* что клиенты сделали за последние дни — «👏» одним касанием, тап — разбор и пара слов */}
-            <CoachFeed />
+              {/* что клиенты сделали за последние дни — «👏» одним касанием, тап — разбор и пара слов */}
+              <CoachFeed />
 
-            {calm && !isLoading && (
-              <Card style={{ marginTop: 14, display: 'flex', alignItems: 'center', gap: 12, padding: 14 }}>
-                <span className="cp-icon" aria-hidden><Icon name="check" size={18} /></span>
-                <div style={{ flex: 1, minWidth: 0, fontSize: 'var(--t-md)', color: 'var(--text-dim)', lineHeight: 1.45 }}>
-                  Спокойный день: все ходят, пакеты в порядке, жалоб нет.
-                </div>
-              </Card>
-            )}
+              {calm && !isLoading && (
+                <Card style={{ marginTop: 14, display: 'flex', alignItems: 'center', gap: 12, padding: 14 }}>
+                  <span className="cp-icon" aria-hidden><Icon name="check" size={18} /></span>
+                  <div style={{ flex: 1, minWidth: 0, fontSize: 'var(--t-md)', color: 'var(--text-dim)', lineHeight: 1.45 }}>
+                    Спокойный день: все ходят, пакеты в порядке, жалоб нет.
+                  </div>
+                </Card>
+              )}
 
-            {/* иконка на экран телефона — тренер открывает приложение по много раз в день */}
-            <HomeScreenHint formal style={{ marginTop: 14 }} />
-            <InstallAppHint formal style={{ marginTop: 14 }} />
+              {/* иконка на экран телефона — тренер открывает приложение по много раз в день */}
+              <HomeScreenHint formal style={{ marginTop: 14 }} />
+              <InstallAppHint formal style={{ marginTop: 14 }} />
+            </div>
           </div>
-        </div>
+        ) : (
+        <div className="hc-flow air">
+            <BotMoveCard />
+            {/* новый тренер: что дальше после первого клиента — до первой проведённой тренировки */}
+            <CoachFirstSteps />
+            <StaleWorkoutBanner />
+  
+            {today$.isLoading ? (
+              <Skeleton height={257} radius={22} />
+            ) : today$.next ? (
+              <NextSessionHero
+                s={today$.next}
+                now={today$.now}
+                onStart={() => void startSession(today$.next!.clientId, today$.next!.id)}
+                onOpen={() => go(`/clients/${today$.next!.clientId}`)}
+              />
+            ) : !today$.rest.length ? (
+              <NoSessionsCard onPlan={() => go('/schedule?book=1', 'tab')} />
+            ) : null}
+  
+            {/* срочное — одной строкой сразу под тренировкой (выбор владельца 09.10.2026) */}
+            {urgent && (
+              <UrgentLine
+                name={urgent.clientName}
+                text={urgent.reasons[0]!.text}
+                tone={urgent.reasons[0]!.tone}
+                more={urgentMore}
+                onClick={() => (urgent.act === 'report' ? act(urgent, 'report') : go(`/clients/${urgent.clientId}`))}
+              />
+            )}
+  
+            {/* тап по дню — расписание, по кольцам — «Мой бизнес» */}
+            {day && <CoachWeekCard day={day} onPick={(d) => go(`/schedule?d=${d}`, 'tab')} onStats={() => show('analytics')} />}
+  
+            <div>
+              <RestSessions sessions={today$.rest} titled={!!today$.next} onStart={(x) => void startSession(x.clientId, x.id)} />
+  
+              {/* кому нужно внимание — выше ленты: здесь то, что надо сделать сегодня */}
+              <AttentionList
+                rows={urgent ? attention.filter((r) => r !== urgent) : attention}
+                done={done}
+                onOpen={(clientId) => go(`/clients/${clientId}`)}
+                onAct={act}
+              />
+  
+              {/* что клиенты сделали за последние дни — «👏» одним касанием, тап — разбор и пара слов */}
+              <CoachFeed />
+  
+              {calm && !isLoading && (
+                <Card style={{ marginTop: 14, display: 'flex', alignItems: 'center', gap: 12, padding: 14 }}>
+                  <span className="cp-icon" aria-hidden><Icon name="check" size={18} /></span>
+                  <div style={{ flex: 1, minWidth: 0, fontSize: 'var(--t-md)', color: 'var(--text-dim)', lineHeight: 1.45 }}>
+                    Спокойный день: все ходят, пакеты в порядке, жалоб нет.
+                  </div>
+                </Card>
+              )}
+  
+              {/* иконка на экран телефона — тренер открывает приложение по много раз в день */}
+              <HomeScreenHint formal style={{ marginTop: 14 }} />
+              <InstallAppHint formal style={{ marginTop: 14 }} />
+            </div>
+          </div>
+        )}
       </div>
     </>
   );

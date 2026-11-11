@@ -18,6 +18,8 @@ import { PromptDialog } from './components/PromptDialog.js';
 import { OverlayHost } from './screens/OverlayHost.js';
 import { ClientsScreen } from './screens/ClientsScreen.js';
 import { TabBar } from './components/TabBar.js';
+import { SideNav } from './components/SideNav.js';
+import { useDesktop } from './lib/desktop.js';
 import { ClientHomeScreen } from './screens/ClientHomeScreen.js';
 import { RoleChoiceScreen } from './screens/RoleChoiceScreen.js';
 import { needsOnboarding } from './screens/ClientOnboardingScreen.js';
@@ -49,6 +51,7 @@ const MyProgressScreen = lazy(() => import('./screens/MyProgressScreen.js').then
 const MyNutritionScreen = lazy(() => import('./screens/MyNutritionScreen.js').then((m) => ({ default: m.MyNutritionScreen })));
 const WebLoginScreen = lazy(() => import('./screens/WebLoginScreen.js').then((m) => ({ default: m.WebLoginScreen })));
 const AdminScreen = lazy(() => import('./screens/AdminScreen.js').then((m) => ({ default: m.AdminScreen })));
+const ClientsSplit = lazy(() => import('./screens/ClientsSplit.js').then((m) => ({ default: m.ClientsSplit })));
 const CoachTodayScreen = lazy(() => import('./screens/CoachTodayScreen.js').then((m) => ({ default: m.CoachTodayScreen })));
 
 // Подсказка на экране ошибки входа (никогда не молчим белым экраном).
@@ -359,14 +362,28 @@ function AppRoutes() {
   // тот же запрос, что и на экране клиента — react-query отдаёт его из кэша
   const { data: me } = useQuery({ queryKey: ['me-client'], queryFn: () => api.getMyClient(), enabled: isClient });
   const onboarding = isClient && needsOnboarding(me);
+  // компьютер: боковое меню вместо дока (макет А, 11.11.2026). Тренировка остаётся колонкой
+  // телефона без меню: в ней одна задача, а меню сбоку только отвлекало бы
+  const desk = useDesktop();
+  const { pathname } = useLocation();
+  const inWorkout = /\/workout$|^\/group-workout/.test(pathname);
+  const side = desk && !onboarding && !inWorkout;
+  useEffect(() => {
+    const el = document.documentElement;
+    if (side) el.dataset.desk = '1';
+    else delete el.dataset.desk;
+    return () => { delete el.dataset.desk; };
+  }, [side]);
   return (
     <>
+      {side && <SideNav forClient={isClient} />}
       <Suspense fallback={<ScreenLoading />}>
       <Routes>
         <Route path="/" element={<Navigate to={isClient ? '/me' : '/today'} replace />} />
         <Route path="/today" element={<CoachTodayScreen />} />
-        <Route path="/clients" element={<ClientsScreen />} />
-        <Route path="/clients/:id" element={<ClientProfileScreen />} />
+        {/* на компьютере — список и карточка рядом (ClientsSplit) */}
+        <Route path="/clients" element={desk ? <ClientsSplit /> : <ClientsScreen />} />
+        <Route path="/clients/:id" element={desk ? <ClientsSplit /> : <ClientProfileScreen />} />
         <Route path="/clients/:id/workout" element={<WorkoutScreen />} />
         {/* корневая вкладка тренера: расписание — та же панель, но экраном. База упражнений
             больше не вкладка (открывается из «Я» и «Плана»); старый адрес ведёт на главную */}

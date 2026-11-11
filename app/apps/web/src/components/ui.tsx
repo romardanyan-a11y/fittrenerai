@@ -812,6 +812,8 @@ export function Panel({
   if (!open) return null;
   return (
     <div
+      // panel-ov — панель поверх экрана: на компьютере она встаёт справа от бокового меню (desktop.css)
+      className={isTab ? 'panel-tab' : 'panel-ov'}
       style={{
         position: isTab ? 'relative' : 'fixed',
         // Вкладка живёт внутри .app-frame, который уже центрован и ограничен 420px.
@@ -1236,9 +1238,12 @@ export function ListRow({
   first,
   style,
   openLabel,
+  selected,
 }: {
   children: React.ReactNode;
   onClick?: () => void;
+  /** Выбранная строка списка рядом с карточкой (компьютер: клиенты слева, карточка справа). */
+  selected?: boolean;
   /** первая строка — без верхней линии */
   first?: boolean;
   style?: React.CSSProperties;
@@ -1264,7 +1269,8 @@ export function ListRow({
     : {};
   return (
     <div
-      className="list-row"
+      className={selected ? 'list-row is-selected' : 'list-row'}
+      aria-current={selected ? 'true' : undefined}
       onClick={onClick ? () => { haptics.selection(); onClick(); } : undefined}
       {...a11y}
       style={{
