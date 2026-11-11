@@ -113,6 +113,30 @@
 
       var mounted = function () { return !document.getElementById('boot'); };
 
+      // Сам на другой путь (11.11.2026, владелец: «не открывается ни без впна, ни с ним»).
+      // Страница пришла, а код приложения — нет: так режут сети, которые пропускают первые
+      // килобайты и душат остальное. Через 12 с, если код так и не запустился, а другой путь
+      // (основной ↔ зеркало, адреса — как в src/lib/paths.ts) отвечает, — уходим туда с alt=1
+      // (второй раз не прыгаем) и помним это 6 часов: следующее открытие — сразу туда.
+      // Данные входа Telegram — в адресе после #, переносятся сами.
+      var PATHS = { 'https://setlyfit.ru': 'https://setly-mirror.romardanyan.workers.dev', 'https://setly-mirror.romardanyan.workers.dev': 'https://setlyfit.ru' };
+      var otherPath = PATHS[location.origin] || null;
+      var hopped = /[?&]alt=1(&|$)/.test(location.search);
+      var hopTo = function () {
+        try { localStorage.setItem('setly.path.failed', String(Date.now() + 216e5)); } catch (e) { /* без памяти — просто переходим */ }
+        location.replace(otherPath + location.pathname + (location.search ? location.search + '&' : '?') + 'alt=1' + location.hash);
+      };
+      if (otherPath && !hopped) {
+        try { if (Number(localStorage.getItem('setly.path.failed')) > Date.now()) hopTo(); } catch (e) { /* хранилище закрыто */ }
+        setTimeout(function () {
+          if (mounted() || !window.fetch) return;
+          var probe = window.AbortController ? new AbortController() : null;
+          if (probe) setTimeout(function () { probe.abort(); }, 4000);
+          fetch(otherPath + '/api/health?t=' + Date.now(), { mode: 'no-cors', cache: 'no-store', signal: probe ? probe.signal : undefined })
+            .then(function () { if (!mounted()) hopTo(); }, function () { /* другой путь тоже молчит — остаёмся, ниже скажем как есть */ });
+        }, 12000);
+      }
+
       // Отчёт на сервер (а оттуда — нам в Telegram). Именно отсюда, а не из бандла:
       // если код приложения не разобрался (старый iPhone не понял синтаксис), бандл
       // не выполнится вовсе, и сообщить об этом может только этот скрипт.

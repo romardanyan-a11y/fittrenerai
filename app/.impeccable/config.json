@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "marquee",
+        "value": "*",
+        "files": [
+          "apps/web/index.html"
+        ],
+        "createdAt": "2026-11-11T11:57:28.766Z",
+        "reason": "Claude: это полоса загрузки на заставке (.boot-bar, бегущий индикатор, пока грузится код), а не бегущая строка с содержимым; была до этой сессии"
+      }
+    ]
+  }
+}

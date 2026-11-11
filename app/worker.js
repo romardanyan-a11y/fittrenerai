@@ -38,15 +38,20 @@ function proxy(request, origin, url) {
  * Развилка на старом адресе: меньше 2 КБ — проходит даже там, где Cloudflare режут после первых
  * килобайт. Пробуем основной сервер (no-cors: ответ не читаем, важно — дошли или нет) 3,5 с;
  * дошли — туда, нет — в зеркало. Данные входа Telegram — в адресе после #, переносятся сами.
+ * Ушли в зеркало — помним 6 часов (localStorage развилки, 11.11.2026): следующее открытие сразу
+ * туда, без 3,5 с ожидания; дошли до основного — память стирается.
+ * Сюда ведут кнопки бота тех, кому основной не открывается (telegram-bot.ts, rememberFork).
  */
 function smartEntry(main, mirror) {
   const html = `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Setly</title></head>
 <body style="margin:0;height:100vh;display:grid;place-items:center;background:#f5f6f8;color:#1d2026;font:600 18px system-ui,sans-serif">Setly
 <script>(function(){var p=location.pathname+location.search,h=location.hash,done=false;
-function go(o,alt){if(done)return;done=true;location.replace(o+p+(alt?(p.indexOf('?')<0?'?':'&')+'alt=1':'')+h);}
+function go(o,alt){if(done)return;done=true;try{alt?localStorage.setItem(K,Date.now()+216e5):localStorage.removeItem(K)}catch(e){}location.replace(o+p+(alt?(p.indexOf('?')<0?'?':'&')+'alt=1':'')+h);}
+var K='setly.mirror',M=${JSON.stringify(mirror)};
+try{if(+localStorage.getItem(K)>Date.now()){go(M,true);return;}}catch(e){}
 if(!window.fetch){go(${JSON.stringify(main)});return;}
-setTimeout(function(){go(${JSON.stringify(mirror)},true);},3500);
-fetch(${JSON.stringify(main + '/api/health')}+'?t='+Date.now(),{mode:'no-cors',cache:'no-store'}).then(function(){go(${JSON.stringify(main)});},function(){go(${JSON.stringify(mirror)},true);});
+setTimeout(function(){go(M,true);},3500);
+fetch(${JSON.stringify(main + '/api/health')}+'?t='+Date.now(),{mode:'no-cors',cache:'no-store'}).then(function(){go(${JSON.stringify(main)});},function(){go(M,true);});
 })();</script></body></html>`;
   return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
 }

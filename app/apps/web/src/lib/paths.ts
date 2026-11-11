@@ -29,6 +29,8 @@ export function switchPath(): boolean {
   if (!other) return false;
   const q = new URLSearchParams(location.search);
   q.set('alt', '1');
+  // помним 6 часов: следующее открытие этим путём сразу уйдёт на другой (index.html, «Сам на другой путь»)
+  try { localStorage.setItem('setly.path.failed', String(Date.now() + 6 * 3600_000)); } catch { /* без памяти — просто переходим */ }
   location.replace(`${other}${location.pathname}?${q.toString()}${location.hash}`);
   return true;
 }
