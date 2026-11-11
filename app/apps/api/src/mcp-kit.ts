@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { z } from 'zod';
 import { prisma } from '@fit/db';
 import { canAccessClient, type Ctx } from './http.js';
@@ -65,3 +66,13 @@ export async function ensureAccess(c: Ctx, id: string) {
 
 /** 42,5 — с запятой, как везде в Setly. */
 export const kg = (n: number) => String(n).replace('.', ',');
+
+/**
+ * Внутренние вызовы инструментов (app.inject) идут с адреса самого сервера и иначе делили бы общий
+ * потолок 300 запросов в минуту на адрес с будильником уведомлений и друг с другом: длинная сессия в
+ * Claude задушила бы их. Метка — случайная на каждый запуск сервера, снаружи её не подделать.
+ * Потолок самого /mcp (по адресу Claude) остаётся.
+ */
+export const INTERNAL_HEADER = 'x-setly-mcp-internal';
+export const INTERNAL_KEY = crypto.randomBytes(24).toString('hex');
+export const isMcpInternal = (req: { headers: Record<string, unknown> }) => req.headers[INTERNAL_HEADER] === INTERNAL_KEY;
