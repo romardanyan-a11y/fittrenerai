@@ -5,8 +5,9 @@ import type { ProgramWeek } from '@fit/shared';
 import { extendToken, resolveToken } from './auth.js';
 import { mcpUserAllowed, publicBase, registerMcpOAuth } from './mcp-oauth.js';
 import { MORE_TOOLS } from './mcp-tools-more.js';
+import { ALL_TOOLS } from './mcp-tools-all.js';
 import { TZ } from './time.js';
-import { ToolError, tool, compact, qs, localStamp, toInstant, ensureAccess, num, kg, clientId, DATE, LOCAL_DT, type Api, type Cx, type Tool } from './mcp-kit.js';
+import { ToolError, tool, compact, qs, localStamp, toInstant, ensureAccess, num, kg, clientId, DATE, LOCAL_DT, type Api, type Cx, type Tool, INTERNAL_HEADER, INTERNAL_KEY } from './mcp-kit.js';
 
 /**
  * Setly для Claude — MCP-сервер (владелец 11.11.2026: «расписывать тренировки, смотреть питание,
@@ -443,7 +444,7 @@ const BASE_TOOLS: Tool[] = [
   }),
 ];
 
-const TOOLS: Tool[] = [...BASE_TOOLS, ...MORE_TOOLS];
+const TOOLS: Tool[] = [...BASE_TOOLS, ...MORE_TOOLS, ...ALL_TOOLS];
 export const MCP_TOOL_NAMES = TOOLS.map((t) => t.name);
 
 const INSTRUCTIONS = [
@@ -452,6 +453,7 @@ const INSTRUCTIONS = [
   'Начинай с clients_list, чтобы получить id. Время — местное время тренера.',
   'Перед любым изменением (program_edit, нормы, расписание, сообщение клиенту) покажи, что именно поменяется, и дождись согласия.',
   'Веса в программе посчитаны с прогрессией по неделям: чтобы поднять вес везде, используй addWeightKg, а не одно число на все недели.',
+  'Удалить клиента — client_remove с его полным именем, только после явного «да». Удалить аккаунт Setly и оплатить тариф Setly отсюда нельзя — это в приложении.',
   'Новую программу ИИ: program_generate даёт черновик — покажи первую неделю, после согласия program_save_draft.',
   'Уходят клиенту в Telegram и не отменяются: chat_send, client_notes с toClient, workout_comment, weekly_report_reply, material_send, broadcast, счёт в package_sell — текст и получателей показывай заранее.',
 ].join(' ');
@@ -526,7 +528,7 @@ export function registerMcp(app: FastifyInstance) {
   app.delete('/mcp', methodNotAllowed);
 
   // большой лимит: Claude может прислать длинный список правок; общий потолок запросов — свой
-  app.post('/mcp', { bodyLimit: 256 * 1024, config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (req, reply) => {
+  app.post('/mcp', { bodyLimit: 256 * 1024, config: { rateLimit: { max: Number(process.env.MCP_RATE_MAX) || 120, timeWindow: '1 minute' } } }, async (req, reply) => {
     const auth = req.headers.authorization;
     const c = await resolveToken(auth);
     if (!c || c.role === 'guest') return unauthorized(req, reply, 'Нужен вход в Setly');
@@ -536,7 +538,7 @@ export function registerMcp(app: FastifyInstance) {
     const api: Api = async (method, url, body) => {
       const res = await app.inject({
         method, url,
-        headers: { authorization: auth!, ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
+        headers: { authorization: auth!, [INTERNAL_HEADER]: INTERNAL_KEY, ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
         ...(body !== undefined ? { payload: JSON.stringify(body) } : {}),
       });
       let json: { data?: unknown; error?: { message?: string } | null } | null = null;

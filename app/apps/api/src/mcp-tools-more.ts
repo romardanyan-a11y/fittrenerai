@@ -29,7 +29,7 @@ const HHMM = z.string().regex(/^\d{2}:\d{2}$/);
 type Draft = { userId: string; clientId: string; body: unknown; exp: number };
 const drafts = new Map<string, Draft>();
 const DRAFT_TTL = 60 * 60_000;
-function keepDraft(cx: Cx, client: string, body: unknown): string {
+export function keepDraft(cx: Cx, client: string, body: unknown): string {
   const now = Date.now();
   for (const [k, d] of drafts) if (d.exp < now) drafts.delete(k);
   const key = crypto.randomBytes(9).toString('base64url');

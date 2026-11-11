@@ -19,6 +19,7 @@ import { installSecurityHeaders, installErrorHandler, trustProxyOption } from '.
 import { registerAnalytics, track, setSourceOnce, sourceFrom } from './analytics.js';
 import { registerWebLogin } from './web-login.js';
 import { registerMcp } from './mcp.js';
+import { isMcpInternal } from './mcp-kit.js';
 import {
   parseTextAI, generateAI, generateDeterministic, generateWeekAI, generateNutritionAI, aiLive, type GenerateContext,
 } from './ai.js';
@@ -112,7 +113,8 @@ app.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body,
 // prod: explicit origin whitelist; dev: allow all (Vite on random ports)
 const origins = (process.env.ALLOWED_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 await app.register(cors, { origin: origins.length > 0 ? origins : DEV });
-await app.register(rateLimit, { max: 300, timeWindow: '1 minute' }); // global per-IP ceiling
+// global per-IP ceiling; внутренние вызовы Setly для Claude — мимо (mcp-kit.ts, isMcpInternal)
+await app.register(rateLimit, { max: 300, timeWindow: '1 minute', allowList: (req) => isMcpInternal(req) });
 
 /* ---- Zod body validation helper: returns null and a uniform 400 shape on bad input ---- */
 function parseBody<S extends z.ZodTypeAny>(schema: S, body: unknown): z.infer<S> | null {
