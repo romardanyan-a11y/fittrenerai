@@ -78,8 +78,8 @@ const steps = (a: Array<[string, string?]>) => `<ol class="steps">${a.map(([t, d
 const note = (t: string, d: string, blue = false) => `<div class="note${blue ? ' b' : ''}"><b>${t}</b>${d}</div>`;
 
 /** Где ты среди тех, кто записывает тренировки: шкала StrengthLog и твоя отметка. */
-function levelBar(bw: number, max: number): string {
-  const st = benchStandards(bw);
+function levelBar(bw: number, max: number, female = false): string {
+  const st = benchStandards(bw, female);
   const lo = Math.min(st[0]! * 0.8, max * 0.9);
   const hi = Math.max(st[4]! * 1.05, max * 1.05);
   const x = (v: number) => 10 + ((v - lo) / (hi - lo)) * 460;
@@ -267,9 +267,9 @@ export function planHtml(p: BenchPlan, name: string): string {
       <div><b>${kg(inp.bw)}<small> кг</small></b><span>вес тела</span></div>
       <div><b>${kg(inp.weight)}<small>×${inp.reps}</small></b><span>жим сейчас</span></div>
       <div class="b"><b>${kg(p.e1rm)}</b><span>максимум на раз, расчёт</span></div>
-      <div><b style="font-size:36px;padding-top:12px">${levelName(inp.bw, p.e1rm)}</b><span>уровень по таблице StrengthLog</span></div>
+      <div><b style="font-size:36px;padding-top:12px">${levelName(inp.bw, p.e1rm, inp.female)}</b><span>уровень по таблице StrengthLog</span></div>
     </div>
-    ${levelBar(inp.bw, p.e1rm)}
+    ${levelBar(inp.bw, p.e1rm, inp.female)}
     <p class="cap" style="margin:4px 0 12px">Слабая точка: ${WEAK_NAME[inp.weak]} · боль: ${PAIN_NAME[inp.pain]} · стаж: ${EXP_NAME[inp.exp]}${inp.weeks ? ` · дата через ${inp.weeks} нед.` : ''}</p>
     <span class="lab">что это значит для программы</span>
     ${steps(p.reasons.slice(0, 4).map((r) => { const [a, ...b] = r.split('. '); return [`${a!.replace(/\.$/, '')}.`, b.join('. ')]; }))}` });
@@ -400,11 +400,11 @@ export function renderPlanPreviews(p: BenchPlan, name: string): Promise<Buffer[]
 
 /* ------------------------------ карточка уровня ------------------------------ */
 
-export interface LevelCard { bw: number; weight: number; reps: number; max: number; pct: number; reaction: string; level: string }
+export interface LevelCard { bw: number; weight: number; reps: number; max: number; pct: number; reaction: string; level: string; female?: boolean }
 
 /** Карточка результата 1080×1350: её хочется переслать другу — ролики живут отправками. */
 export function levelCardHtml(c: LevelCard): string {
-  const st = benchStandards(c.bw);
+  const st = benchStandards(c.bw, c.female);
   const lo = Math.min(st[0]! * 0.8, c.max * 0.9);
   const hi = Math.max(st[4]! * 1.05, c.max * 1.05);
   const x = (v: number) => 20 + ((v - lo) / (hi - lo)) * 940;
@@ -427,7 +427,7 @@ svg{display:block;width:952px;margin:60px 0 0}
 <div class="h"><span>сколько ты жмёшь</span><span>по таблице StrengthLog</span><span>жим лёжа</span></div>
 <div class="lab">ты сильнее</div>
 <div class="pc">${c.pct >= 95 ? '95' : c.pct}<i>%</i></div>
-<div class="sub">${c.pct >= 95 ? 'тех, кто записывает тренировки. элита.' : 'тех, кто записывает тренировки'}</div>
+<div class="sub">${c.female ? 'девушек, которые записывают тренировки' : 'тех, кто записывает тренировки'}${c.pct >= 95 ? '. элита.' : ''}</div>
 <div class="re">${react}</div>
 <svg viewBox="0 0 980 180">
   <rect x="20" y="80" width="940" height="22" fill="${G}"/><rect x="20" y="80" width="${mx - 20}" height="22" fill="${B}"/>

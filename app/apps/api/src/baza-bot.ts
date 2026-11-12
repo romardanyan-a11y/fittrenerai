@@ -343,7 +343,7 @@ async function onText(chatId: number, from: TgUser, text: string) {
     await onStart(chatId, from, '/start', got);
     const b = got ? parseBench(text) : null;
     if (b) await prisma.bazaLead.updateMany({ where: { tgId: String(from.id) }, data: {
-      benchInput: `${b.bw}:${b.weight}:${Math.min(10, b.reps)}`, benchTier: benchTier(b), goal: 'bench', ...(got === 'file' ? { levelFileAt: new Date() } : {}),
+      benchInput: `${b.bw}:${b.weight}:${Math.min(10, b.reps)}${b.female ? ':f' : ''}`, benchTier: benchTier(b), goal: 'bench', ...(got === 'file' ? { levelFileAt: new Date() } : {}),
     } });
     return;
   }

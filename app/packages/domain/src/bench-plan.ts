@@ -35,6 +35,8 @@ export interface BenchPlanInput {
   tier: BenchTier;
   /** сколько процентов зала слабее (baza-level.ts) — для честного ориентира прибавки */
   percentile?: number;
+  /** девушка — уровень по женской таблице (в PDF) */
+  female?: boolean;
 }
 
 export interface BenchItem {

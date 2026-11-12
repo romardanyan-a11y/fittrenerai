@@ -115,6 +115,14 @@ try {
   await until(() => sent('sendPhoto', U6).length > 0, 30_000);
   check('виджет уровня → ответ сразу, карточка «95%»', a6.ok === 1 && /95/.test(String(sent('sendPhoto', U6).at(-1)?.body.caption)), sent('sendPhoto', U6).at(-1)?.body.caption);
   await prisma.bazaLead.deleteMany({ where: { tgId: String(U6) } });
+  // 1в — девушка: женская таблица
+  await text(U6, '/start', 'Аня');
+  await send({ widget_query: { id: 'wq6f', from: { id: U6, first_name: 'Аня' }, chat: { id: U6, type: 'private' }, message_id: 82, data: 'l:60:40:1:f' } }, 300);
+  await until(() => sent('sendPhoto', U6).length > 1, 30_000);
+  const cf = String(sent('sendPhoto', U6).at(-1)?.body.caption);
+  check('девушка 60 кг, жим 40: женская таблица (средний 42, «7 тысяч девушек»)', /средний 42/.test(cf) && /7 тысяч девушек/.test(cf), cf);
+  check('у девушки в лиде отметка :f', (await prisma.bazaLead.findUnique({ where: { tgId: String(U6) } }))?.benchInput === '60:40:1:f');
+  await prisma.bazaLead.deleteMany({ where: { tgId: String(U6) } });
 
   // 2 — /plan → виджет с цифрами
   await text(U1, '/plan');
@@ -193,7 +201,21 @@ try {
   await runBazaChain(wed);
   const offers = sent('sendMessage', OWNER).filter((x) => /как тебе файл/.test(String(x.body.text)));
   check('предложение ушло один раз, с ценой уровня', offers.length === 1 && /690 ₽/.test(String(offers[0]?.body.text)), offers.map((x) => x.body.text));
-  check('кто уже заполнил анкету — без предложения', !sent('sendMessage', U2).some((x) => /как тебе файл/.test(String(x.body.text))));
+  // 8б — дожим: 2-е письмо (картинка первой недели) через 4 дня, 3-е через 7, потом тишина
+  await prisma.bazaLead.update({ where: { tgId: String(OWNER) }, data: { benchInput: '70:60:5' } });
+  const d4 = new Date('2026-11-20T10:00:00Z'); // пятница, 13:00 по Москве — до заката
+  const photosBefore = sent('sendPhoto', OWNER).length;
+  await runBazaChain(d4);
+  await until(() => sent('sendPhoto', OWNER).length > photosBefore, 60_000);
+  check('дожим 2: картинка первой недели с весами из его жима', /первая неделя/.test(String(sent('sendPhoto', OWNER).at(-1)?.body.caption)), sent('sendPhoto', OWNER).at(-1)?.body.caption);
+  const d7 = new Date('2026-11-23T10:00:00Z'); // понедельник
+  await runBazaChain(d7);
+  check('дожим 3: частые вопросы и «больше не буду»', /больше не буду/.test(lastText(OWNER)), lastText(OWNER));
+  const n3 = sent('sendMessage', OWNER).length;
+  await runBazaChain(new Date(d7.getTime() + 3 * 86400_000));
+  check('после 3-го письма — тишина', !sent('sendMessage', OWNER).slice(n3).some((x) => /Собрать мою систему/.test(JSON.stringify(x.body.reply_markup ?? {}))));
+
+  check('открыл оплату и не оплатил — одно напоминание через сутки', sent('sendMessage', U2).filter((x) => /почти забрал/.test(String(x.body.text))).length === 1);
 
   // 9 — суббота: не продаём, ответы храним, в воскресенье — цена; оплату старой ссылкой выдаём в воскресенье
   process.env.YOOKASSA_SHOP_ID = 'shop'; process.env.YOOKASSA_SECRET_KEY = 'secret';
