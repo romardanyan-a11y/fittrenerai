@@ -65,3 +65,4 @@ export * from './workout-report.js';
 export * from './set-history.js';
 export * from './save-plan.js';
 export * from './sync-delta.js';
+export * from './bench-plan.js';

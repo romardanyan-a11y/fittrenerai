@@ -614,6 +614,14 @@ export function registerBilling(app: FastifyInstance) {
 
   // YooKassa webhook — verified against the provider API + idempotent (03_BILLING_STRATEGY)
   app.post('/billing/webhooks/yookassa', async (req) => {
+    // «Система жима» бота @roma_baza_bot — тот же магазин ЮKassa, свои заказы (baza-shop.ts).
+    // До проверки billingLive: у Setly оплата может быть ещё не включена, а у бота уже работать.
+    const obj = (req.body as { object?: { id?: string; metadata?: Record<string, string> } } | undefined)?.object;
+    if (obj?.metadata?.kind === 'baza_plan') {
+      const { onBazaPaymentWebhook } = await import('./baza-shop.js');
+      await onBazaPaymentWebhook(obj.id ?? ''); // статус перепроверяется в API ЮKassa
+      return ok({ received: true });
+    }
     // A webhook endpoint backed by the dev stub provider must never work in production.
     if (!billingLive && process.env.NODE_ENV === 'production') return fail('NOT_CONFIGURED', 'billing provider not configured');
 
