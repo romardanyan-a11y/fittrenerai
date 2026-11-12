@@ -4,6 +4,7 @@ import { prisma } from '@fit/db';
 import { TG_API, TG_TIMEOUT_MS, tgCall, botUsername } from './telegram-bot.js';
 import { adminIds } from './analytics.js';
 import { benchTier, benchVerdict, parseBench } from './baza-level.js';
+import { onPlanCallback, onPlanOwner, onPlanText, onWidgetQuery, planButton, planStats, runPlanJobs, startPlan } from './baza-shop.js';
 
 /**
  * Воронка «БАЗА» (09.11.2026, владелец: «надо всю воронку продумать, как у топовых фитнес-блогеров»).
@@ -79,6 +80,13 @@ async function call(method: string, body: Record<string, unknown>): Promise<{ ok
 async function say(chatId: string | number, text: string, markup?: Markup) {
   return call('sendMessage', { chat_id: chatId, text, disable_web_page_preview: true, ...(markup ? { reply_markup: markup } : {}) });
 }
+
+/** Для baza-shop.ts («Система жима»): тот же бот, те же сообщения Роме. */
+export const bazaCall = call;
+export const bazaSay = say;
+export const bazaTellRoma = (text: string) => tellRoma(text);
+export const bazaToken = () => TOKEN;
+export const bazaOwner = (id: number | string) => isOwner(id);
 
 /** Сообщение Роме — через основной бот Setly в чат тревог (он у Ромы уже открыт). */
 async function tellRoma(text: string) {
@@ -193,9 +201,11 @@ async function sendPdf(chatId: string | number) {
 
 interface TgUser { id: number; first_name?: string; username?: string }
 interface Update {
-  message?: { chat?: { id: number }; from?: TgUser; text?: string; caption?: string; document?: { file_id: string; file_name?: string } };
+  message?: { message_id?: number; chat?: { id: number }; from?: TgUser; text?: string; caption?: string; document?: { file_id: string; file_name?: string } };
   callback_query?: { id: string; from: TgUser; data?: string; message?: { message_id: number; chat: { id: number } } };
   my_chat_member?: { from: TgUser; new_chat_member?: { status?: string } };
+  /** HTML-виджет «Система жима» прислал ответы (Bot API 10.4) */
+  widget_query?: { id: string; from: TgUser; data?: string; chat?: { id: number }; message_id?: number };
 }
 
 const isOwner = (id: number | string | undefined) => id != null && adminIds().includes(String(id));
@@ -207,6 +217,13 @@ function sourceFrom(text: string): string {
 }
 /** ?start=rost или ?start=rost_ig — человек пришёл за книгой. */
 const startWantsBook = (text: string) => /^rost/i.test(text.split(/\s+/)[1] ?? '');
+/** ?start=plan — сразу анкета «Системы жима» (ссылка из поста или последней страницы «Сильного жима»). */
+const startWantsPlan = (text: string) => /^plan/i.test(text.split(/\s+/)[1] ?? '');
+/** «система», «программа», /plan — человек сам просит программу под себя. */
+export function asksForPlan(text: string): boolean {
+  const t = text.toLowerCase().replace(/[«»"'!.,?\s]/g, '');
+  return /^\/plan(@\w+)?$/.test(t) || ['система', 'системажима', 'программа', 'хочупрограмму'].includes(t);
+}
 
 /** Показать книгу тому, кто попросил сам; отметить и сказать Роме один раз. */
 async function sendBook(chatId: number, lead: { id: string; wantsBookAt: Date | null } & Parameters<typeof who>[0]) {
@@ -224,7 +241,8 @@ async function onStart(chatId: number, from: TgUser, text: string, skipPdf = fal
   if (existing) {
     // второй раз — просто файл (или книга, если пришёл по ссылке на книгу); цепочку не перезапускаем
     if (existing.blockedAt) await prisma.bazaLead.update({ where: { id: existing.id }, data: { blockedAt: null } });
-    if (wantsBook) await sendBook(chatId, existing);
+    if (startWantsPlan(text)) await startPlan(chatId, from);
+    else if (wantsBook) await sendBook(chatId, existing);
     else await sendPdf(chatId);
     return;
   }
@@ -238,11 +256,13 @@ async function onStart(chatId: number, from: TgUser, text: string, skipPdf = fal
   const total = await prisma.bazaLead.count();
   await tellRoma(`новый: ${who(lead)} · источник ${lead.source} · всего ${total}`);
   if (wantsBook) await sendBook(chatId, lead);
+  if (startWantsPlan(text)) { await startPlan(chatId, from); return; }
   await say(chatId, ...Q_LEVEL);
 }
 
 async function onCallback(q: NonNullable<Update['callback_query']>) {
   const data = q.data ?? '';
+  if (data.startsWith('p:')) { await onPlanCallback(q); return; }
   const chatId = q.message?.chat.id ?? q.from.id;
   const lead = await prisma.bazaLead.findUnique({ where: { tgId: String(q.from.id) } });
   const answer = (text?: string) => call('answerCallbackQuery', { callback_query_id: q.id, ...(text ? { text } : {}) }).catch(() => undefined);
@@ -309,17 +329,27 @@ async function replyLevel(chatId: number, text: string, whoText: string): Promis
   await say(chatId, `${benchVerdict(input)}\n\nчтобы видеть, как растешь, записывай подходы. я это делаю в Setly, своем приложении`, { inline_keyboard: [[setlyButton()]] });
   const tier = benchTier(input);
   const fileId = await setting(`pdf_level_${tier}`);
-  const sent = fileId ? (await call('sendDocument', { chat_id: chatId, document: fileId, caption: LEVEL_FILE_TEXT[tier] })).ok : false;
+  const sent = fileId ? (await call('sendDocument', { chat_id: chatId, document: fileId, caption: LEVEL_FILE_TEXT[tier], reply_markup: { inline_keyboard: [[planButton()]] } })).ok : false;
+  // запомнить для анкеты «Системы жима» и предложения через 2 дня (лида может ещё не быть — тогда допишет onText)
+  await prisma.bazaLead.updateMany({ where: { tgId: String(chatId) }, data: {
+    benchInput: `${input.bw}:${input.weight}:${input.reps}`, benchTier: tier, ...(sent ? { levelFileAt: new Date() } : {}),
+  } }).catch(() => undefined);
   await tellRoma(`📊 ${whoText} прислал вес и жим: «${text.slice(0, 200)}» — бот ответил уровнем${sent ? ` и файлом «${LEVEL_NAME[tier]}»` : ''}`);
   return sent ? 'file' : 'level';
 }
 
 async function onText(chatId: number, from: TgUser, text: string) {
+  // идёт анкета «Системы жима» и ждём «вес и жим» — это ответ анкете, а не вопрос про уровень
+  if (await onPlanText(chatId, String(from.id), text)) return;
   const lead = await prisma.bazaLead.findUnique({ where: { tgId: String(from.id) } });
   if (!lead) {
     // первым сообщением прислал «вес и жим» — сначала ответ, потом БАЗА и вопросы
     const got = await replyLevel(chatId, text, `${from.first_name ?? 'новый'}${from.username ? ` @${from.username}` : ''} (id ${from.id})`);
     await onStart(chatId, from, '/start', got === 'file');
+    const b = got ? parseBench(text) : null;
+    if (b) await prisma.bazaLead.updateMany({ where: { tgId: String(from.id) }, data: {
+      benchInput: `${b.bw}:${b.weight}:${b.reps}`, benchTier: benchTier(b), ...(got === 'file' ? { levelFileAt: new Date() } : {}),
+    } });
     return;
   }
   if (lead.coachStage === 'q1') {
@@ -344,6 +374,7 @@ async function onText(chatId: number, from: TgUser, text: string) {
 
 /** Команды Ромы в чате с этим ботом. */
 async function onOwner(chatId: number, msg: NonNullable<Update['message']>): Promise<boolean> {
+  if (msg.text && await onPlanOwner(chatId, msg.text, msg.message_id)) return true;
   if (msg.document) {
     // подпись «новичок» / «средний» / «сильный» — файл по уровню жима; без подписи — файл БАЗЫ
     const cap = (msg.caption ?? '').toLowerCase();
@@ -368,7 +399,7 @@ async function onOwner(chatId: number, msg: NonNullable<Update['message']>): Pro
       prisma.bazaLead.groupBy({ by: ['source'], _count: { _all: true } }),
     ]);
     const src = bySource.map((s) => `${s.source}: ${s._count._all}`).join(', ') || '—';
-    await say(chatId, `БАЗА-бот\nвсего: ${total}\nответили на вопросы: ${quiz}\nхотят книгу: ${book}\nначали анкету на ведение: ${coach}, готовы созвониться: ${coachDone}\nзаблокировали бота: ${blocked}\nисточники: ${src}`);
+    await say(chatId, `БАЗА-бот\nвсего: ${total}\nответили на вопросы: ${quiz}\nхотят книгу: ${book}\nначали анкету на ведение: ${coach}, готовы созвониться: ${coachDone}\nзаблокировали бота: ${blocked}\nисточники: ${src}${await planStats()}`);
     return true;
   }
   const m = /^\/msg\s+(\d+)\s+([\s\S]+)/.exec(text);
@@ -394,7 +425,7 @@ async function onOwner(chatId: number, msg: NonNullable<Update['message']>): Pro
     return true;
   }
   if (/^\/help/.test(text)) {
-    await say(chatId, 'команды:\n/stats — сколько людей и где они в воронке\n/msg id текст — написать человеку от бота\n/set_book ссылка — оплата книги (Tribute)\n/set_price 20 000 — цена ведения\n/set_bonus текст — бонус к книге на 72 часа (/set_bonus - выключить)\nпришли PDF документом — он станет файлом БАЗЫ');
+    await say(chatId, 'команды:\n/stats — сколько людей и где они в воронке\n/msg id текст — написать человеку от бота\n/set_book ссылка — оплата книги (Tribute)\n/set_price 20 000 — цена ведения\n/set_bonus текст — бонус к книге на 72 часа (/set_bonus - выключить)\nпришли PDF документом — он станет файлом БАЗЫ\n\nСистема жима:\n/kassa shopId ключ — подключить ЮKassa (сообщение удалю)\n/give id — выдать программу без оплаты (перевод, подарок)\n/set_plan_price 690 990 1490 — цены по уровням\n/plan — пройти анкету самому, в конце будет кнопка собрать без оплаты');
     return true;
   }
   return false;
@@ -410,6 +441,7 @@ async function handle(update: Update) {
   }
   await loadSettings();
   if (update.callback_query) { await onCallback(update.callback_query); return; }
+  if (update.widget_query) { await onWidgetQuery(update.widget_query); return; }
   const msg = update.message;
   const chatId = msg?.chat?.id;
   const from = msg?.from;
@@ -418,6 +450,13 @@ async function handle(update: Update) {
   if (text.startsWith('/start')) { await onStart(chatId, from, text); return; }
   if (isOwner(from.id) && await onOwner(chatId, msg)) return;
   if (text.toLowerCase().replace(/[«»"!.\s]/g, '') === 'база') { await onStart(chatId, from, '/start'); return; }
+  if (asksForPlan(text)) {
+    // новому человеку — сначала БАЗА и запись в воронку, потом анкета (как ?start=plan)
+    const known = await prisma.bazaLead.findUnique({ where: { tgId: String(from.id) } });
+    if (known) await startPlan(chatId, from);
+    else await onStart(chatId, from, '/start plan');
+    return;
+  }
   if (asksForBook(text)) {
     const lead = await prisma.bazaLead.findUnique({ where: { tgId: String(from.id) } });
     if (lead) await sendBook(chatId, lead);
@@ -431,7 +470,10 @@ async function handle(update: Update) {
 
 /** Из /cron/tick (раз в час): отправить письма, чьё время пришло. */
 export async function runBazaChain(now = new Date()): Promise<{ sent: number; skipped: number }> {
-  if (!TOKEN || restTime(now)) return { sent: 0, skipped: 0 };
+  if (!TOKEN) return { sent: 0, skipped: 0 };
+  // оплаты и выдачу файлов проверяем всегда; предложения внутри сами молчат в субботу
+  await runPlanJobs(now).catch((e: unknown) => tellRoma(`⚠️ «Система жима», часовая проверка: ${String(e).slice(0, 200)}`));
+  if (restTime(now)) return { sent: 0, skipped: 0 };
   await loadSettings();
   const due = await prisma.bazaLead.findMany({
     where: { nextAt: { lte: now }, step: { lte: STEPS.length }, blockedAt: null, stoppedAt: null },
@@ -484,10 +526,10 @@ export async function setupBazaWebhook(log: (m: string) => void) {
   const base = process.env.TELEGRAM_WEBHOOK_URL;
   if (!base) { log('БАЗА-бот: нет TELEGRAM_WEBHOOK_URL — вебхук не трогаю'); return; }
   const url = base.replace(/\/telegram\/webhook\/?$/, '') + '/telegram/baza';
-  const r = await call('setWebhook', { url, secret_token: SECRET, allowed_updates: ['message', 'callback_query', 'my_chat_member'] })
+  const r = await call('setWebhook', { url, secret_token: SECRET, allowed_updates: ['message', 'callback_query', 'my_chat_member', 'widget_query'] })
     .catch((e: unknown) => ({ ok: false, description: String(e) }));
   log(r.ok ? `БАЗА-бот: вебхук → ${url}` : `БАЗА-бот: setWebhook не удался (${r.description})`);
-  await call('setMyCommands', { commands: [{ command: 'start', description: 'Забрать БАЗУ' }, { command: 'book', description: 'Книга «РОСТ»' }] }).catch(() => undefined);
+  await call('setMyCommands', { commands: [{ command: 'start', description: 'Забрать БАЗУ' }, { command: 'plan', description: 'Программа жима под мои цифры' }, { command: 'book', description: 'Книга «РОСТ»' }] }).catch(() => undefined);
 }
 
 /** «/baza_token <токен>» владельца основному боту Setly. null — не владелец (бот молчит). */

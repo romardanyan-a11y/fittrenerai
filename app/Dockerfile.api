@@ -2,8 +2,8 @@
 # build:  docker build -f Dockerfile.api -t fittrenerai-api .
 # run:    docker run -p 8787:8787 --env-file .env fittrenerai-api
 FROM node:22-alpine AS base
-# Prisma engines need openssl on musl
-RUN apk add --no-cache openssl && corepack enable
+# Prisma engines need openssl on musl; chromium печатает PDF «Системы жима» (baza-plan-pdf.ts)
+RUN apk add --no-cache openssl chromium && corepack enable
 WORKDIR /repo
 
 # ---- install workspace deps (cached until lockfile changes) ----
@@ -36,6 +36,7 @@ ENV WEB_DIST=/repo/apps/web/dist
 # картинки техники (/exmedia/*) — с этого же сервера, с кэшем на диске (на Render — до перезапуска)
 ENV EXMEDIA_DIR=/tmp/exmedia
 
+ENV CHROMIUM_PATH=/usr/bin/chromium-browser
 ENV NODE_ENV=production
 EXPOSE 8787
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \

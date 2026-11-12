@@ -1117,10 +1117,53 @@ model BazaLead {
   coachAt       DateTime?
   blockedAt     DateTime?
   stoppedAt     DateTime?
+  /// последний «вес и жим» из чата: «80:100:5» — подставляем в анкету программы
+  benchInput    String?
+  /// уровень жима по таблице: low | mid | high
+  benchTier     String?
+  /// когда ушёл бесплатный файл по уровню — через 2 дня предлагаем персональную программу
+  levelFileAt   DateTime?
+  planOfferAt   DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
   @@index([nextAt])
+}
+
+/// Персональная «Система жима» (12.11.2026): анкета → оплата ЮKassa → PDF под человека.
+model BazaPlan {
+  id         String    @id @default(uuid())
+  tgId       String
+  firstName  String?
+  /// draft — заполняет; pending — ждём оплату; paid — оплачено, файл ещё не ушёл; sent; wait — оплата не подключена, хочет
+  status     String    @default("draft")
+  /// вопрос анкеты кнопками: bench | days | exp | weak | pain | date | done
+  step       String?
+  bw         Float?
+  weight     Float?
+  reps       Int?
+  days       Int?
+  exp        String?
+  weak       String?
+  pain       String?
+  /// недель до даты; 0 — даты нет
+  weeks      Int?
+  tier       String?
+  priceRub   Int?
+  paymentId  String?   @unique
+  payUrl     String?
+  /// сообщение-виджет: после оплаты меняем его состояние
+  widgetMsg  Int?
+  /// оплата без ЮKassa: подарок или перевод (команда Ромы /give)
+  gift       Boolean   @default(false)
+  paidAt     DateTime?
+  sentAt     DateTime?
+  tries      Int       @default(0)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([tgId])
+  @@index([status])
 }
 
 /// Настройки бота «БАЗА», которые Рома меняет сам из чата с ботом (file_id PDF и т. п.).
