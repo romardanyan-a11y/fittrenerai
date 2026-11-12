@@ -7,7 +7,7 @@
 
 const LEVELS = ['новичок', 'начинающий', 'средний', 'сильный', 'элита'] as const;
 // вес тела → [5 %, 25 %, 50 %, 75 %, 95 %]
-const BENCH: Array<[number, number[]]> = [
+export const BENCH: Array<[number, number[]]> = [
   [60, [36, 52, 64, 76, 108]],
   [70, [46, 64, 78, 94, 127]],
   [80, [54, 74, 90, 109, 143]],
@@ -64,6 +64,40 @@ export function parseBench(text: string): BenchInput | null {
   return { bw, weight, reps };
 }
 
+/**
+ * Сколько процентов «зала» слабее (12.11.2026, Рома: «чтобы уровень как-то отмечался — ничего себе,
+ * сильнее 90% зала»). Зал — это люди, которые записывают тренировки в StrengthLog; между строками
+ * таблицы (5, 25, 50, 75, 95 %) — линейно, поэтому число примерное. Выдуманных «0,001 % людей» нет:
+ * выше 95 % таблица не различает.
+ */
+export const BENCH_PCT = [5, 25, 50, 75, 95] as const;
+export function benchPercentile(bw: number, max: number): number {
+  const st = benchStandards(bw);
+  if (max < st[0]!) return Math.max(1, Math.min(4, Math.floor((5 * max) / st[0]!)));
+  if (max >= st[4]!) return 95;
+  for (let i = 0; i < 4; i++) {
+    if (max < st[i + 1]!) return Math.floor(BENCH_PCT[i]! + ((BENCH_PCT[i + 1]! - BENCH_PCT[i]!) * (max - st[i]!)) / (st[i + 1]! - st[i]!));
+  }
+  return 95;
+}
+
+/** Реакция на уровень: [с какого процента, фразы]. {p} — процент. Одна и та же в боте и в виджете. */
+export const LEVEL_REACTIONS: Array<[number, string[]]> = [
+  [0, ['пора подкачаться 💪 первые месяцы вес растёт быстрее всего', 'всё только начинается 🌱 через пару месяцев себя не узнаешь']],
+  [5, ['база есть 👊 дальше будет быстрее', 'неплохо для старта 💪 сильнее {p}% зала']],
+  [25, ['уже сильнее {p}% зала 💪', 'крепко 👊 до середины зала рукой подать']],
+  [50, ['ничего себе 🔥 сильнее {p}% зала', 'сильнее половины зала 💪 это уже уровень']],
+  [75, ['вот это да 😳 сильнее {p}% зала', 'сильный жим 🔥 ты сильнее {p}% зала']],
+  [90, ['ты в топ-10% зала 🏆', 'ого 😳 таких в зале один из десяти']],
+  [95, ['ты крутой 🫡 сильнее 95% зала', 'это уже элита 🏆 сильнее 95% зала']],
+];
+export function levelReaction(p: number, max: number): string {
+  let row = LEVEL_REACTIONS[0]!;
+  for (const r of LEVEL_REACTIONS) if (p >= r[0]) row = r;
+  const list = row[1];
+  return list[Math.round(max) % list.length]!.replace('{p}', String(p));
+}
+
 /** Ответ человеку: где он и сколько до следующего уровня. */
 export function benchVerdict({ bw, weight, reps }: BenchInput): string {
   const max = oneRepMax(weight, reps);
@@ -81,10 +115,11 @@ export function benchVerdict({ bw, weight, reps }: BenchInput): string {
     const name = LEVELS[idx]!;
     const next = LEVELS[idx + 1]!;
     const gap = st[idx + 1]! - max;
-    const pct = ['5', '25', '50', '75'][idx];
-    where = `уровень «${name}», ты сильнее ${pct} % тех, кто записывает тренировки\nдо «${next}» ${fmt(Math.max(gap, 0.5))} кг 💪`;
+    const pct = benchPercentile(bw, max);
+    where = `уровень «${name}», ты сильнее примерно ${pct} % тех, кто записывает тренировки\nдо «${next}» ${fmt(Math.max(gap, 0.5))} кг 💪`;
   }
-  return `${head}\n${where}\n\n${table}\nцифры по таблице StrengthLog, журналы 17 тысяч мужчин`;
+  const react = levelReaction(benchPercentile(bw, max), max);
+  return `${react}\n\n${head}\n${where}\n\n${table}\nцифры по таблице StrengthLog, журналы 17 тысяч мужчин`;
 }
 
 /** Какой бесплатный файл подходит: ниже «среднего» — low, «средний» — mid, «сильный» и «элита» — high (11.11.2026). */

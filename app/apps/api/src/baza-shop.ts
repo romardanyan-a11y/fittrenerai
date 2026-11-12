@@ -1,7 +1,7 @@
 import { prisma } from '@fit/db';
 import { buildBenchPlan, planSummary, type BenchPlanInput, type BenchTier } from '@fit/domain';
 import { TG_API, TG_TIMEOUT_MS } from './telegram-bot.js';
-import { benchTier, parseBench } from './baza-level.js';
+import { benchPercentile, benchTier, levelReaction, oneRepMax, parseBench } from './baza-level.js';
 import { renderPlanPdf } from './baza-plan-pdf.js';
 import { PLAN_WIDGET_HTML, parseWidgetData, type WidgetAnswers } from './baza-widget.js';
 import { bazaCall as call, bazaSay as say, bazaTellRoma as tellRoma, bazaToken, bazaOwner, restTime } from './baza-bot.js';
@@ -352,7 +352,8 @@ async function showOffer(chatId: number | string, o: PlanRow) {
   if (!inp) return;
   const plan = buildBenchPlan(inp);
   const first = plan.weeks[0]!.days[0]!.items[0]!;
-  const text = `твоя система жима готова к сборке 📘\n\nуровень: ${TIER_NAME[inp.tier]}\nпрограмма: ${planSummary(plan)}\nпервая тренировка: ${first.sets}×${first.reps} с ${kg(first.kg ?? 0)} кг\nориентир к проверке: ${kg(plan.goal[0])}–${kg(plan.goal[1])} кг\n\nвнутри: каждая неделя с весами, вариация под твою слабую точку${inp.pain !== 'none' ? ', поправки под боль' : ''}, день проверки с тремя попытками, техника и восстановление\n\n${rub(o.priceRub)} ₽, файл придёт сюда сразу после оплаты`;
+  const max = oneRepMax(inp.weight, inp.reps);
+  const text = `${levelReaction(benchPercentile(inp.bw, max), max)}\n\nтвоя система жима готова к сборке 📘\nуровень: ${TIER_NAME[inp.tier]}\nпрограмма: ${planSummary(plan)}\nпервая тренировка: ${first.sets}×${first.reps} с ${kg(first.kg ?? 0)} кг\nориентир к проверке: ${kg(plan.goal[0])}–${kg(plan.goal[1])} кг\n\nвнутри: каждая неделя с весами, вариация под твою слабую точку${inp.pain !== 'none' ? ', поправки под боль' : ''}, день проверки с тремя попытками, техника и восстановление\n\n${rub(o.priceRub)} ₽, файл придёт сюда сразу после оплаты`;
   const rows: Markup['inline_keyboard'] = o.payUrl
     ? [[{ text: `Оплатить ${rub(o.priceRub)} ₽`, url: o.payUrl }], [{ text: 'Проверить оплату', callback_data: 'p:check' }]]
     : [[{ text: 'Хочу эту программу', callback_data: 'p:want' }]];
