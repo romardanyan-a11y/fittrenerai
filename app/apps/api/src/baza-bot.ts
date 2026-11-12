@@ -212,13 +212,15 @@ const isOwner = (id: number | string | undefined) => id != null && adminIds().in
 
 function sourceFrom(text: string): string {
   const p = text.split(/\s+/)[1] ?? '';
-  const v = p.replace(/^src_/, '').replace(/^rost_?/, '').toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 20);
+  const v = p.replace(/^src_/, '').replace(/^lvl_?/, '').replace(/^rost_?/, '').toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 20);
   return v || (/^rost/.test(p) ? 'rost' : 'direct');
 }
 /** ?start=rost или ?start=rost_ig — человек пришёл за книгой. */
 const startWantsBook = (text: string) => /^rost/i.test(text.split(/\s+/)[1] ?? '');
 /** ?start=plan — сразу анкета «Системы жима» (ссылка из поста или последней страницы «Сильного жима»). */
 const startWantsPlan = (text: string) => /^plan/i.test(text.split(/\s+/)[1] ?? '');
+/** ?start=lvl_ig — пришёл из автоответа «узнай свой уровень»: знакомому — сразу виджет, без повторной БАЗЫ. */
+const startWantsLevel = (text: string) => /^lvl/i.test(text.split(/\s+/)[1] ?? '');
 /** «система», «программа», /plan — человек сам просит программу под себя. */
 export function asksForPlan(text: string): boolean {
   const t = text.toLowerCase().replace(/[«»"'!.,?\s]/g, '');
@@ -243,6 +245,7 @@ async function onStart(chatId: number, from: TgUser, text: string, afterLevel: f
     // второй раз — просто файл (или книга, если пришёл по ссылке на книгу); цепочку не перезапускаем
     if (existing.blockedAt) await prisma.bazaLead.update({ where: { id: existing.id }, data: { blockedAt: null } });
     if (startWantsPlan(text)) await startPlan(chatId, from);
+    else if (startWantsLevel(text)) await sendLevelWidget(chatId, 'жми кнопки, результат меняется сразу 👇');
     else if (wantsBook) await sendBook(chatId, existing);
     else await sendPdf(chatId);
     return;
