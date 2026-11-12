@@ -54,6 +54,7 @@ globalThis.fetch = (async (url: Parameters<typeof realFetch>[0], init?: RequestI
 const { registerBaza, runBazaChain } = await import('../src/baza-bot.js');
 const { registerBilling } = await import('../src/billing.js');
 const { PLAN_WIDGET_HTML } = await import('../src/baza-widget.js');
+const { setPlanClockForCheck } = await import('../src/baza-shop.js');
 
 let failed = 0;
 const check = (name: string, ok: boolean, extra?: unknown) => {
@@ -66,8 +67,8 @@ registerBaza(app);
 registerBilling(app);
 await app.ready();
 
-const U1 = 900000101, U2 = 900000102, U3 = 900000103, OWNER = 900000001;
-const ids = [U1, U2, U3, OWNER].map(String);
+const U1 = 900000101, U2 = 900000102, U3 = 900000103, U4 = 900000104, U5 = 900000105, OWNER = 900000001;
+const ids = [U1, U2, U3, U4, U5, OWNER].map(String);
 async function clean() {
   await prisma.bazaPlan.deleteMany({ where: { tgId: { in: ids } } });
   await prisma.bazaLead.deleteMany({ where: { tgId: { in: ids } } });
@@ -171,6 +172,37 @@ try {
   const offers = sent('sendMessage', OWNER).filter((x) => /как тебе файл/.test(String(x.body.text)));
   check('предложение ушло один раз, с ценой уровня', offers.length === 1 && /690 ₽/.test(String(offers[0]?.body.text)), offers.map((x) => x.body.text));
   check('кто уже заполнил анкету — без предложения', !sent('sendMessage', U2).some((x) => /как тебе файл/.test(String(x.body.text))));
+
+  // 9 — суббота: не продаём, ответы храним, в воскресенье — цена; оплату старой ссылкой выдаём в воскресенье
+  process.env.YOOKASSA_SHOP_ID = 'shop'; process.env.YOOKASSA_SECRET_KEY = 'secret';
+  const sat = new Date('2026-11-14T10:00:00Z');
+  setPlanClockForCheck(() => sat);
+  const paysBefore = yk.size;
+  await text(U4, 'вес 80 жим 90 на 5');
+  await text(U4, '/plan');
+  check('суббота: /plan — без виджета, «не продаю»', sent('sendWidget', U4).length === 0 && /не продаю/.test(lastText(U4)), lastText(U4));
+  await send({ widget_query: { id: 'wq4', from: { id: U4, first_name: 'Лёша' }, chat: { id: U4, type: 'private' }, message_id: 79, data: 'p:80:90:5:3:b:m:n:0' } }, 600);
+  const a4 = JSON.parse(String(sent('answerWidgetQuery').at(-1)?.body.data ?? '{}')) as Json;
+  check('суббота: виджету «не продаю», платёж не создан', /субботу/.test(String(a4.e)) && yk.size === paysBefore, a4);
+  check('суббота: ответы сохранены', (await prisma.bazaPlan.findFirstOrThrow({ where: { tgId: String(U4) } })).step === 'later');
+  // оплатил в субботу ссылкой, созданной в четверг
+  setPlanClockForCheck(() => new Date());
+  await text(U5, 'вес 90 жим 100 на 3');
+  await send({ widget_query: { id: 'wq5', from: { id: U5, first_name: 'Дима' }, chat: { id: U5, type: 'private' }, message_id: 80, data: 'p:90:100:3:3:b:t:n:0' } }, 800);
+  const pay5 = [...yk.values()].at(-1)!;
+  setPlanClockForCheck(() => sat);
+  yk.set(pay5.id as string, { ...pay5, status: 'succeeded' });
+  await app.inject({ method: 'POST', url: '/billing/webhooks/yookassa', payload: { event: 'payment.succeeded', object: { id: pay5.id, metadata: { kind: 'baza_plan' } } } });
+  await sleep(500);
+  await runBazaChain(sat);
+  check('суббота: оплата принята, файл не ушёл', sent('sendDocument', U5).length === 0 && /воскресенье/.test(lastText(U5)), lastText(U5));
+  const sun = new Date('2026-11-15T09:00:00Z'); // 12:00 по Москве
+  setPlanClockForCheck(() => sun);
+  await runBazaChain(sun);
+  const ok5 = await until(async () => (await prisma.bazaPlan.findFirstOrThrow({ where: { tgId: String(U5) } })).status === 'sent');
+  check('воскресенье: файл ушёл', ok5 && sent('sendDocument', U5).length === 1);
+  check('воскресенье: субботнему — цена и оплата', sent('sendMessage', U4).some((x) => JSON.stringify(x.body.reply_markup ?? {}).includes('Оплатить 990')) && yk.size > paysBefore + 1, lastText(U4));
+  setPlanClockForCheck(() => new Date());
 } finally {
   await clean();
   await app.close();
