@@ -1,9 +1,9 @@
 import { prisma } from '@fit/db';
 import { buildBenchPlan, planSummary, type BenchPlanInput, type BenchTier } from '@fit/domain';
 import { TG_API, TG_TIMEOUT_MS } from './telegram-bot.js';
-import { benchPercentile, benchTier, levelReaction, oneRepMax, parseBench } from './baza-level.js';
-import { renderPlanPdf } from './baza-plan-pdf.js';
-import { PLAN_WIDGET_HTML, parseWidgetData, type WidgetAnswers } from './baza-widget.js';
+import { benchPercentile, benchTier, benchVerdict, levelName, levelReaction, oneRepMax, parseBench, type BenchInput } from './baza-level.js';
+import { planHtml, renderLevelCard, renderPlanPdf, renderPlanPreviews } from './baza-plan-pdf.js';
+import { LEVEL_WIDGET_HTML, PLAN_WIDGET_HTML, parseLevelData, parseWidgetData, type WidgetAnswers } from './baza-widget.js';
 import { bazaCall as call, bazaSay as say, bazaTellRoma as tellRoma, bazaToken, bazaOwner, restTime } from './baza-bot.js';
 
 /**
@@ -145,6 +145,7 @@ function planInput(o: PlanRow): BenchPlanInput | null {
     bw: o.bw, weight: o.weight, reps: o.reps, days: o.days as 2 | 3 | 4,
     exp: o.exp as BenchPlanInput['exp'], weak: o.weak as BenchPlanInput['weak'], pain: o.pain as BenchPlanInput['pain'],
     weeks: o.weeks || null, tier: o.tier as BenchTier,
+    percentile: benchPercentile(o.bw, oneRepMax(o.weight, o.reps)),
   };
 }
 
@@ -158,6 +159,75 @@ async function sendPdf(chatId: string, pdf: Buffer, fileName: string, caption: s
   const res = await fetch(`${TG_API}/bot${token}/sendDocument`, { method: 'POST', body: form, signal: AbortSignal.timeout(Math.max(TG_TIMEOUT_MS, 60_000)) });
   const j = (await res.json()) as { ok?: boolean; description?: string };
   if (!j.ok) throw new Error(`sendDocument: ${j.description ?? res.status}`);
+}
+
+/** Картинки буфером: одна (sendPhoto) или альбомом (sendMediaGroup, подпись у первой). */
+async function sendPhotos(chatId: string | number, pics: Buffer[], caption?: string, markup?: Markup) {
+  const token = bazaToken();
+  const form = new FormData();
+  form.set('chat_id', String(chatId));
+  if (pics.length === 1) {
+    if (caption) form.set('caption', caption);
+    if (markup) form.set('reply_markup', JSON.stringify(markup));
+    form.set('photo', new Blob([new Uint8Array(pics[0]!)], { type: 'image/jpeg' }), 'card.jpg');
+  } else {
+    form.set('media', JSON.stringify(pics.map((_, i) => ({ type: 'photo', media: `attach://p${i}`, ...(i === 0 && caption ? { caption } : {}) }))));
+    pics.forEach((b, i) => form.set(`p${i}`, new Blob([new Uint8Array(b)], { type: 'image/jpeg' }), `p${i}.jpg`));
+  }
+  const res = await fetch(`${TG_API}/bot${token}/${pics.length === 1 ? 'sendPhoto' : 'sendMediaGroup'}`, { method: 'POST', body: form, signal: AbortSignal.timeout(Math.max(TG_TIMEOUT_MS, 60_000)) });
+  const j = (await res.json()) as { ok?: boolean; description?: string };
+  if (!j.ok) throw new Error(`sendPhoto: ${j.description ?? res.status}`);
+}
+
+/* ------------------------------ уровень ------------------------------ */
+
+/**
+ * Вход из ролика (Рома 12.11.2026: «зашёл, нажал — и сразу результат, потом файл, потом платное»):
+ * /start → БАЗА и виджет «где ты по жиму?» → карточка результата (её можно переслать другу) →
+ * бесплатный файл уровня → сразу мягкое предложение посмотреть свою программу. Через 2 дня — напоминание.
+ */
+export async function sendLevelWidget(chatId: number | string, caption = 'а теперь узнай, где ты по жиму 👇\nжми кнопки, результат меняется сразу') {
+  const lead = await prisma.bazaLead.findUnique({ where: { tgId: String(chatId) } });
+  const [bw, wt, r] = (lead?.benchInput ?? '').split(':').map(Number);
+  const w = await call('sendWidget', {
+    chat_id: chatId, html: LEVEL_WIDGET_HTML, width: 360, height: 0, allow_queries: true, caption,
+    chat_data: JSON.stringify(bw && wt ? { bw, wt, r: Math.min(10, r || 1) } : {}),
+  }).catch((e: unknown) => ({ ok: false, description: String(e) })) as { ok?: boolean };
+  if (!w.ok) await say(chatId, 'напиши свой вес и жим, например: вес 80 жим 100\nесли жал на несколько раз, так и пиши: жим 90 на 5\nскажу, где ты среди тех, кто тренируется 💪');
+}
+
+const LEVEL_FILE_TEXT: Record<BenchTier, string> = {
+  low: 'держи файл под твой уровень 📘\nпрограмма на 6 недель: как собрать вес в жиме, техника, еда',
+  mid: 'держи файл под твой уровень 📘\nпочему жим встал и программа на 8 недель, чтобы его сдвинуть',
+  high: 'держи файл под твой уровень 📘\n10 недель блоками: накопление, усиление, пик и проверка максимума',
+};
+
+/** Результат уровня: карточка, бесплатный файл, предложение. 'file' — файл ушёл, 'level' — только результат. */
+export async function showLevelResult(chatId: number | string, input: BenchInput): Promise<'file' | 'level'> {
+  const max = oneRepMax(input.weight, input.reps);
+  const pct = benchPercentile(input.bw, max);
+  const tier = benchTier(input);
+  const verdict = benchVerdict(input);
+  try {
+    const card = await renderLevelCard({ ...input, max, pct, reaction: levelReaction(pct, max), level: levelName(input.bw, max) });
+    await sendPhotos(chatId, [card], `${verdict}\n\nперешли другу, пусть тоже проверит 👊`);
+  } catch {
+    await say(chatId, verdict);
+  }
+  const fileId = (await prisma.bazaSetting.findUnique({ where: { key: `pdf_level_${tier}` } }).catch(() => null))?.value;
+  const sent = fileId ? Boolean((await call('sendDocument', { chat_id: chatId, document: fileId, caption: LEVEL_FILE_TEXT[tier] }).catch(() => ({ ok: false }))).ok) : false;
+  const lead = await prisma.bazaLead.findUnique({ where: { tgId: String(chatId) } });
+  if (lead) await prisma.bazaLead.update({ where: { id: lead.id }, data: {
+    benchInput: `${input.bw}:${input.weight}:${Math.min(10, input.reps)}`, benchTier: tier,
+    ...(sent ? { levelFileAt: new Date() } : {}), ...(lead.goal ? {} : { goal: 'bench' }),
+  } });
+  // сразу — мягко и одним сообщением; в субботу не продаём, купившим не предлагаем
+  const bought = await prisma.bazaPlan.count({ where: { tgId: String(chatId), status: { in: ['paid', 'sent'] } } });
+  if (!sabbath() && !bought) {
+    const price = (await prices())[tier];
+    await say(chatId, `${sent ? 'этот файл общий для твоего уровня.' : 'это твой уровень.'}\nа могу собрать программу ровно под тебя: каждый вес из твоего жима, под твои дни в неделю и место, где встаёт штанга 📘\n\nпокажу, как она будет выглядеть, это бесплатно. для твоего уровня она стоит ${rub(price)} ₽`, { inline_keyboard: [[{ text: 'Посмотреть свою программу', callback_data: 'p:start' }]] });
+  }
+  return sent ? 'file' : 'level';
 }
 
 const delivering = new Set<string>();
@@ -208,7 +278,7 @@ const row = (prefix: string, a: Array<[string, string]>, per = 3) => {
 };
 
 const QUESTIONS: Record<string, () => [string, Markup?]> = {
-  bench: () => ['напиши вес тела и жим, например:\nвес 80 жим 100 на 5\n\nжим — лучший подход за последние 2 недели'],
+  bench: () => ['напиши вес тела и жим, например:\nвес 80 жим 100\n\nжим: лучший подход за последний месяц. если жал на несколько раз, так и пиши: жим 90 на 5'],
   days: () => ['сколько раз в неделю можешь жать?', { inline_keyboard: [[2, 3, 4].map((d) => ({ text: String(d), callback_data: `p:days:${d}` }))] }],
   exp: () => ['сколько занимаешься?', { inline_keyboard: row('exp', EXP_BTN) }],
   weak: () => ['где штанга встаёт на тяжёлом подходе?', { inline_keyboard: row('weak', WEAK_BTN, 2) }],
@@ -225,7 +295,7 @@ async function draftFor(tgId: string, firstName: string | null): Promise<PlanRow
   if (fresh) return fresh;
   const lead = await prisma.bazaLead.findUnique({ where: { tgId } });
   const [bw, weight, reps] = (lead?.benchInput ?? '').split(':').map(Number);
-  const pre = bw && weight ? { bw, weight, reps: Math.min(12, reps || 1) } : {};
+  const pre = bw && weight ? { bw, weight, reps: Math.min(10, reps || 1) } : {};
   return prisma.bazaPlan.create({ data: { tgId, firstName, step: 'bench', ...pre } });
 }
 
@@ -317,7 +387,7 @@ export async function onPlanText(chatId: number, tgId: string, text: string): Pr
   if (!o) return false;
   const b = parseBench(text);
   if (!b) { await say(chatId, 'не понял цифры 🙈 напиши так: вес 80 жим 100 на 5'); return true; }
-  const next = await prisma.bazaPlan.update({ where: { id: o.id }, data: { bw: b.bw, weight: b.weight, reps: Math.min(12, b.reps), step: 'days' } });
+  const next = await prisma.bazaPlan.update({ where: { id: o.id }, data: { bw: b.bw, weight: b.weight, reps: Math.min(10, b.reps), step: 'days' } });
   await say(chatId, ...QUESTIONS[next.step!]!());
   return true;
 }
@@ -343,17 +413,44 @@ async function finish(chatId: number | string, o: PlanRow): Promise<{ tier: Benc
     const pay = await createPayment(order).catch(async (e: unknown) => { await tellRoma(`⚠️ ЮKassa не создала платёж: ${String(e).slice(0, 300)}`); return null; });
     if (pay) order = await prisma.bazaPlan.update({ where: { id: order.id }, data: { paymentId: pay.id, payUrl: pay.url, status: 'pending' } });
   }
-  await showOffer(chatId, order);
+  await showOffer(chatId, order, true);
   return { tier, price, weeks: buildBenchPlan(inp).weeks.length };
 }
 
-async function showOffer(chatId: number | string, o: PlanRow) {
+/**
+ * Предложение (Рома 12.11.2026: «красивее, презентабельнее, чтобы раскрывалось, что будет в файле»):
+ * сначала три страницы его же программы картинками, потом что внутри по пунктам с его цифрами.
+ */
+async function showOffer(chatId: number | string, o: PlanRow, previews = false) {
   const inp = planInput(o);
   if (!inp) return;
   const plan = buildBenchPlan(inp);
-  const first = plan.weeks[0]!.days[0]!.items[0]!;
+  const name = o.firstName ?? '';
+  if (previews) {
+    await call('sendChatAction', { chat_id: chatId, action: 'upload_photo' }).catch(() => undefined);
+    const pics = await renderPlanPreviews(plan, name).catch(() => null);
+    if (pics) await sendPhotos(chatId, pics, 'так будет выглядеть твой файл 👀\nобложка, твои цифры и первая неделя').catch(() => undefined);
+  }
   const max = oneRepMax(inp.weight, inp.reps);
-  const text = `${levelReaction(benchPercentile(inp.bw, max), max)}\n\nтвоя система жима готова к сборке 📘\nуровень: ${TIER_NAME[inp.tier]}\nпрограмма: ${planSummary(plan)}\nпервая тренировка: ${first.sets}×${first.reps} с ${kg(first.kg ?? 0)} кг\nориентир к проверке: ${kg(plan.goal[0])}–${kg(plan.goal[1])} кг\n\nвнутри: каждая неделя с весами, вариация под твою слабую точку${inp.pain !== 'none' ? ', поправки под боль' : ''}, день проверки с тремя попытками, техника и восстановление\n\n${rub(o.priceRub)} ₽, файл придёт сюда сразу после оплаты`;
+  const first = plan.weeks[0]!.days[0]!.items[0]!;
+  const pages = planHtml(plan, name).split('<section').length - 1;
+  const weakLine: Record<string, string> = {
+    bottom: 'вариация под твою слабую точку у груди: жим с паузой',
+    middle: 'вариация под твою слабую точку в середине: Spoto-жим',
+    top: 'вариация под твою слабую точку вверху: жим узким хватом',
+    unknown: 'тест, который покажет твою слабую точку, и пауза, которая полезна всем',
+  };
+  const painLine: Record<string, string> = { shoulder: 'поправки под плечо: без тяжёлых одиночек и брусьев', elbow: 'поправки под локоть: без французского жима', wrist: 'поправки под кисть: бинты и нейтральный хват', none: '' };
+  const lines = [
+    `${plan.weeks.length} недель по дням: упражнения, подходы и вес в кг`,
+    weakLine[inp.weak]!,
+    painLine[inp.pain]!,
+    `день проверки: разминка и три попытки ${plan.attempts.map((a) => kg(a.kg)).join(' / ')} кг`,
+    'техника жима в схемах и сетап из 6 шагов',
+    `белок под твой вес: ${Math.round(inp.bw * 1.6)}–${Math.round(inp.bw * 2.2)} г в день`,
+    'журнал «до и после», чтобы видеть рост',
+  ].filter(Boolean);
+  const text = `${levelReaction(benchPercentile(inp.bw, max), max)}\n\nтвоя система жима 📘\nуровень: ${TIER_NAME[inp.tier]} · ${planSummary(plan)}\nне шаблон: каждый вес посчитан из твоих цифр\n\nчто внутри, ${pages} страниц:\n${lines.map((l) => `▪️ ${l}`).join('\n')}\n\nпервая тренировка: жим ${first.sets}×${first.reps} с ${kg(first.kg ?? 0)} кг\nориентир к концу цикла: ${kg(plan.goal[0])}–${kg(plan.goal[1])} кг, если сделать все тренировки\n\n${rub(o.priceRub)} ₽, файл придёт сюда сразу после оплаты`;
   const rows: Markup['inline_keyboard'] = o.payUrl
     ? [[{ text: `Оплатить ${rub(o.priceRub)} ₽`, url: o.payUrl }], [{ text: 'Проверить оплату', callback_data: 'p:check' }]]
     : [[{ text: 'Хочу эту программу', callback_data: 'p:want' }]];
@@ -366,6 +463,14 @@ async function showOffer(chatId: number | string, o: PlanRow) {
 /** Ответ виджета: все ответы одной строкой. Отвечаем за 15 с, ссылку на оплату — сообщением. */
 export async function onWidgetQuery(q: { id: string; from: { id: number; first_name?: string }; data?: string; chat?: { id: number }; message_id?: number }) {
   const reply = (obj: Record<string, unknown>) => call('answerWidgetQuery', { widget_query_id: q.id, data: JSON.stringify(obj) }).catch(() => undefined);
+  if ((q.data ?? '').startsWith('l:')) {
+    const lv = parseLevelData(q.data ?? '');
+    if (!lv) { await reply({ e: 'проверь цифры и нажми ещё раз' }); return; }
+    await reply({ ok: 1 });
+    await showLevelResult(q.chat?.id ?? q.from.id, lv);
+    await tellRoma(`📊 ${q.from.first_name ?? 'без имени'} (id ${q.from.id}) проверил уровень: вес ${lv.bw}, жим ${lv.weight}×${lv.reps}`);
+    return;
+  }
   const a: WidgetAnswers | null = parseWidgetData(q.data ?? '');
   if (!a) { await reply({ e: 'проверь цифры и нажми ещё раз' }); return; }
   const o = await draftFor(String(q.from.id), q.from.first_name ?? null);

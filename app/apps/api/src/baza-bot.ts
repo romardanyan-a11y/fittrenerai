@@ -4,7 +4,7 @@ import { prisma } from '@fit/db';
 import { TG_API, TG_TIMEOUT_MS, tgCall, botUsername } from './telegram-bot.js';
 import { adminIds } from './analytics.js';
 import { benchTier, benchVerdict, parseBench } from './baza-level.js';
-import { onPlanCallback, onPlanOwner, onPlanText, onWidgetQuery, planButton, planStats, runPlanJobs, startPlan } from './baza-shop.js';
+import { onPlanCallback, onPlanOwner, onPlanText, onWidgetQuery, planStats, runPlanJobs, sendLevelWidget, showLevelResult, startPlan } from './baza-shop.js';
 
 /**
  * Воронка «БАЗА» (09.11.2026, владелец: «надо всю воронку продумать, как у топовых фитнес-блогеров»).
@@ -161,8 +161,8 @@ type LeadRow = Awaited<ReturnType<typeof prisma.bazaLead.findFirstOrThrow>>;
 export const STEPS: Step[] = [
   // 1 — польза
   { day: 1, build: (l) => bench(l)
-    ? ['одна штука, которая двигает жим больше всего 🏋️\n\nвыбери вес на 5 повторов и делай 3 подхода\nсделал все повторы чисто? на следующей тренировке +2,5 кг\nне дожал? оставляешь тот же вес\n\nзвучит скучно, но именно так жим и растет. главное записывать, а не помнить\nя записываю в Setly, это мое приложение, оно само подскажет, когда добавлять вес 📈', { inline_keyboard: [[setlyButton()]] }]
-    : ['правило 2 из БАЗЫ, которое все ломают: не все подходы до отказа\n\nоставляй 1-2 повтора в запасе. мышцы растут почти так же, а усталости намного меньше, и следующая тренировка не проваливается 💪\nв отказ можно уходить в последнем подходе изоляции, и то не всегда\n\nчтобы видеть, что реально растешь, записывай подходы. я делаю это в Setly, своем приложении', { inline_keyboard: [[setlyButton()]] }] },
+    ? ['одна штука, которая двигает жим больше всего 🏋️\n\nвыбери вес на 5 повторов и делай 3 подхода\nсделал все повторы чисто? на следующей тренировке +2,5 кг\nне дожал? оставляешь тот же вес\n\nзвучит скучно, но именно так жим и растет. главное записывать, а не помнить\nя записываю в Setly, это мое приложение, оно само подскажет, когда добавлять вес 📈', { inline_keyboard: [[setlyButton()], [{ text: 'Мой канал', url: CHANNEL_URL }]] }]
+    : ['правило 2 из БАЗЫ, которое все ломают: не все подходы до отказа\n\nоставляй 1-2 повтора в запасе. мышцы растут почти так же, а усталости намного меньше, и следующая тренировка не проваливается 💪\nв отказ можно уходить в последнем подходе изоляции, и то не всегда\n\nчтобы видеть, что реально растешь, записывай подходы. я делаю это в Setly, своем приложении', { inline_keyboard: [[setlyButton()], [{ text: 'Мой канал', url: CHANNEL_URL }]] }] },
   // 2 — история
   { day: 2, build: (l) => bench(l)
     ? ['в 10 классе я жал 140. и потом больше года ни килограмма 😅\n\nтренировался как попало, каждый раз до максимума\nа потом взял нормальную программу, где вес и повторы меняются по плану. +10 кг за две недели\n\nпо факту мне не хватало не силы, а системы. сейчас жму 205 и по системе готовлюсь к 195 с паузой на соревнованиях']
@@ -235,7 +235,8 @@ async function sendBook(chatId: number, lead: { id: string; wantsBookAt: Date | 
   }
 }
 
-async function onStart(chatId: number, from: TgUser, text: string, skipPdf = false) {
+/** afterLevel: человек начал с «вес и жим» и уже получил результат ('file' — и файл уровня). */
+async function onStart(chatId: number, from: TgUser, text: string, afterLevel: false | 'level' | 'file' = false) {
   const existing = await prisma.bazaLead.findUnique({ where: { tgId: String(from.id) } });
   const wantsBook = startWantsBook(text);
   if (existing) {
@@ -247,7 +248,7 @@ async function onStart(chatId: number, from: TgUser, text: string, skipPdf = fal
     return;
   }
   // пришёл с «вес и жим» и уже получил файл под свой уровень — второй файл сразу не шлём
-  if (!skipPdf) await sendPdf(chatId);
+  if (afterLevel !== 'file') await sendPdf(chatId);
   const now = new Date();
   const lead = await prisma.bazaLead.create({ data: {
     tgId: String(from.id), firstName: from.first_name ?? null, username: from.username ?? null,
@@ -257,7 +258,8 @@ async function onStart(chatId: number, from: TgUser, text: string, skipPdf = fal
   await tellRoma(`новый: ${who(lead)} · источник ${lead.source} · всего ${total}`);
   if (wantsBook) await sendBook(chatId, lead);
   if (startWantsPlan(text)) { await startPlan(chatId, from); return; }
-  await say(chatId, ...Q_LEVEL);
+  // 12.11.2026: вместо двух вопросов (стаж, цель) — сразу «где ты по жиму?», результат и файл уровня
+  if (!afterLevel && !wantsBook) await sendLevelWidget(chatId);
 }
 
 async function onCallback(q: NonNullable<Update['callback_query']>) {
@@ -316,26 +318,19 @@ async function onCallback(q: NonNullable<Update['callback_query']>) {
 }
 
 const LEVEL_NAME = { low: 'ниже среднего', mid: 'средний', high: 'сильный' } as const;
-const LEVEL_FILE_TEXT = {
-  low: 'держи файл под твой уровень 📘\nпрограмма на жим на 6 недель: как собрать вес, техника, еда',
-  mid: 'держи файл под твой уровень 📘\nпочему жим встал и программа на 8 недель, чтобы его сдвинуть',
-  high: 'держи файл под твой уровень 📘',
-} as const;
-
-/** Ответ уровнем и файл под этот уровень (если Рома его прислал). 'file' — файл ушёл, 'level' — только уровень. */
+/** «вес и жим» текстом: тот же результат, что из виджета. 'file' — файл ушёл, 'level' — только уровень. */
 async function replyLevel(chatId: number, text: string, whoText: string): Promise<false | 'level' | 'file'> {
   const input = parseBench(text);
   if (!input) return false;
-  await say(chatId, `${benchVerdict(input)}\n\nчтобы видеть, как растешь, записывай подходы. я это делаю в Setly, своем приложении`, { inline_keyboard: [[setlyButton()]] });
-  const tier = benchTier(input);
-  const fileId = await setting(`pdf_level_${tier}`);
-  const sent = fileId ? (await call('sendDocument', { chat_id: chatId, document: fileId, caption: LEVEL_FILE_TEXT[tier], reply_markup: { inline_keyboard: [[planButton()]] } })).ok : false;
-  // запомнить для анкеты «Системы жима» и предложения через 2 дня (лида может ещё не быть — тогда допишет onText)
-  await prisma.bazaLead.updateMany({ where: { tgId: String(chatId) }, data: {
-    benchInput: `${input.bw}:${input.weight}:${input.reps}`, benchTier: tier, ...(sent ? { levelFileAt: new Date() } : {}),
-  } }).catch(() => undefined);
-  await tellRoma(`📊 ${whoText} прислал вес и жим: «${text.slice(0, 200)}» — бот ответил уровнем${sent ? ` и файлом «${LEVEL_NAME[tier]}»` : ''}`);
-  return sent ? 'file' : 'level';
+  const got = await showLevelResult(chatId, input);
+  await tellRoma(`📊 ${whoText} прислал вес и жим: «${text.slice(0, 200)}» — бот ответил уровнем${got === 'file' ? ` и файлом «${LEVEL_NAME[benchTier(input)]}»` : ''}`);
+  return got;
+}
+
+/** «уровень», «где я», «сравни» — показать виджет ещё раз. */
+export function asksForLevel(text: string): boolean {
+  const t = text.toLowerCase().replace(/[«»"'!.,?\s]/g, '');
+  return /^\/level(@\w+)?$/.test(t) || ['уровень', 'мойуровень', 'гдея', 'сравни', 'сравнисебя', 'узнатьуровень'].includes(t);
 }
 
 async function onText(chatId: number, from: TgUser, text: string) {
@@ -345,10 +340,10 @@ async function onText(chatId: number, from: TgUser, text: string) {
   if (!lead) {
     // первым сообщением прислал «вес и жим» — сначала ответ, потом БАЗА и вопросы
     const got = await replyLevel(chatId, text, `${from.first_name ?? 'новый'}${from.username ? ` @${from.username}` : ''} (id ${from.id})`);
-    await onStart(chatId, from, '/start', got === 'file');
+    await onStart(chatId, from, '/start', got);
     const b = got ? parseBench(text) : null;
     if (b) await prisma.bazaLead.updateMany({ where: { tgId: String(from.id) }, data: {
-      benchInput: `${b.bw}:${b.weight}:${b.reps}`, benchTier: benchTier(b), ...(got === 'file' ? { levelFileAt: new Date() } : {}),
+      benchInput: `${b.bw}:${b.weight}:${Math.min(10, b.reps)}`, benchTier: benchTier(b), goal: 'bench', ...(got === 'file' ? { levelFileAt: new Date() } : {}),
     } });
     return;
   }
@@ -450,6 +445,7 @@ async function handle(update: Update) {
   if (text.startsWith('/start')) { await onStart(chatId, from, text); return; }
   if (isOwner(from.id) && await onOwner(chatId, msg)) return;
   if (text.toLowerCase().replace(/[«»"!.\s]/g, '') === 'база') { await onStart(chatId, from, '/start'); return; }
+  if (asksForLevel(text)) { await sendLevelWidget(chatId, 'жми кнопки, результат меняется сразу 👇'); return; }
   if (asksForPlan(text)) {
     // новому человеку — сначала БАЗА и запись в воронку, потом анкета (как ?start=plan)
     const known = await prisma.bazaLead.findUnique({ where: { tgId: String(from.id) } });
@@ -529,7 +525,7 @@ export async function setupBazaWebhook(log: (m: string) => void) {
   const r = await call('setWebhook', { url, secret_token: SECRET, allowed_updates: ['message', 'callback_query', 'my_chat_member', 'widget_query'] })
     .catch((e: unknown) => ({ ok: false, description: String(e) }));
   log(r.ok ? `БАЗА-бот: вебхук → ${url}` : `БАЗА-бот: setWebhook не удался (${r.description})`);
-  await call('setMyCommands', { commands: [{ command: 'start', description: 'Забрать БАЗУ' }, { command: 'plan', description: 'Программа жима под мои цифры' }, { command: 'book', description: 'Книга «РОСТ»' }] }).catch(() => undefined);
+  await call('setMyCommands', { commands: [{ command: 'start', description: 'Забрать БАЗУ' }, { command: 'level', description: 'Где я по жиму' }, { command: 'plan', description: 'Программа жима под мои цифры' }, { command: 'book', description: 'Книга «РОСТ»' }] }).catch(() => undefined);
 }
 
 /** «/baza_token <токен>» владельца основному боту Setly. null — не владелец (бот молчит). */

@@ -1,3 +1,4 @@
+import { estimate1RM } from '@fit/domain';
 /**
  * «Напиши вес и жим — скажу, где ты» (серия роликов «Сколько — это сильно?», 10.11.2026).
  * Уровень считаем по той же таблице, что в роликах: StrengthLog, жим лёжа, мужчины, максимум на раз
@@ -29,8 +30,8 @@ export function benchStandards(bw: number): number[] {
   return a[1].map((v, i) => Math.round(v + (b[1][i]! - v) * k));
 }
 
-/** Максимум на раз по Эпли; на 1 повтор — сам вес. */
-export const oneRepMax = (weight: number, reps: number) => (reps <= 1 ? weight : weight * (1 + reps / 30));
+/** Максимум на раз: среднее Эпли и Бжицки, не больше 10 повторов (12.11.2026 — Эпли один завышал). */
+export const oneRepMax = (weight: number, reps: number) => estimate1RM(weight, reps);
 
 const num = (s: string) => Number(s.replace(',', '.'));
 const fmt = (n: number) => (Math.round(n * 2) / 2).toString().replace('.', ',');
@@ -79,6 +80,14 @@ export function benchPercentile(bw: number, max: number): number {
     if (max < st[i + 1]!) return Math.floor(BENCH_PCT[i]! + ((BENCH_PCT[i + 1]! - BENCH_PCT[i]!) * (max - st[i]!)) / (st[i + 1]! - st[i]!));
   }
   return 95;
+}
+
+/** Название ступени: «новичок» … «элита», ниже первой — «старт». */
+export function levelName(bw: number, max: number): string {
+  const st = benchStandards(bw);
+  let idx = -1;
+  for (let i = 0; i < st.length; i++) if (max >= st[i]!) idx = i;
+  return idx < 0 ? 'старт' : LEVELS[idx]!;
 }
 
 /** Реакция на уровень: [с какого процента, фразы]. {p} — процент. Одна и та же в боте и в виджете. */
