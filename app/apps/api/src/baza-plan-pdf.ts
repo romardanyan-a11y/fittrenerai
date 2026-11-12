@@ -2,7 +2,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import type { BenchPlan, BenchItem, BenchWeek } from '@fit/domain';
-import { benchStandards } from './baza-level.js';
+import { benchStandards, levelName } from './baza-level.js';
 
 /**
  * PDF «Система жима» под одного человека (12.11.2026). Облик — как бесплатные файлы уровня
@@ -167,7 +167,6 @@ p{font-size:17px;line-height:1.38;margin-bottom:12px;letter-spacing:-.01em}p b{f
 
 interface PageSpec { body: string; sec?: string; blue?: boolean; bare?: boolean; cls?: string }
 
-const LEVEL_NAME = { low: 'ниже среднего', mid: 'средний', high: 'сильный' } as const;
 const WEAK_NAME = { bottom: 'у груди', middle: 'в середине', top: 'вверху', unknown: 'пока не ясно' } as const;
 const PAIN_NAME = { none: 'нет', shoulder: 'плечо', elbow: 'локоть', wrist: 'кисть' } as const;
 const EXP_NAME = { lt1: 'меньше года', y1_3: '1–3 года', gt3: 'больше 3 лет' } as const;
@@ -268,7 +267,7 @@ export function planHtml(p: BenchPlan, name: string): string {
       <div><b>${kg(inp.bw)}<small> кг</small></b><span>вес тела</span></div>
       <div><b>${kg(inp.weight)}<small>×${inp.reps}</small></b><span>жим сейчас</span></div>
       <div class="b"><b>${kg(p.e1rm)}</b><span>максимум на раз, расчёт</span></div>
-      <div><b style="font-size:36px;padding-top:12px">${LEVEL_NAME[inp.tier]}</b><span>уровень по таблице StrengthLog</span></div>
+      <div><b style="font-size:36px;padding-top:12px">${levelName(inp.bw, p.e1rm)}</b><span>уровень по таблице StrengthLog</span></div>
     </div>
     ${levelBar(inp.bw, p.e1rm)}
     <p class="cap" style="margin:4px 0 12px">Слабая точка: ${WEAK_NAME[inp.weak]} · боль: ${PAIN_NAME[inp.pain]} · стаж: ${EXP_NAME[inp.exp]}${inp.weeks ? ` · дата через ${inp.weeks} нед.` : ''}</p>
