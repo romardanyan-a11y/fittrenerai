@@ -77,7 +77,7 @@ function redirectAllowed(uri: string): boolean {
   return false;
 }
 
-type ClientInfo = { r: string[]; n: string };
+type ClientInfo = { r: string[]; n: string; b?: string };
 function issueClientId(info: ClientInfo): string {
   const body = b64(JSON.stringify(info));
   return `${body}.${sign(body)}`;
@@ -163,7 +163,7 @@ export function registerMcpOAuth(app: FastifyInstance) {
     if (!body.success) return reply.code(400).send({ error: 'invalid_client_metadata', error_description: 'redirect_uris' });
     const bad = body.data.redirect_uris.find((u) => !redirectAllowed(u));
     if (bad) return reply.code(400).send({ error: 'invalid_redirect_uri', error_description: 'Адрес возврата не поддерживается: подключи Claude или Codex' });
-    const info: ClientInfo = { r: body.data.redirect_uris, n: body.data.client_name ?? 'Claude' };
+    const info: ClientInfo = { r: body.data.redirect_uris, n: body.data.client_name ?? 'Claude', b: publicBase(req) };
     return reply.code(201).send({
       client_id: issueClientId(info),
       client_id_issued_at: Math.floor(Date.now() / 1000),
@@ -223,7 +223,9 @@ export function registerMcpOAuth(app: FastifyInstance) {
     const url = new URL(b.redirect_uri);
     url.searchParams.set('code', code);
     if (b.state) url.searchParams.set('state', b.state);
-    url.searchParams.set('iss', publicBase(req));
+    // Браузер не передаёт заголовки MCP-клиента. Адрес сервера входа берём
+    // из подписанной регистрации, иначе зеркало на последнем шаге превращается в основной домен.
+    url.searchParams.set('iss', client.b || publicBase(req));
     return { redirect: url.toString() };
   });
 

@@ -36,7 +36,7 @@ try {
   check('произвольный forwarded-host не подменяет фиксированный issuer', (await app.inject({ url: '/.well-known/oauth-authorization-server', headers: { ...mirror, 'x-forwarded-host': 'evil.example' } })).json().issuer, 'https://setlyfit.ru');
   check('недоверенный прямой запрос не выбирает зеркало', (await app.inject({ url: '/.well-known/oauth-authorization-server', headers: mirror, remoteAddress: '203.0.113.1' })).json().issuer, 'https://setlyfit.ru');
   check('ресурс MCP тоже на зеркале', (await app.inject({ url: '/.well-known/oauth-protected-resource/mcp', headers: mirror })).json().resource, 'https://setly-mirror.romardanyan.workers.dev/mcp');
-  const { client_id } = (await post('/oauth/register', { redirect_uris: [callback], client_name: 'Codex' })).json();
+  const { client_id } = (await app.inject({ method: 'POST', url: '/oauth/register', headers: mirror, payload: { redirect_uris: [callback], client_name: 'Codex' } })).json();
   const params = { client_id, redirect_uri: callback, code_challenge: challenge, code_challenge_method: 'S256', response_type: 'code', state: 'test-state' };
   const page = await app.inject({ url: `/oauth/authorize?${new URLSearchParams(params)}` });
   check('страница показывает Codex', page.statusCode === 200 && page.body.includes('Подключить Setly к Codex'), true);
@@ -45,12 +45,12 @@ try {
   check('имя клиента экранировано', (await app.inject({ url: `/oauth/authorize?${new URLSearchParams({ ...params, client_id: unsafe.client_id })}` })).body.includes('&lt;script&gt;alert(1)&lt;/script&gt;'), true);
   rowsOf('user').push({ id: 'owner', telegramUserId: '1001' }, { id: 'other', telegramUserId: '1002' });
   const token = await issueToken({ userId: 'owner', tenantId: 'test', role: 'owner' });
-  const approve = async (sessionToken = token) => (await app.inject({ method: 'POST', url: '/oauth/approve', headers: mirror, payload: { ...params, sessionToken } })).json();
+  const approve = async (sessionToken = token) => (await app.inject({ method: 'POST', url: '/oauth/approve', payload: { ...params, sessionToken } })).json();
   const denied = await approve(await issueToken({ userId: 'other', tenantId: 'other', role: 'owner' }));
   check('доступ остаётся только разрешённому аккаунту', denied.error.includes('только владельцу'), true);
   const exchange = (code: string, codeVerifier = verifier, redirectUri = callback) => app.inject({ method: 'POST', url: '/oauth/token', headers: { 'content-type': 'application/x-www-form-urlencoded' }, payload: new URLSearchParams({ grant_type: 'authorization_code', client_id, redirect_uri: redirectUri, code, code_verifier: codeVerifier }).toString() });
   const back = new URL((await approve()).redirect);
-  check('state и issuer сохранены', [back.searchParams.get('state'), back.searchParams.get('iss')], ['test-state', 'https://setly-mirror.romardanyan.workers.dev']);
+  check('браузер без заголовков клиента сохраняет state и issuer зеркала', [back.searchParams.get('state'), back.searchParams.get('iss')], ['test-state', 'https://setly-mirror.romardanyan.workers.dev']);
   const code = back.searchParams.get('code')!;
   const exchanged = await exchange(code);
   check('полный вход Codex через PKCE и form-urlencoded', [exchanged.statusCode, exchanged.json().access_token], [200, token]);
