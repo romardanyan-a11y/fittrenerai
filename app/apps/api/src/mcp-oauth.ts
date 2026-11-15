@@ -6,16 +6,16 @@ import { resolveToken, revokeToken } from './auth.js';
 import { adminIds } from './analytics.js';
 
 /**
- * Вход Claude в Setly (владелец 11.11.2026: «хочу управлять из ИИшки моей программой»).
+ * Вход Claude и Codex в Setly (владелец 11.11.2026: «хочу управлять из ИИшки моей программой»).
  *
- * Claude подключает свои коннекторы по OAuth 2.1 (спецификация MCP, раздел Authorization):
+ * MCP-клиент подключается по OAuth 2.1 (спецификация MCP, раздел Authorization):
  *   1. ищет сервер входа: /.well-known/oauth-protected-resource → /.well-known/oauth-authorization-server;
  *   2. регистрирует себя (POST /oauth/register) и получает client_id;
  *   3. открывает человеку /api/oauth/authorize — наша страница: код из 4 цифр и кнопка «Открыть бота»,
  *      дальше тот же вход, что на сайт (web-login.ts): в боте выбрать код на экране;
  *   4. страница получает сессию, отдаёт её серверу (POST /oauth/approve) и уводит браузер обратно
- *      в Claude с одноразовым кодом;
- *   5. Claude меняет код на токен (POST /oauth/token, PKCE S256). Токен — обычная сессия Setly:
+ *      в клиент с одноразовым кодом;
+ *   5. Клиент меняет код на токен (POST /oauth/token, PKCE S256). Токен — обычная сессия Setly:
  *      та же роль, тот же тенант и те же заслоны доступа, что в приложении.
  *
  * Без таблиц: client_id подписан (в нём адреса возврата), коды входа живут 5 минут в памяти —
@@ -24,8 +24,8 @@ import { adminIds } from './analytics.js';
  * Кому можно: MCP_TELEGRAM_IDS (через запятую), а без неё — владелец Setly (ADMIN_TELEGRAM_IDS).
  * Данные клиентов в Claude уходят за границу (152-ФЗ), поэтому открыто только своему аккаунту.
  *
- * Адреса возврата — только Claude: иначе любой зарегистрировал бы свой адрес, прислал человеку
- * ссылку на нашу страницу, и после кода в боте токен ушёл бы к нему.
+ * Адреса возврата — Claude и локальный /callback Codex (127.0.0.1). Произвольные внешние
+ * адреса запрещены; код привязан к точному адресу из регистрации и PKCE S256.
  */
 
 const CODE_TTL_MS = 5 * 60_000;
@@ -48,11 +48,14 @@ export async function mcpUserAllowed(userId: string): Promise<boolean> {
   return ok;
 }
 
-/** Внешний адрес сервера: за nginx и зеркалом — по X-Forwarded-*, иначе MCP_PUBLIC_URL. */
+/** Известное зеркало сохраняет свой адрес даже при заданном основном MCP_PUBLIC_URL. */
 export function publicBase(req: FastifyRequest): string {
   const fixed = process.env.MCP_PUBLIC_URL?.trim().replace(/\/$/, '');
-  if (fixed) return fixed;
-  return `${req.protocol}://${req.host}`;
+  const origin = `${req.protocol}://${req.host}`;
+  // Fastify читает X-Forwarded-* только через настроенный TRUST_PROXY.
+  // Произвольный Host не может переопределить заданный адрес сервера входа.
+  if (origin === 'https://setly-mirror.romardanyan.workers.dev') return origin;
+  return fixed || origin;
 }
 
 const key = () => crypto.createHmac('sha256', process.env.INVITE_SECRET || 'dev-invite-secret').update('setly-mcp-oauth').digest();
@@ -64,6 +67,11 @@ function redirectAllowed(uri: string): boolean {
   if (CLAUDE_REDIRECTS.includes(uri)) return true;
   const extra = (process.env.MCP_EXTRA_REDIRECTS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
   if (extra.includes(uri)) return true;
+  // Codex — нативный клиент: случайный локальный порт, точный путь /callback[/id].
+  // Не разрешаем произвольные пути, query, fragment, логин в URL или внешние хосты.
+  if (/^http:\/\/127\.0\.0\.1(?::[0-9]{1,5})?\/callback(?:\/[A-Za-z0-9_-]{1,128})?$/.test(uri)) {
+    try { return new URL(uri).hostname === '127.0.0.1'; } catch { return false; }
+  }
   // проверка у себя на компьютере (MCP Inspector): только вне боевого сервера
   if (process.env.NODE_ENV !== 'production' && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(uri)) return true;
   return false;
@@ -154,7 +162,7 @@ export function registerMcpOAuth(app: FastifyInstance) {
     }).safeParse(req.body ?? {});
     if (!body.success) return reply.code(400).send({ error: 'invalid_client_metadata', error_description: 'redirect_uris' });
     const bad = body.data.redirect_uris.find((u) => !redirectAllowed(u));
-    if (bad) return reply.code(400).send({ error: 'invalid_redirect_uri', error_description: 'Setly подключается только к Claude' });
+    if (bad) return reply.code(400).send({ error: 'invalid_redirect_uri', error_description: 'Адрес возврата не поддерживается: подключи Claude или Codex' });
     const info: ClientInfo = { r: body.data.redirect_uris, n: body.data.client_name ?? 'Claude' };
     return reply.code(201).send({
       client_id: issueClientId(info),
@@ -184,10 +192,11 @@ export function registerMcpOAuth(app: FastifyInstance) {
       redirect_uri: q.data.redirect_uri,
       code_challenge: q.data.code_challenge,
       state: q.data.state ?? '',
+      client_name: client.n,
     }, nonce));
   });
 
-  // страница входа: сессия получена через бота — выдаём одноразовый код и адрес возврата в Claude
+  // страница входа: сессия получена через бота — выдаём одноразовый код и адрес возврата в MCP-клиент
   app.post('/oauth/approve', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
     const body = z.object({
       sessionToken: z.string().min(16).max(200),
@@ -196,17 +205,17 @@ export function registerMcpOAuth(app: FastifyInstance) {
       code_challenge: z.string().min(43).max(128),
       state: z.string().max(1000).optional(),
     }).safeParse(req.body ?? {});
-    if (!body.success) return { error: 'Некорректный запрос — начни подключение в Claude заново.' };
+    if (!body.success) return { error: 'Некорректный запрос — начни подключение в своём ИИ-приложении заново.' };
     const b = body.data;
     const client = readClientId(b.client_id);
     if (!client || !client.r.includes(b.redirect_uri) || !redirectAllowed(b.redirect_uri)) {
-      return { error: 'Ссылка подключения испорчена — начни подключение в Claude заново.' };
+      return { error: 'Ссылка подключения испорчена — начни подключение в своём ИИ-приложении заново.' };
     }
     const s = await resolveToken(`Bearer ${b.sessionToken}`);
     if (!s || s.role === 'guest') return { error: 'Вход не удался — попробуй ещё раз.' };
     if (!(await mcpUserAllowed(s.userId))) {
       await revokeToken(`Bearer ${b.sessionToken}`);
-      return { error: 'Подключение к Claude пока открыто только владельцу Setly.' };
+      return { error: 'Подключение по MCP пока открыто только владельцу Setly.' };
     }
     sweep();
     const code = crypto.randomBytes(32).toString('base64url');
@@ -246,9 +255,10 @@ export function registerMcpOAuth(app: FastifyInstance) {
 /** Страница входа — облик «Монохром»: серый фон, белая карточка, чёрная таблетка, Onest. */
 function page(params: Record<string, string> | null, nonce: string): string {
   const data = params ? esc(JSON.stringify(params)) : '';
+  const clientName = esc(params?.client_name || 'ИИ-приложение');
   return `<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Setly · подключение к Claude</title>
+<title>Setly · подключение по MCP</title>
 <meta name="robots" content="noindex">
 <style>
 :root{--bg:#f1f1f0;--card:#fff;--ink:#171819;--dim:#414446;--faint:#626466;--sub:#e9e9e7;--bad:#b32a22}
@@ -268,14 +278,14 @@ p{margin:0 0 16px;color:var(--dim)}
 </style></head>
 <body><main class="card" id="app" data-p="${data}">
 <div class="brand">Setly</div>
-${params ? `<h1>Подключить Setly к Claude</h1>
-<p id="lead">Claude сможет смотреть клиентов, программы и питание и менять их по твоей просьбе. Каждое изменение Claude сначала покажет и спросит.</p>
+${params ? `<h1>Подключить Setly к ${clientName}</h1>
+<p id="lead">${clientName} сможет смотреть клиентов, программы и питание и менять их по твоей просьбе. Подтверждение действий настраивается в ИИ-приложении.</p>
 <div id="wait"><div class="code" id="code">····</div>
 <a class="btn" id="bot" href="#" target="_blank" rel="noopener">Открыть бота</a>
 <p class="note">В боте нажми этот код. Неверный код отменит вход.</p></div>
 <div id="fail" hidden><p class="err" id="why"></p><button class="btn" id="again" type="button">Начать заново</button></div>
-<div id="done" hidden><p>Готово — возвращаемся в Claude.</p></div>`
-    : `<h1>Ссылка не подходит</h1><p>Начни подключение заново в Claude: «Настройки → Коннекторы».</p>`}
+<div id="done" hidden><p>Готово — возвращаемся в ${clientName}.</p></div>`
+    : `<h1>Ссылка не подходит</h1><p>Начни подключение заново в настройках MCP своего ИИ-приложения.</p>`}
 </main>
 ${params ? `<script nonce="${nonce}">
 (function(){

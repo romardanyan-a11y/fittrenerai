@@ -36,6 +36,9 @@ jobs:
       - name: Unit tests (domain)
         run: pnpm test
 
+      - name: MCP OAuth (Claude и Codex, без базы)
+        run: pnpm check:mcp-oauth
+
       - name: Build web (production)
         run: pnpm --filter @fit/web build
 
