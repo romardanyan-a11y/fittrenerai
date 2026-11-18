@@ -3,7 +3,8 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { prisma } from '@fit/db';
 import { TG_API, TG_TIMEOUT_MS, tgCall, botUsername } from './telegram-bot.js';
 import { adminIds } from './analytics.js';
-import { benchTier, benchVerdict, parseBench } from './baza-level.js';
+import { benchTier, benchVerdict, parseBench, type BenchInput } from './baza-level.js';
+import { BENCH_WIDGET_HTML } from './baza-widget.js';
 import { onPlanCallback, onPlanOwner, onPlanText, onWidgetQuery, planButton, planStats, runPlanJobs, startPlan } from './baza-shop.js';
 
 /**
@@ -136,8 +137,8 @@ export function asksForBook(text: string): boolean {
 }
 
 const BENCH_EXAMPLE = 'вес 80 жим 100 на 5';
-const BENCH_PROMPT = `привет, это Рома 👊\n\nнапиши свой вес и лучший недавний подход в жиме одним сообщением. например: ${BENCH_EXAMPLE}\n\nпокажу твой уровень и пришлю бесплатную программу под него`;
-const WELCOME = `привет, это Рома 🤝\nдержи БАЗУ, 10 правил, которые я бы хотел знать в 15 лет\n\nхочешь узнать свой уровень в жиме и получить бесплатную программу? напиши свои цифры. например: ${BENCH_EXAMPLE}`;
+const BENCH_PROMPT = `Напиши свой вес и лучший недавний подход. Например: ${BENCH_EXAMPLE}. Покажу твой уровень и пришлю бесплатную программу.`;
+const WELCOME = 'Привет, это Рома 👊\n\nДержи БАЗУ: 10 правил, которые я бы хотел знать в 15 лет.';
 const isBenchSource = (source: string) => /^lvl_(ig|tt|yt|tg)$/.test(source);
 
 const Q_LEVEL: [string, Markup] = [
@@ -200,6 +201,14 @@ async function sendPdf(chatId: string | number) {
   await say(chatId, WELCOME, { inline_keyboard: [[{ text: 'Открыть PDF', url: PDF_POST_URL }]] });
 }
 
+async function showBenchCalculator(chatId: number) {
+  const sent = await call('sendWidget', {
+    chat_id: chatId, html: BENCH_WIDGET_HTML, width: 340, allow_queries: true,
+    caption: `Если виджет не открылся, напиши: ${BENCH_EXAMPLE}`,
+  }).catch(() => ({ ok: false }));
+  if (!sent.ok) await say(chatId, BENCH_PROMPT);
+}
+
 /* ------------------------------- обработка ------------------------------- */
 
 interface TgUser { id: number; first_name?: string; username?: string }
@@ -248,8 +257,10 @@ async function onStart(chatId: number, from: TgUser, text: string, skipPdf = fal
     if (existing.blockedAt) await prisma.bazaLead.update({ where: { id: existing.id }, data: { blockedAt: null } });
     if (startWantsPlan(text)) await startPlan(chatId, from);
     else if (wantsBook) await sendBook(chatId, existing);
-    else if (wantsBench) await say(chatId, BENCH_PROMPT);
-    else await sendPdf(chatId);
+    else {
+      if (!wantsBench) await sendPdf(chatId);
+      await showBenchCalculator(chatId);
+    }
     return;
   }
   // пришёл с «вес и жим» и уже получил файл под свой уровень — второй файл сразу не шлём
@@ -259,7 +270,7 @@ async function onStart(chatId: number, from: TgUser, text: string, skipPdf = fal
     tgId: String(from.id), firstName: from.first_name ?? null, username: from.username ?? null,
     source, step: 1, nextAt: slotAfter(now, STEPS[0]?.day ?? 1),
   } });
-  if (wantsBench) await say(chatId, BENCH_PROMPT);
+  if (wantsBench || (!wantsBook && !startWantsPlan(text) && !skipPdf)) await showBenchCalculator(chatId);
   const total = await prisma.bazaLead.count();
   await tellRoma(`новый: ${who(lead)} · источник ${lead.source} · всего ${total}`);
   if (wantsBench) return;
@@ -334,6 +345,10 @@ const LEVEL_FILE_TEXT = {
 async function replyLevel(chatId: number, text: string, whoText: string): Promise<false | 'level' | 'file'> {
   const input = parseBench(text);
   if (!input) return false;
+  return sendBenchResult(chatId, input, whoText, text);
+}
+
+async function sendBenchResult(chatId: number, input: BenchInput, whoText: string, text: string): Promise<'level' | 'file'> {
   await say(chatId, benchVerdict(input));
   const tier = benchTier(input);
   const fileId = await setting(`pdf_level_${tier}`);
@@ -345,6 +360,19 @@ async function replyLevel(chatId: number, text: string, whoText: string): Promis
   } }).catch(() => undefined);
   await tellRoma(`📊 ${whoText} прислал вес и жим: «${text.slice(0, 200)}» — бот ответил уровнем${sent ? ` и файлом «${LEVEL_NAME[tier]}»` : ''}`);
   return sent ? 'file' : 'level';
+}
+
+async function onBenchWidget(q: NonNullable<Update['widget_query']>) {
+  const chatId = q.chat?.id ?? q.from.id;
+  const parts = /^b:(\d{2,3}(?:\.\d)?):(\d{2,3}(?:\.\d)?):(\d{1,2})$/.exec(q.data ?? '');
+  const input = parts && chatId === q.from.id ? parseBench(`вес ${parts[1]} жим ${parts[2]} на ${parts[3]}`) : null;
+  const ack = await call('answerWidgetQuery', {
+    widget_query_id: q.id, data: JSON.stringify({ ok: Boolean(input) }),
+  }).catch(() => null);
+  if (!input || !ack?.ok) return;
+  await sendBenchResult(chatId, input, who({
+    tgId: String(q.from.id), firstName: q.from.first_name ?? null, username: q.from.username ?? null,
+  }), `вес ${input.bw} жим ${input.weight} на ${input.reps}`);
 }
 
 async function onText(chatId: number, from: TgUser, text: string) {
@@ -450,7 +478,11 @@ async function handle(update: Update) {
   }
   await loadSettings();
   if (update.callback_query) { await onCallback(update.callback_query); return; }
-  if (update.widget_query) { await onWidgetQuery(update.widget_query); return; }
+  if (update.widget_query) {
+    if (update.widget_query.data?.startsWith('b:')) await onBenchWidget(update.widget_query);
+    else await onWidgetQuery(update.widget_query);
+    return;
+  }
   const msg = update.message;
   const chatId = msg?.chat?.id;
   const from = msg?.from;
