@@ -53,7 +53,7 @@ globalThis.fetch = (async (url: Parameters<typeof realFetch>[0], init?: RequestI
 
 const { registerBaza, runBazaChain } = await import('../src/baza-bot.js');
 const { registerBilling } = await import('../src/billing.js');
-const { PLAN_WIDGET_HTML } = await import('../src/baza-widget.js');
+const { BENCH_WIDGET_HTML, PLAN_WIDGET_HTML } = await import('../src/baza-widget.js');
 const { setPlanClockForCheck } = await import('../src/baza-shop.js');
 
 let failed = 0;
@@ -94,13 +94,17 @@ try {
   // 0 — виджет в лимите
   const z = deflateSync(Buffer.from(PLAN_WIDGET_HTML), { level: 9 }).length;
   check(`виджет: ${Buffer.byteLength(PLAN_WIDGET_HTML)} байт, сжатый ${z} ≤ 4096`, z <= 4096 && Buffer.byteLength(PLAN_WIDGET_HTML) <= 32768);
+  check('бесплатный виджет в лимите Telegram', Buffer.byteLength(BENCH_WIDGET_HTML) <= 32768 &&
+    deflateSync(Buffer.from(BENCH_WIDGET_HTML), { level: 9 }).length <= 4096);
 
   // 1 — вес и жим запоминаются
   await text(U1, '/start lvl_ig');
-  check('ссылка из ролика сразу просит вес и жим, без общего файла и опроса',
-    /вес 80 жим 100 на 5/.test(lastText(U1)) &&
-    sent('sendMessage', U1).length === 1 && sent('sendDocument', U1).length === 0);
-  await text(U1, 'вес 80 жим 90 на 5');
+  check('ссылка из ролика сразу открывает калькулятор',
+    sent('sendWidget', U1).at(-1)?.body.html === BENCH_WIDGET_HTML &&
+    sent('sendMessage', U1).length === 0 && sent('sendDocument', U1).length === 0);
+  await send({ widget_query: { id: 'bench1', from: { id: U1, first_name: 'Костя' }, chat: { id: U1, type: 'private' }, data: 'b:80:90:5' } }, 800);
+  check('виджет бесплатного расчёта отвечает отдельно от оплаты',
+    JSON.parse(String(sent('answerWidgetQuery').at(-1)?.body.data ?? '{}')).ok === true && yk.size === 0);
   const lead = await prisma.bazaLead.findUnique({ where: { tgId: String(U1) } });
   check('«вес и жим» записаны в лида', lead?.benchInput === '80:90:5' && lead.benchTier === 'mid', lead);
 
