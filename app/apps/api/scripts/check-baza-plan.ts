@@ -96,6 +96,10 @@ try {
   check(`виджет: ${Buffer.byteLength(PLAN_WIDGET_HTML)} байт, сжатый ${z} ≤ 4096`, z <= 4096 && Buffer.byteLength(PLAN_WIDGET_HTML) <= 32768);
 
   // 1 — вес и жим запоминаются
+  await text(U1, '/start lvl_ig');
+  check('ссылка из ролика сразу просит вес и жим, без общего файла и опроса',
+    /вес 80 жим 100 на 5/.test(lastText(U1)) &&
+    sent('sendMessage', U1).length === 1 && sent('sendDocument', U1).length === 0);
   await text(U1, 'вес 80 жим 90 на 5');
   const lead = await prisma.bazaLead.findUnique({ where: { tgId: String(U1) } });
   check('«вес и жим» записаны в лида', lead?.benchInput === '80:90:5' && lead.benchTier === 'mid', lead);
@@ -165,13 +169,14 @@ try {
   await prisma.bazaLead.upsert({ where: { tgId: String(OWNER) }, create: { tgId: String(OWNER), levelFileAt: new Date(Date.now() - 3 * 86400_000), benchTier: 'low' }, update: { levelFileAt: new Date(Date.now() - 3 * 86400_000), planOfferAt: null } });
   const saturday = new Date('2026-11-14T10:00:00Z');
   await runBazaChain(saturday);
-  check('в субботу предложений нет', !sent('sendMessage', OWNER).some((x) => /как тебе файл/.test(String(x.body.text))));
+  const isFollowUp = (x: { body: Json }) => /успел посмотреть программу/.test(String(x.body.text));
+  check('в субботу предложений нет', !sent('sendMessage', OWNER).some(isFollowUp));
   const wed = new Date('2026-11-18T10:00:00Z'); // 13:00 по Москве
   await runBazaChain(wed);
   await runBazaChain(wed);
-  const offers = sent('sendMessage', OWNER).filter((x) => /как тебе файл/.test(String(x.body.text)));
+  const offers = sent('sendMessage', OWNER).filter(isFollowUp);
   check('предложение ушло один раз, с ценой уровня', offers.length === 1 && /690 ₽/.test(String(offers[0]?.body.text)), offers.map((x) => x.body.text));
-  check('кто уже заполнил анкету — без предложения', !sent('sendMessage', U2).some((x) => /как тебе файл/.test(String(x.body.text))));
+  check('кто уже заполнил анкету — без предложения', !sent('sendMessage', U2).some(isFollowUp));
 
   // 9 — суббота: не продаём, ответы храним, в воскресенье — цена; оплату старой ссылкой выдаём в воскресенье
   process.env.YOOKASSA_SHOP_ID = 'shop'; process.env.YOOKASSA_SECRET_KEY = 'secret';
