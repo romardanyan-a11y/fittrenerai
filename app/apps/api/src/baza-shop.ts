@@ -479,11 +479,18 @@ export async function runPlanJobs(now = new Date()): Promise<{ offers: number; d
     });
     for (const l of leads) {
       const bought = await prisma.bazaPlan.count({ where: { tgId: l.tgId, OR: [{ status: { in: ['paid', 'sent', 'pending', 'wait'] } }, { step: 'done' }] } });
-      await prisma.bazaLead.update({ where: { id: l.id }, data: { planOfferAt: now } });
-      if (bought) continue;
+      if (bought) {
+        await prisma.bazaLead.update({ where: { id: l.id }, data: { planOfferAt: now } });
+        continue;
+      }
       const tier = (l.benchTier ?? 'mid') as BenchTier;
       const price = (await prices())[tier];
-      const r = await say(l.tgId, `как тебе файл? 🙂\n\nесли хочешь не общую программу, а свою: соберу жим под твой вес, дни в неделю и место, где штанга встаёт\nкаждая неделя с весами, проверка максимума в конце\n\nдля твоего уровня ${rub(price)} ₽, ответить на вопросы займёт минуту`, { inline_keyboard: [[{ text: 'Собрать мою систему', callback_data: 'p:start' }]] }).catch(() => ({ ok: false }));
+      const r = await say(l.tgId, `успел посмотреть программу? 👊\n\nесли хочешь узнать, с каких весов начать именно тебе, ответь на несколько вопросов. покажу первую тренировку до оплаты.\n\nвся «Система жима» с рабочими весами на каждую неделю для твоего уровня стоит ${rub(price)} ₽.`, { inline_keyboard: [[planButton()]] }).catch(() => ({ ok: false, error_code: undefined }));
+      if (r.ok || r.error_code === 403) {
+        await prisma.bazaLead.update({ where: { id: l.id }, data: {
+          planOfferAt: now, ...(r.error_code === 403 ? { blockedAt: now } : {}),
+        } });
+      }
       if (r.ok) offers++;
     }
   }
@@ -491,4 +498,4 @@ export async function runPlanJobs(now = new Date()): Promise<{ offers: number; d
 }
 
 /** Кнопка под бесплатным файлом. */
-export const planButton = () => ({ text: 'Программа под мои цифры', callback_data: 'p:start' });
+export const planButton = () => ({ text: 'Посмотреть мою первую тренировку', callback_data: 'p:start' });
