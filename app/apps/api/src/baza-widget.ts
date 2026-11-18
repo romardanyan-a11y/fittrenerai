@@ -132,3 +132,72 @@ statusEl.textContent=sent?'Результат и программа появят
 };
 draw();
 </script>`;
+
+/** Форма в Mini App, открывается кнопкой в чате с ботом. */
+export const BENCH_MINI_APP_HTML = `<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Калькулятор жима</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#18191b;color:#f7f3eb;font:16px/1.45 system-ui,sans-serif;color-scheme:dark}
+main{max-width:440px;margin:auto;padding:26px 18px 20px}
+h1{font-size:30px;line-height:1.08;letter-spacing:-.04em;margin:0}
+p{color:#d0c9c1;margin:10px 0 20px}
+label{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 12px;margin-bottom:8px;background:#27282b;border-radius:9px}
+input{width:112px;padding:9px;border:1px solid #656569;border-radius:6px;background:#1d1e21;color:#f7f3eb;font:inherit}
+input:focus-visible,button:focus-visible{outline:2px solid #f4ad94;outline-offset:2px}
+button{margin-top:10px;width:100%;min-height:46px;border:0;border-radius:9px;background:#f4ad94;color:#1d1613;font:700 16px system-ui;cursor:pointer}
+button:disabled{opacity:.55}
+#status{min-height:1.45em}
+</style>
+<main>
+<h1>Узнай свой уровень в жиме</h1>
+<p>Укажи лучший недавний подход. Результат и бесплатная программа придут в чат.</p>
+<form id="bench">
+<label>Твой вес, кг <input name="bw" inputmode="decimal" required maxlength="5" placeholder="80"></label>
+<label>Вес штанги, кг <input name="weight" inputmode="decimal" required maxlength="5" placeholder="100"></label>
+<label>Повторы <input name="reps" inputmode="numeric" required maxlength="2" placeholder="5"></label>
+<button type="submit">Рассчитать уровень</button>
+<button type="button" id="back" hidden>Вернуться в чат</button>
+<p id="status" role="status"></p>
+</form>
+</main>
+<script>
+const app=window.Telegram?.WebApp;
+app?.ready();
+const form=document.getElementById('bench');
+const button=form.querySelector('[type=submit]');
+const back=document.getElementById('back');
+const statusEl=document.getElementById('status');
+back.onclick=()=>app.close();
+if(!app?.initData){statusEl.textContent='Открой калькулятор кнопкой в чате с ботом.';button.disabled=true}
+form.onsubmit=async(event)=>{
+  event.preventDefault();
+  if(button.disabled)return;
+  const data=new FormData(form);
+  const bw=data.get('bw').trim().replace(',','.');
+  const weight=data.get('weight').trim().replace(',','.');
+  const reps=data.get('reps').trim();
+  const kg=/^\\d{2,3}(?:\\.\\d)?$/;
+  if(!kg.test(bw)||Number(bw)<40||Number(bw)>180||!kg.test(weight)||Number(weight)<20||Number(weight)>350||!/^\\d{1,2}$/.test(reps)||Number(reps)<1||Number(reps)>20){
+    statusEl.textContent='Твой вес: 40–180 кг. Штанга: 20–350 кг. Повторы: 1–20.';
+    return;
+  }
+  button.disabled=true;
+  statusEl.textContent='Считаю…';
+  try{
+    const response=await fetch(location.pathname,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({initData:app.initData,bench:['b',bw,weight,reps].join(':')})});
+    const result=await response.json();
+    if(!response.ok){statusEl.textContent=result.error||'Попробуй ещё раз.';button.disabled=false;return}
+    statusEl.textContent=result.result==='file'?'Результат и программа уже в чате.':'Результат в чате. PDF пока недоступен.';
+    back.hidden=false;
+  }catch{
+    statusEl.textContent='Связь прервалась. Проверь чат или попробуй ещё раз.';
+    button.disabled=false;
+  }
+};
+</script>
+</html>`;
