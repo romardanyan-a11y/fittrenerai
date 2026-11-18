@@ -70,3 +70,65 @@ export function parseWidgetData(data: string): WidgetAnswers | null {
     exp: EXP[m[5] as keyof typeof EXP], weak: WEAK[m[6] as keyof typeof WEAK], pain: PAIN[m[7] as keyof typeof PAIN], weeks,
   };
 }
+/** Бесплатный расчёт. У Telegram-виджетов нет системного текстового ввода. */
+export const BENCH_WIDGET_HTML = `<style>
+*{box-sizing:border-box}
+body{margin:0;padding:16px 14px 18px;background:#18191b;color:#f7f3eb;font:14px/1.35 system-ui,sans-serif}
+h3{margin:0;font-size:22px;letter-spacing:-.03em}
+p{margin:4px 0 13px;color:#d0c9c1;font-size:13px}
+button{font:inherit;cursor:pointer;color:inherit}
+.row{display:flex;width:100%;justify-content:space-between;align-items:center;margin:5px 0;padding:9px 11px;min-height:42px;background:#27282b;border:1px solid transparent;border-radius:9px;text-align:left}
+.row.active{border-color:#df896e}.row b{color:#f4ad94}
+#keys{display:none;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:8px}
+#keys.open{display:grid}
+#keys button{border:0;border-radius:7px;min-height:32px;background:#303136;touch-action:manipulation}
+#go{margin-top:10px;width:100%;min-height:44px;border:0;border-radius:9px;background:#f4ad94;color:#1d1613;font-weight:800}
+#go:disabled{opacity:.55}#status{margin:0;font-size:12px}#status:not(:empty){margin-top:6px}
+</style>
+<h3>Узнай свой уровень в жиме</h3>
+<p>Укажи лучший недавний подход и получи бесплатную программу.</p>
+<div id="rows">
+<button class="row" data-field="0"><span>Твой вес</span><b>Указать</b></button>
+<button class="row" data-field="1"><span>Вес штанги</span><b>Указать</b></button>
+<button class="row" data-field="2"><span>Повторы</span><b>Указать</b></button>
+</div>
+<div id="keys"></div>
+<button id="go" disabled>Рассчитать уровень</button>
+<p id="status" role="status"></p>
+<script>
+var W=window.TelegramWidget, values=['','',''], limits=[[40,180],[20,350],[1,20]], active=-1, busy=false, sent=false;
+var rows=document.querySelectorAll('.row'),keys=document.getElementById('keys'),go=document.getElementById('go'),statusEl=document.getElementById('status');
+function valid(i){var v=Number(values[i]);return v>=limits[i][0]&&v<=limits[i][1]}
+function draw(){
+rows.forEach(function(row,i){
+row.classList.toggle('active',i===active);
+row.querySelector('b').textContent=values[i]?values[i].replace('.',',')+(i<2?' кг':''):'Указать';
+row.disabled=busy;
+});
+keys.classList.toggle('open',active>=0);
+go.disabled=busy||sent||!values.every(function(v,i){return valid(i)});
+}
+['1','2','3','4','5','6','7','8','9',',','0','⌫'].forEach(function(key){
+var b=document.createElement('button');b.textContent=key;
+b.onclick=function(){
+if(active<0||busy)return;
+var v=values[active];
+if(key==='⌫')v=v.slice(0,-1);
+else if(key===','){if(active<2&&v&&!v.includes('.'))v+='.'}
+else if(v.length<5&&(!v.includes('.')||v.endsWith('.'))&&(v.includes('.')||v.length<(active===2?2:3)))v=(v==='0'?'':v)+key;
+values[active]=v;sent=false;statusEl.textContent='';draw();
+};
+keys.appendChild(b);
+});
+rows.forEach(function(row,i){row.onclick=function(){active=active===i?-1:i;draw()}});
+go.onclick=function(){
+if(!W){statusEl.textContent='Отправь цифры сообщением в чате.';return}
+active=-1;busy=true;statusEl.textContent='Считаю…';draw();
+W.request(['b',Number(values[0]),Number(values[1]),Number(values[2])].join(':')).then(function(a){
+var result;try{result=JSON.parse(a.result)}catch(x){}
+sent=Boolean(result&&result.ok);
+statusEl.textContent=sent?'Результат и программа появятся в чате.':'Не получилось. Попробуй ещё раз.';
+},function(){statusEl.textContent='Не получилось. Попробуй ещё раз.'}).then(function(){busy=false;draw()});
+};
+draw();
+</script>`;
