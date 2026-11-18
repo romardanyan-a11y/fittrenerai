@@ -6,7 +6,7 @@ import { resolveToken, revokeToken } from './auth.js';
 import { adminIds } from './analytics.js';
 
 /**
- * Вход Claude и Codex в Setly (владелец 11.11.2026: «хочу управлять из ИИшки моей программой»).
+ * Вход Claude, Codex и ChatGPT в Setly (владелец 11.11.2026: «хочу управлять из ИИшки моей программой»).
  *
  * MCP-клиент подключается по OAuth 2.1 (спецификация MCP, раздел Authorization):
  *   1. ищет сервер входа: /.well-known/oauth-protected-resource → /.well-known/oauth-authorization-server;
@@ -24,7 +24,7 @@ import { adminIds } from './analytics.js';
  * Кому можно: MCP_TELEGRAM_IDS (через запятую), а без неё — владелец Setly (ADMIN_TELEGRAM_IDS).
  * Данные клиентов в Claude уходят за границу (152-ФЗ), поэтому открыто только своему аккаунту.
  *
- * Адреса возврата — Claude и локальный /callback Codex (127.0.0.1). Произвольные внешние
+ * Адреса возврата — Claude, ChatGPT и локальный /callback Codex (127.0.0.1). Произвольные внешние
  * адреса запрещены; код привязан к точному адресу из регистрации и PKCE S256.
  */
 
@@ -65,6 +65,9 @@ const unb64 = (s: string) => Buffer.from(s, 'base64url').toString();
 
 function redirectAllowed(uri: string): boolean {
   if (CLAUDE_REDIRECTS.includes(uri)) return true;
+  if (uri === 'https://chatgpt.com/connector_platform_oauth_redirect') return true;
+  // Новые подключения ChatGPT получают отдельный callback ID. Разрешаем только этот путь на chatgpt.com.
+  if (/^https:\/\/chatgpt\.com\/connector\/oauth\/[A-Za-z0-9_-]{1,256}$/.test(uri)) return true;
   const extra = (process.env.MCP_EXTRA_REDIRECTS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
   if (extra.includes(uri)) return true;
   // Codex — нативный клиент: случайный локальный порт, точный путь /callback[/id].
@@ -162,7 +165,7 @@ export function registerMcpOAuth(app: FastifyInstance) {
     }).safeParse(req.body ?? {});
     if (!body.success) return reply.code(400).send({ error: 'invalid_client_metadata', error_description: 'redirect_uris' });
     const bad = body.data.redirect_uris.find((u) => !redirectAllowed(u));
-    if (bad) return reply.code(400).send({ error: 'invalid_redirect_uri', error_description: 'Адрес возврата не поддерживается: подключи Claude или Codex' });
+    if (bad) return reply.code(400).send({ error: 'invalid_redirect_uri', error_description: 'Адрес возврата не поддерживается: подключи Claude, Codex или ChatGPT' });
     const info: ClientInfo = { r: body.data.redirect_uris, n: body.data.client_name ?? 'Claude', b: publicBase(req) };
     return reply.code(201).send({
       client_id: issueClientId(info),
