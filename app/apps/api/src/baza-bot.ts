@@ -4,7 +4,8 @@ import { prisma } from '@fit/db';
 import { TG_API, TG_TIMEOUT_MS, tgCall, botUsername } from './telegram-bot.js';
 import { adminIds } from './analytics.js';
 import { benchTier, benchVerdict, parseBench, type BenchInput } from './baza-level.js';
-import { BENCH_WIDGET_HTML } from './baza-widget.js';
+import { BENCH_MINI_APP_HTML, BENCH_WIDGET_HTML } from './baza-widget.js';
+import { validateInitData } from './init-data.js';
 import { onPlanCallback, onPlanOwner, onPlanText, onWidgetQuery, planButton, planStats, runPlanJobs, startPlan } from './baza-shop.js';
 
 /**
@@ -137,8 +138,12 @@ export function asksForBook(text: string): boolean {
 }
 
 const BENCH_EXAMPLE = 'вес 80 жим 100 на 5';
-const BENCH_PROMPT = `Напиши свой вес и лучший недавний подход. Например: ${BENCH_EXAMPLE}. Покажу твой уровень и пришлю бесплатную программу.`;
-const WELCOME = 'Привет, это Рома 👊\n\nДержи БАЗУ: 10 правил, которые я бы хотел знать в 15 лет.';
+const BENCH_PROMPT = `Узнай свой уровень в жиме 💪\n\nУкажи свой вес и лучший недавний подход. Пришлю результат и бесплатную программу.\n\nМожно и сообщением: ${BENCH_EXAMPLE}.`;
+const BENCH_APP = '/telegram/baza/bench';
+const benchAppButton = (text: string) => ({
+  inline_keyboard: [[{ text, web_app: { url: `https://setlyfit.ru/api${BENCH_APP}` } }]],
+});
+const WELCOME = 'Привет, это Рома 🤝\n\nДержи БАЗУ: 10 правил, которые я бы хотел знать в 15 лет.';
 const isBenchSource = (source: string) => /^lvl_(ig|tt|yt|tg)$/.test(source);
 
 const Q_LEVEL: [string, Markup] = [
@@ -204,9 +209,16 @@ async function sendPdf(chatId: string | number) {
 async function showBenchCalculator(chatId: number) {
   const sent = await call('sendWidget', {
     chat_id: chatId, html: BENCH_WIDGET_HTML, width: 340, allow_queries: true,
-    caption: `Если виджет не открылся, напиши: ${BENCH_EXAMPLE}`,
-  }).catch(() => ({ ok: false }));
-  if (!sent.ok) await say(chatId, BENCH_PROMPT);
+    caption: `Можно и сообщением: ${BENCH_EXAMPLE}.`,
+    reply_markup: benchAppButton('Открыть калькулятор'),
+  }).catch((error: unknown) => ({
+    ok: false, error_code: 0, description: error instanceof Error ? error.name : 'Request failed',
+  }));
+  if (sent.ok) return;
+  console.warn('БАЗА: отправка виджета жима', sent.error_code ?? 0, sent.description ?? 'без описания');
+  await call('sendMessage', {
+    chat_id: chatId, text: BENCH_PROMPT, reply_markup: benchAppButton('Рассчитать мой жим'),
+  });
 }
 
 /* ------------------------------- обработка ------------------------------- */
@@ -362,10 +374,15 @@ async function sendBenchResult(chatId: number, input: BenchInput, whoText: strin
   return sent ? 'file' : 'level';
 }
 
+function parseBenchPayload(data: unknown) {
+  if (typeof data !== 'string') return null;
+  const parts = /^b:(\d{2,3}(?:\.\d)?):(\d{2,3}(?:\.\d)?):(\d{1,2})$/.exec(data);
+  return parts ? parseBench(`вес ${parts[1]} жим ${parts[2]} на ${parts[3]}`) : null;
+}
+
 async function onBenchWidget(q: NonNullable<Update['widget_query']>) {
   const chatId = q.chat?.id ?? q.from.id;
-  const parts = /^b:(\d{2,3}(?:\.\d)?):(\d{2,3}(?:\.\d)?):(\d{1,2})$/.exec(q.data ?? '');
-  const input = parts && chatId === q.from.id ? parseBench(`вес ${parts[1]} жим ${parts[2]} на ${parts[3]}`) : null;
+  const input = chatId === q.from.id ? parseBenchPayload(q.data) : null;
   const ack = await call('answerWidgetQuery', {
     widget_query_id: q.id, data: JSON.stringify({ ok: Boolean(input) }),
   }).catch(() => null);
@@ -553,6 +570,26 @@ export async function runBazaChain(now = new Date()): Promise<{ sent: number; sk
 /* ------------------------------- вебхук ------------------------------- */
 
 export function registerBaza(app: FastifyInstance) {
+  app.get(BENCH_APP, async (_req, reply) => {
+    return reply.header('Cache-Control', 'no-store').type('text/html; charset=utf-8').send(BENCH_MINI_APP_HTML);
+  });
+  app.post<{ Body: { initData?: unknown; bench?: unknown } }>(BENCH_APP, {
+    bodyLimit: 8_192,
+    config: { rateLimit: { max: 15, timeWindow: '1 minute' } },
+  }, async (req, reply) => {
+    const { initData, bench } = req.body ?? {};
+    const user = TOKEN && typeof initData === 'string' ? validateInitData(initData, TOKEN) : null;
+    if (!user || !/^\d{1,16}$/.test(user.id) || !Number.isSafeInteger(Number(user.id))) {
+      return reply.code(401).send({ error: 'Открой калькулятор кнопкой в чате с ботом.' });
+    }
+    const input = parseBenchPayload(bench);
+    if (!input) return reply.code(400).send({ error: 'Проверь вес и число повторов.' });
+    const lead = await prisma.bazaLead.findUnique({ where: { tgId: user.id } });
+    if (!lead) return reply.code(403).send({ error: 'Сначала нажми /start в чате с ботом.' });
+    const result = await sendBenchResult(Number(user.id), input, who(lead),
+      `вес ${input.bw} жим ${input.weight} на ${input.reps}`);
+    return { result };
+  });
   app.post('/telegram/baza', async (req: FastifyRequest, reply: FastifyReply) => {
     if (!TOKEN) return reply.code(404).send({ error: 'not found' });
     const got = req.headers['x-telegram-bot-api-secret-token'];
