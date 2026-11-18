@@ -135,7 +135,10 @@ export function asksForBook(text: string): boolean {
   return /^\/book(@\w+)?$/.test(t) || ['книга', 'книгу', 'рост', 'хочукнигу', 'книгарост'].includes(t);
 }
 
-const WELCOME = 'привет, это Рома 🤝\nдержи БАЗУ, 10 правил, которые я бы хотел знать в 15 лет';
+const BENCH_EXAMPLE = 'вес 80 жим 100 на 5';
+const BENCH_PROMPT = `привет, это Рома 👊\n\nнапиши свой вес и лучший недавний подход в жиме одним сообщением. например: ${BENCH_EXAMPLE}\n\nпокажу твой уровень и пришлю бесплатную программу под него`;
+const WELCOME = `привет, это Рома 🤝\nдержи БАЗУ, 10 правил, которые я бы хотел знать в 15 лет\n\nхочешь узнать свой уровень в жиме и получить бесплатную программу? напиши свои цифры. например: ${BENCH_EXAMPLE}`;
+const isBenchSource = (source: string) => /^lvl_(ig|tt|yt|tg)$/.test(source);
 
 const Q_LEVEL: [string, Markup] = [
   'чтобы подсказать, с чего тебе начать, ответь на 2 вопроса\n\nсколько уже занимаешься?',
@@ -237,24 +240,29 @@ async function sendBook(chatId: number, lead: { id: string; wantsBookAt: Date | 
 
 async function onStart(chatId: number, from: TgUser, text: string, skipPdf = false) {
   const existing = await prisma.bazaLead.findUnique({ where: { tgId: String(from.id) } });
+  const source = sourceFrom(text);
+  const wantsBench = isBenchSource(source);
   const wantsBook = startWantsBook(text);
   if (existing) {
     // второй раз — просто файл (или книга, если пришёл по ссылке на книгу); цепочку не перезапускаем
     if (existing.blockedAt) await prisma.bazaLead.update({ where: { id: existing.id }, data: { blockedAt: null } });
     if (startWantsPlan(text)) await startPlan(chatId, from);
     else if (wantsBook) await sendBook(chatId, existing);
+    else if (wantsBench) await say(chatId, BENCH_PROMPT);
     else await sendPdf(chatId);
     return;
   }
   // пришёл с «вес и жим» и уже получил файл под свой уровень — второй файл сразу не шлём
-  if (!skipPdf) await sendPdf(chatId);
+  if (!skipPdf && !wantsBench) await sendPdf(chatId);
   const now = new Date();
   const lead = await prisma.bazaLead.create({ data: {
     tgId: String(from.id), firstName: from.first_name ?? null, username: from.username ?? null,
-    source: sourceFrom(text), step: 1, nextAt: slotAfter(now, STEPS[0]?.day ?? 1),
+    source, step: 1, nextAt: slotAfter(now, STEPS[0]?.day ?? 1),
   } });
+  if (wantsBench) await say(chatId, BENCH_PROMPT);
   const total = await prisma.bazaLead.count();
   await tellRoma(`новый: ${who(lead)} · источник ${lead.source} · всего ${total}`);
+  if (wantsBench) return;
   if (wantsBook) await sendBook(chatId, lead);
   if (startWantsPlan(text)) { await startPlan(chatId, from); return; }
   await say(chatId, ...Q_LEVEL);
@@ -326,10 +334,11 @@ const LEVEL_FILE_TEXT = {
 async function replyLevel(chatId: number, text: string, whoText: string): Promise<false | 'level' | 'file'> {
   const input = parseBench(text);
   if (!input) return false;
-  await say(chatId, `${benchVerdict(input)}\n\nчтобы видеть, как растешь, записывай подходы. я это делаю в Setly, своем приложении`, { inline_keyboard: [[setlyButton()]] });
+  await say(chatId, benchVerdict(input));
   const tier = benchTier(input);
   const fileId = await setting(`pdf_level_${tier}`);
   const sent = fileId ? (await call('sendDocument', { chat_id: chatId, document: fileId, caption: LEVEL_FILE_TEXT[tier], reply_markup: { inline_keyboard: [[planButton()]] } })).ok : false;
+  if (!sent) await say(chatId, 'сейчас не получилось отправить PDF. чтобы попробовать ещё раз, отправь свои цифры повторно');
   // запомнить для анкеты «Системы жима» и предложения через 2 дня (лида может ещё не быть — тогда допишет onText)
   await prisma.bazaLead.updateMany({ where: { tgId: String(chatId) }, data: {
     benchInput: `${input.bw}:${input.weight}:${input.reps}`, benchTier: tier, ...(sent ? { levelFileAt: new Date() } : {}),
@@ -482,10 +491,15 @@ export async function runBazaChain(now = new Date()): Promise<{ sent: number; sk
   });
   let sent = 0, skipped = 0;
   for (const lead of due) {
+    const benchOnly = isBenchSource(lead.source);
     const step = STEPS[lead.step - 1];
-    const next = STEPS[lead.step];
+    const next = benchOnly ? undefined : STEPS[lead.step];
     if (!step) continue;
-    const built = step.build(lead);
+    const built: ReturnType<Step['build']> = benchOnly
+      ? lead.step === 1 && !lead.benchInput
+        ? [`если ещё хочешь узнать свой уровень в жиме, напиши свои цифры. например: ${BENCH_EXAMPLE}\n\nв ответ пришлю результат и бесплатную программу 👊`]
+        : null
+      : step.build(lead);
     let blocked = false;
     if (built) {
       const [text, markup] = built;
