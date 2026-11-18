@@ -1,4 +1,4 @@
-/** OAuth Claude/Codex на настоящих маршрутах, без Postgres и внешних запросов. */
+/** OAuth Claude, Codex и ChatGPT на настоящих маршрутах, без Postgres и внешних запросов. */
 import crypto from 'node:crypto';
 import assert from 'node:assert/strict';
 import { rowsOf } from './fake-prisma.js';
@@ -15,6 +15,10 @@ const app = Fastify({ trustProxy: '127.0.0.1' });
 registerMcpOAuth(app);
 const post = (url: string, payload: Record<string, unknown>) => app.inject({ method: 'POST', url, payload });
 const callback = 'http://127.0.0.1:49152/callback/Codex_123';
+const chatGptCallbacks = [
+  'https://chatgpt.com/connector_platform_oauth_redirect',
+  'https://chatgpt.com/connector/oauth/00000000-0000-4000-8000-000000000001',
+];
 const verifier = crypto.randomBytes(48).toString('base64url');
 const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
 let checks = 0;
@@ -58,6 +62,47 @@ try {
   const freshCode = async () => new URL((await approve()).redirect).searchParams.get('code')!;
   check('неверный PKCE запрещён', (await exchange(await freshCode(), crypto.randomBytes(48).toString('base64url'))).statusCode, 400);
   check('подмена адреса на обмене запрещена', (await exchange(await freshCode(), verifier, callback.replace('49152', '49153'))).statusCode, 400);
+  for (const uri of chatGptCallbacks) {
+    const registered = await post('/oauth/register', {
+      client_name: 'ChatGPT',
+      redirect_uris: [uri],
+      grant_types: ['authorization_code'],
+      response_types: ['code'],
+      token_endpoint_auth_method: 'none',
+    });
+    check(`регистрация ChatGPT ${uri}`, registered.statusCode, 201);
+    const chatGptParams = {
+      ...params,
+      client_id: registered.json().client_id,
+      redirect_uri: uri,
+      resource: 'https://setlyfit.ru/mcp',
+      scope: 'setly',
+    };
+    const authPage = await app.inject({ url: `/oauth/authorize?${new URLSearchParams(chatGptParams)}` });
+    check('страница подключения ChatGPT', authPage.statusCode === 200 && authPage.body.includes('Подключить Setly к ChatGPT'), true);
+    const approval = await post('/oauth/approve', { ...chatGptParams, sessionToken: token });
+    const result = new URL(approval.json().redirect);
+    check('точный адрес возврата и state ChatGPT', [result.origin + result.pathname, result.searchParams.get('state')], [uri, params.state]);
+    const exchanged = await app.inject({
+      method: 'POST', url: '/oauth/token',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      payload: new URLSearchParams({
+        grant_type: 'authorization_code', client_id: chatGptParams.client_id, redirect_uri: uri,
+        code: result.searchParams.get('code')!, code_verifier: verifier, resource: chatGptParams.resource,
+      }).toString(),
+    });
+    check('обмен кода ChatGPT через PKCE', [exchanged.statusCode, exchanged.json().access_token], [200, token]);
+  }
+  for (const uri of [
+    'http://chatgpt.com/connector/oauth/test',
+    'https://chatgpt.com.example.invalid/connector/oauth/test',
+    'https://chatgpt.com/connector/oauth/test/extra',
+    'https://chatgpt.com/connector/oauth/test?next=elsewhere',
+    'https://chatgpt.com/connector/oauth/test#fragment',
+    'https://chatgpt.com/other',
+  ]) {
+    check(`запрещён адрес ${uri}`, (await post('/oauth/register', { redirect_uris: [uri] })).statusCode, 400);
+  }
   console.log(`Пройдено проверок: ${checks}`);
 } finally {
   await app.close();
