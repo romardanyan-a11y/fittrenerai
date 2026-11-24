@@ -259,6 +259,15 @@ async function sendBook(chatId: number, lead: { id: string; wantsBookAt: Date | 
   }
 }
 
+async function showMenu(chatId: number) {
+  await say(chatId, 'Что хочешь сделать?', { inline_keyboard: [
+    [{ text: '📘 Скачать «БАЗУ»', callback_data: 'b:pdf' }],
+    [{ text: '🏋️ Рассчитать жим', callback_data: 'b:calculator' }],
+    [{ text: '📋 Программа жима под меня', callback_data: 'b:plan' }],
+    [{ text: '📖 Книга «РОСТ»', callback_data: 'b:openbook' }],
+  ] });
+}
+
 async function onStart(chatId: number, from: TgUser, text: string, skipPdf = false) {
   const existing = await prisma.bazaLead.findUnique({ where: { tgId: String(from.id) } });
   const source = sourceFrom(text);
@@ -269,10 +278,8 @@ async function onStart(chatId: number, from: TgUser, text: string, skipPdf = fal
     if (existing.blockedAt) await prisma.bazaLead.update({ where: { id: existing.id }, data: { blockedAt: null } });
     if (startWantsPlan(text)) await startPlan(chatId, from);
     else if (wantsBook) await sendBook(chatId, existing);
-    else {
-      if (!wantsBench) await sendPdf(chatId);
-      await showBenchCalculator(chatId);
-    }
+    else if (wantsBench) await showBenchCalculator(chatId);
+    else await showMenu(chatId);
     return;
   }
   // пришёл с «вес и жим» и уже получил файл под свой уровень — второй файл сразу не шлём
@@ -288,7 +295,10 @@ async function onStart(chatId: number, from: TgUser, text: string, skipPdf = fal
   if (wantsBench) return;
   if (wantsBook) await sendBook(chatId, lead);
   if (startWantsPlan(text)) { await startPlan(chatId, from); return; }
-  await say(chatId, ...Q_LEVEL);
+  await say(chatId, Q_LEVEL[0], { inline_keyboard: [
+    ...Q_LEVEL[1].inline_keyboard,
+    [{ text: 'Открыть меню', callback_data: 'b:menu' }],
+  ] });
 }
 
 async function onCallback(q: NonNullable<Update['callback_query']>) {
@@ -301,6 +311,11 @@ async function onCallback(q: NonNullable<Update['callback_query']>) {
   if (!lead) { await answer('Нажми /start'); return; }
 
   const [, kind, value] = data.split(':');
+  if (kind === 'menu') { await answer(); await showMenu(chatId); return; }
+  if (kind === 'pdf') { await answer(); await sendPdf(chatId); return; }
+  if (kind === 'calculator') { await answer(); await showBenchCalculator(chatId); return; }
+  if (kind === 'plan') { await answer(); await startPlan(chatId, q.from); return; }
+  if (kind === 'openbook') { await answer(); await sendBook(chatId, lead); return; }
   if (kind === 'lvl') {
     await prisma.bazaLead.update({ where: { id: lead.id }, data: { level: value } });
     await answer(); await dropButtons();
@@ -311,7 +326,7 @@ async function onCallback(q: NonNullable<Update['callback_query']>) {
     await prisma.bazaLead.update({ where: { id: lead.id }, data: { goal: value } });
     await answer(); await dropButtons();
     const first = AFTER_QUIZ[lead.level ?? 'lt1'] ?? AFTER_QUIZ.lt1;
-    await say(chatId, `${first}\n\n${CHANNEL_INVITE}`, { inline_keyboard: [[{ text: 'Подписаться', url: CHANNEL_URL }]] });
+    await say(chatId, `${first}\n\n${CHANNEL_INVITE}`, { inline_keyboard: [[{ text: 'Подписаться', url: CHANNEL_URL }], [{ text: 'Открыть меню', callback_data: 'b:menu' }]] });
     return;
   }
   if (kind === 'book') {
@@ -442,18 +457,52 @@ async function onOwner(chatId: number, msg: NonNullable<Update['message']>): Pro
     return true;
   }
   const text = msg.text ?? '';
-  if (/^\/stats/.test(text)) {
-    const [total, quiz, book, coach, coachDone, blocked, bySource] = await Promise.all([
-      prisma.bazaLead.count(),
-      prisma.bazaLead.count({ where: { goal: { not: null } } }),
-      prisma.bazaLead.count({ where: { wantsBookAt: { not: null } } }),
-      prisma.bazaLead.count({ where: { coachStage: { not: null } } }),
-      prisma.bazaLead.count({ where: { coachStage: 'done' } }),
-      prisma.bazaLead.count({ where: { blockedAt: { not: null } } }),
-      prisma.bazaLead.groupBy({ by: ['source'], _count: { _all: true } }),
+  if (/^\/stats(?:@\w+)?$/.test(text)) {
+    const day = 86_400_000;
+    const now = Date.now();
+    const since = (days: number) => new Date(now - days * day);
+    const lead = prisma.bazaLead;
+    const [total, today, week, month, quiz, bench, files, book, coach, coachDone, blocked, bySource, recentSources, plan] = await Promise.all([
+      lead.count(),
+      lead.count({ where: { createdAt: { gte: since(1) } } }),
+      lead.count({ where: { createdAt: { gte: since(7) } } }),
+      lead.count({ where: { createdAt: { gte: since(30) } } }),
+      lead.count({ where: { goal: { not: null } } }),
+      lead.count({ where: { benchTier: { not: null } } }),
+      lead.count({ where: { levelFileAt: { not: null } } }),
+      lead.count({ where: { wantsBookAt: { not: null } } }),
+      lead.count({ where: { coachStage: { not: null } } }),
+      lead.count({ where: { coachStage: 'done' } }),
+      lead.count({ where: { blockedAt: { not: null } } }),
+      lead.groupBy({ by: ['source'], _count: { _all: true } }),
+      lead.groupBy({ by: ['source'], where: { createdAt: { gte: since(7) } }, _count: { _all: true } }),
+      planStats(),
     ]);
-    const src = bySource.map((s) => `${s.source}: ${s._count._all}`).join(', ') || '—';
-    await say(chatId, `БАЗА-бот\nвсего: ${total}\nответили на вопросы: ${quiz}\nхотят книгу: ${book}\nначали анкету на ведение: ${coach}, готовы созвониться: ${coachDone}\nзаблокировали бота: ${blocked}\nисточники: ${src}${await planStats()}`);
+    const ratio = (n: number, base = total) => base ? (100 * n / base).toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + '%' : '—';
+    const recent = new Map(recentSources.map((row) => [row.source, row._count._all]));
+    const sources = bySource.sort((a, b) => b._count._all - a._count._all || a.source.localeCompare(b.source));
+    const sourceLines = sources.slice(0, 12).map((row) => '• ' + row.source + ' — ' + (recent.get(row.source) ?? 0) + ' / ' + row._count._all);
+    if (sources.length > 12) {
+      const other = sources.slice(12);
+      sourceLines.push('• Остальные — ' + other.reduce((n, row) => n + (recent.get(row.source) ?? 0), 0) + ' / ' + other.reduce((n, row) => n + row._count._all, 0));
+    }
+    await say(chatId, [
+      '📊 БАЗА',
+      'Всего пользователей: ' + total,
+      'Новые · 24 ч: ' + today + ' · 7 дней: ' + week + ' · 30 дней: ' + month,
+      '',
+      'За всё время · доля от всех пользователей',
+      'Ответили на вопросы: ' + quiz + ' (' + ratio(quiz) + ')',
+      'Рассчитали уровень жима: ' + bench + ' (' + ratio(bench) + ')',
+      'Получили PDF по уровню: ' + files,
+      'Проявили интерес к книге: ' + book + ' (' + ratio(book) + ')',
+      'Начали анкету на ведение: ' + coach,
+      'Готовы к созвону: ' + coachDone + ' (' + ratio(coachDone, coach) + ' от начавших)',
+      'Сейчас бот заблокирован: ' + blocked + ' (' + ratio(blocked) + ')',
+      '',
+      'Источники · за 7 дней / за всё время',
+      ...(sourceLines.length ? sourceLines : ['—']),
+    ].join('\n') + plan);
     return true;
   }
   const m = /^\/msg\s+(\d+)\s+([\s\S]+)/.exec(text);
@@ -479,7 +528,7 @@ async function onOwner(chatId: number, msg: NonNullable<Update['message']>): Pro
     return true;
   }
   if (/^\/help/.test(text)) {
-    await say(chatId, 'команды:\n/stats — сколько людей и где они в воронке\n/msg id текст — написать человеку от бота\n/set_book ссылка — оплата книги (Tribute)\n/set_price 20 000 — цена ведения\n/set_bonus текст — бонус к книге на 72 часа (/set_bonus - выключить)\nпришли PDF документом — он станет файлом БАЗЫ\n\nСистема жима:\n/kassa shopId ключ — подключить ЮKassa (сообщение удалю)\n/give id — выдать программу без оплаты (перевод, подарок)\n/set_plan_price 690 990 1490 — цены по уровням\n/plan — пройти анкету самому, в конце будет кнопка собрать без оплаты');
+    await say(chatId, 'команды:\n/stats — прирост, источники, воронка и оплаты\n/msg id текст — написать человеку от бота\n/set_book ссылка — оплата книги (Tribute)\n/set_price 20 000 — цена ведения\n/set_bonus текст — бонус к книге на 72 часа (/set_bonus - выключить)\nпришли PDF документом — он станет файлом БАЗЫ\n\nСистема жима:\n/kassa shopId ключ — подключить ЮKassa (сообщение удалю)\n/give id — выдать программу без оплаты (перевод, подарок)\n/set_plan_price 690 990 1490 — цены по уровням\n/plan — пройти анкету самому, в конце будет кнопка собрать без оплаты');
     return true;
   }
   return false;
@@ -506,8 +555,25 @@ async function handle(update: Update) {
   if (!msg || !chatId || !from || chatId < 0) return;
   const text = (msg.text ?? '').trim();
   if (text.startsWith('/start')) { await onStart(chatId, from, text); return; }
+  if (/^\/menu(?:@\w+)?$/i.test(text)) {
+    await prisma.bazaLead.upsert({
+      where: { tgId: String(from.id) },
+      create: {
+        tgId: String(from.id), firstName: from.first_name ?? null, username: from.username ?? null,
+        nextAt: slotAfter(new Date(), STEPS[0]?.day ?? 1),
+      },
+      update: { blockedAt: null },
+    });
+    await showMenu(chatId);
+    return;
+  }
   if (isOwner(from.id) && await onOwner(chatId, msg)) return;
-  if (text.toLowerCase().replace(/[«»"!.\s]/g, '') === 'база') { await onStart(chatId, from, '/start'); return; }
+  if (text.toLowerCase().replace(/[«»"!.\s]/g, '') === 'база') {
+    const lead = await prisma.bazaLead.findUnique({ where: { tgId: String(from.id) } });
+    if (lead) await sendPdf(chatId);
+    else await onStart(chatId, from, '/start');
+    return;
+  }
   if (asksForPlan(text)) {
     // новому человеку — сначала БАЗА и запись в воронку, потом анкета (как ?start=plan)
     const known = await prisma.bazaLead.findUnique({ where: { tgId: String(from.id) } });
