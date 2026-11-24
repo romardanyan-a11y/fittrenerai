@@ -481,28 +481,41 @@ async function onOwner(chatId: number, msg: NonNullable<Update['message']>): Pro
     const ratio = (n: number, base = total) => base ? (100 * n / base).toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + '%' : '—';
     const recent = new Map(recentSources.map((row) => [row.source, row._count._all]));
     const sources = bySource.sort((a, b) => b._count._all - a._count._all || a.source.localeCompare(b.source));
-    const sourceLines = sources.slice(0, 12).map((row) => '• ' + row.source + ' — ' + (recent.get(row.source) ?? 0) + ' / ' + row._count._all);
+    const sourceNames: ReadonlyMap<string, string> = new Map([
+      ['direct', 'Без метки'], ['ig', 'Instagram'], ['tt', 'TikTok'], ['yt', 'YouTube'], ['tg', 'Telegram'],
+    ]);
+    const sourceLines = sources.slice(0, 12).map((row) =>
+      '• ' + (sourceNames.get(row.source) ?? row.source) + ' — ' + (recent.get(row.source) ?? 0) + ' / ' + row._count._all,
+    );
     if (sources.length > 12) {
       const other = sources.slice(12);
       sourceLines.push('• Остальные — ' + other.reduce((n, row) => n + (recent.get(row.source) ?? 0), 0) + ' / ' + other.reduce((n, row) => n + row._count._all, 0));
     }
     await say(chatId, [
       '📊 БАЗА',
+      '',
+      plan,
+      '',
+      '🤝 Личное ведение',
+      'Начали анкету: ' + coach,
+      'Нажали «Да, давай созвонимся»: ' + coachDone + ' (' + ratio(coachDone, coach) + ' от начавших)',
+      'Контакты есть в уведомлении о согласии. Этап переписки бот не отслеживает.',
+      '',
+      '👥 Аудитория',
       'Всего пользователей: ' + total,
       'Новые · 24 ч: ' + today + ' · 7 дней: ' + week + ' · 30 дней: ' + month,
       '',
       'За всё время · доля от всех пользователей',
-      'Ответили на вопросы: ' + quiz + ' (' + ratio(quiz) + ')',
-      'Рассчитали уровень жима: ' + bench + ' (' + ratio(bench) + ')',
-      'Получили PDF по уровню: ' + files,
-      'Проявили интерес к книге: ' + book + ' (' + ratio(book) + ')',
-      'Начали анкету на ведение: ' + coach,
-      'Готовы к созвону: ' + coachDone + ' (' + ratio(coachDone, coach) + ' от начавших)',
+      'Выбрали цель в стартовой анкете: ' + quiz + ' (' + ratio(quiz) + ')',
+      'Получили расчёт уровня жима: ' + bench + ' (' + ratio(bench) + ')',
+      'Бот отправил бесплатный PDF по уровню жима: ' + files,
+      'Открыли предложение книги «РОСТ» или нажали «Хочу книгу»: ' + book + ' (' + ratio(book) + ')',
+      'Оплата книги проходит через Tribute и в этом отчёте не учитывается.',
       'Сейчас бот заблокирован: ' + blocked + ' (' + ratio(blocked) + ')',
       '',
-      'Источники · за 7 дней / за всё время',
+      'Откуда пришли при первом входе · за 7 дней / за всё время',
       ...(sourceLines.length ? sourceLines : ['—']),
-    ].join('\n') + plan);
+    ].join('\n'));
     return true;
   }
   const m = /^\/msg\s+(\d+)\s+([\s\S]+)/.exec(text);
