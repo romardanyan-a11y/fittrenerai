@@ -434,7 +434,7 @@ export async function onPlanOwner(chatId: number, text: string, messageId?: numb
 
 /** Строки для /stats. */
 export async function planStats(): Promise<string> {
-  const [started, done, pending, wait, paid, sent, sum, paymentConfig] = await Promise.all([
+  const [started, done, pending, wait, paid, sent, sum, paymentConfig, failedDeliveries] = await Promise.all([
     prisma.bazaPlan.count(),
     prisma.bazaPlan.count({ where: { step: 'done' } }),
     prisma.bazaPlan.count({ where: { status: 'pending' } }),
@@ -443,14 +443,26 @@ export async function planStats(): Promise<string> {
     prisma.bazaPlan.count({ where: { status: 'sent', gift: false } }),
     prisma.bazaPlan.aggregate({ where: { status: { in: ['paid', 'sent'] }, gift: false }, _sum: { priceRub: true } }),
     kassa(),
+    prisma.bazaPlan.findMany({
+      where: { status: 'paid', gift: false, tries: { gte: 5 } },
+      select: { tgId: true },
+      orderBy: { updatedAt: 'desc' },
+      take: 5,
+    }),
   ]);
   const completion = started ? (100 * done / started).toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + '%' : '—';
-  return '\n\n' + [
-    '📋 Система жима · заказы за всё время',
-    'Анкет открыто: ' + started + ' · заполнено: ' + done + ' (' + completion + ')',
-    'Ждут оплаты: ' + pending + ' · ждут подключения оплаты: ' + wait,
-    'Оплачено: ' + (paid + sent) + ' · сумма: ' + rub(sum._sum.priceRub) + ' ₽',
-    'Из оплаченных: PDF выдано ' + sent + ' · ждут выдачи ' + paid,
+  return [
+    '📋 Персональная программа жима',
+    'Оплатили, PDF ещё не отправлен: ' + paid,
+    ...(failedDeliveries.length ? [
+      '⚠️ После 5 ошибок бот перестаёт повторять выдачу автоматически. Последние заказы с ошибкой (Telegram ID): ' +
+        failedDeliveries.map((order) => order.tgId).join(', '),
+      'Напиши клиенту через /msg ID текст, пока разбираешься с выдачей.',
+    ] : []),
+    'Нажали «Хочу эту программу» и ещё ждут ссылку: ' + wait,
+    'Ссылка на оплату создана, оплата пока не подтверждена: ' + pending,
+    'За всё время: открыли анкету ' + started + ', заполнили ' + done + ' (' + completion + ' от открытых анкет).',
+    'Подтверждённые оплаты: ' + (paid + sent) + ' на ' + rub(sum._sum.priceRub) + ' ₽. Из них бот отправил PDF по ' + sent + ' заказам.',
     'ЮKassa: ' + (paymentConfig ? 'подключена' : 'не подключена'),
   ].join('\n');
 }
