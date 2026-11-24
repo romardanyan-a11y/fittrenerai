@@ -434,15 +434,25 @@ export async function onPlanOwner(chatId: number, text: string, messageId?: numb
 
 /** Строки для /stats. */
 export async function planStats(): Promise<string> {
-  const [started, done, pending, wait, sent, sum] = await Promise.all([
+  const [started, done, pending, wait, paid, sent, sum, paymentConfig] = await Promise.all([
     prisma.bazaPlan.count(),
     prisma.bazaPlan.count({ where: { step: 'done' } }),
     prisma.bazaPlan.count({ where: { status: 'pending' } }),
     prisma.bazaPlan.count({ where: { status: 'wait' } }),
+    prisma.bazaPlan.count({ where: { status: 'paid', gift: false } }),
     prisma.bazaPlan.count({ where: { status: 'sent', gift: false } }),
     prisma.bazaPlan.aggregate({ where: { status: { in: ['paid', 'sent'] }, gift: false }, _sum: { priceRub: true } }),
+    kassa(),
   ]);
-  return `\n\nСистема жима\nоткрыли анкету: ${started}, ответили на всё: ${done}\nждут оплату: ${pending}${wait ? `, хотят (оплата не подключена): ${wait}` : ''}\nкупили: ${sent} на ${rub(sum._sum.priceRub)} ₽\nоплата: ${(await kassa()) ? 'ЮKassa подключена' : 'не подключена, /kassa shopId ключ'}`;
+  const completion = started ? (100 * done / started).toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + '%' : '—';
+  return '\n\n' + [
+    '📋 Система жима · заказы за всё время',
+    'Анкет открыто: ' + started + ' · заполнено: ' + done + ' (' + completion + ')',
+    'Ждут оплаты: ' + pending + ' · ждут подключения оплаты: ' + wait,
+    'Оплачено: ' + (paid + sent) + ' · сумма: ' + rub(sum._sum.priceRub) + ' ₽',
+    'Из оплаченных: PDF выдано ' + sent + ' · ждут выдачи ' + paid,
+    'ЮKassa: ' + (paymentConfig ? 'подключена' : 'не подключена'),
+  ].join('\n');
 }
 
 /* ------------------------------ час ------------------------------ */
