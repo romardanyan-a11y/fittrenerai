@@ -2,7 +2,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import type { BenchPlan, BenchItem, BenchWeek } from '@fit/domain';
-import { benchStandards } from './baza-level.js';
+import { benchStandards, levelName } from './baza-level.js';
 
 /**
  * PDF «Система жима» под одного человека (12.11.2026). Облик — как бесплатные файлы уровня
@@ -78,8 +78,8 @@ const steps = (a: Array<[string, string?]>) => `<ol class="steps">${a.map(([t, d
 const note = (t: string, d: string, blue = false) => `<div class="note${blue ? ' b' : ''}"><b>${t}</b>${d}</div>`;
 
 /** Где ты среди тех, кто записывает тренировки: шкала StrengthLog и твоя отметка. */
-function levelBar(bw: number, max: number): string {
-  const st = benchStandards(bw);
+function levelBar(bw: number, max: number, female = false): string {
+  const st = benchStandards(bw, female);
   const lo = Math.min(st[0]! * 0.8, max * 0.9);
   const hi = Math.max(st[4]! * 1.05, max * 1.05);
   const x = (v: number) => 10 + ((v - lo) / (hi - lo)) * 460;
@@ -167,7 +167,6 @@ p{font-size:17px;line-height:1.38;margin-bottom:12px;letter-spacing:-.01em}p b{f
 
 interface PageSpec { body: string; sec?: string; blue?: boolean; bare?: boolean; cls?: string }
 
-const LEVEL_NAME = { low: 'ниже среднего', mid: 'средний', high: 'сильный' } as const;
 const WEAK_NAME = { bottom: 'у груди', middle: 'в середине', top: 'вверху', unknown: 'пока не ясно' } as const;
 const PAIN_NAME = { none: 'нет', shoulder: 'плечо', elbow: 'локоть', wrist: 'кисть' } as const;
 const EXP_NAME = { lt1: 'меньше года', y1_3: '1–3 года', gt3: 'больше 3 лет' } as const;
@@ -268,9 +267,9 @@ export function planHtml(p: BenchPlan, name: string): string {
       <div><b>${kg(inp.bw)}<small> кг</small></b><span>вес тела</span></div>
       <div><b>${kg(inp.weight)}<small>×${inp.reps}</small></b><span>жим сейчас</span></div>
       <div class="b"><b>${kg(p.e1rm)}</b><span>максимум на раз, расчёт</span></div>
-      <div><b style="font-size:36px;padding-top:12px">${LEVEL_NAME[inp.tier]}</b><span>уровень по таблице StrengthLog</span></div>
+      <div><b style="font-size:36px;padding-top:12px">${levelName(inp.bw, p.e1rm, inp.female)}</b><span>уровень по таблице StrengthLog</span></div>
     </div>
-    ${levelBar(inp.bw, p.e1rm)}
+    ${levelBar(inp.bw, p.e1rm, inp.female)}
     <p class="cap" style="margin:4px 0 12px">Слабая точка: ${WEAK_NAME[inp.weak]} · боль: ${PAIN_NAME[inp.pain]} · стаж: ${EXP_NAME[inp.exp]}${inp.weeks ? ` · дата через ${inp.weeks} нед.` : ''}</p>
     <span class="lab">что это значит для программы</span>
     ${steps(p.reasons.slice(0, 4).map((r) => { const [a, ...b] = r.split('. '); return [`${a!.replace(/\.$/, '')}.`, b.join('. ')]; }))}` });
@@ -355,21 +354,94 @@ function chromiumPath(): string | undefined {
 
 let queue: Promise<unknown> = Promise.resolve();
 
-/** Печать по одной: Chromium тяжёлый, два сразу на маленьком сервере не нужны. */
-export function renderPlanPdf(p: BenchPlan, name: string): Promise<Buffer> {
+type Page = import('playwright-core').Page;
+/** Chromium по одному: тяжёлый, два сразу на маленьком сервере не нужны. */
+function withPage<T>(w: number, h: number, scale: number, fn: (page: Page) => Promise<T>): Promise<T> {
   const job = queue.then(async () => {
     const { chromium } = await import('playwright-core');
     const exe = chromiumPath();
     const browser = await chromium.launch({ ...(exe ? { executablePath: exe } : {}), args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu'] });
     try {
-      const page = await browser.newPage({ viewport: { width: W, height: H } });
-      await page.setContent(planHtml(p, name), { waitUntil: 'load' });
-      await page.evaluate(() => (document as unknown as { fonts: { ready: Promise<unknown> } }).fonts.ready);
-      return await page.pdf({ width: `${W}px`, height: `${H}px`, printBackground: true });
+      const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: scale });
+      return await fn(page);
     } finally {
       await browser.close().catch(() => undefined);
     }
   });
   queue = job.catch(() => undefined);
   return job;
+}
+
+async function load(page: Page, html: string) {
+  await page.setContent(html, { waitUntil: 'load' });
+  await page.evaluate(() => (document as unknown as { fonts: { ready: Promise<unknown> } }).fonts.ready);
+}
+
+export function renderPlanPdf(p: BenchPlan, name: string): Promise<Buffer> {
+  return withPage(W, H, 1, async (page) => {
+    await load(page, planHtml(p, name));
+    return page.pdf({ width: `${W}px`, height: `${H}px`, printBackground: true });
+  });
+}
+
+/**
+ * Превью его программы до оплаты (Рома 12.11.2026: «чтобы больше раскрывалось, что будет в файле»):
+ * обложка, «твои цифры» и первая неделя — картинками из того же HTML, что и PDF.
+ */
+export function renderPlanPreviews(p: BenchPlan, name: string): Promise<Buffer[]> {
+  return withPage(W, H, 2, async (page) => {
+    await load(page, planHtml(p, name));
+    const pages = page.locator('section.pg');
+    const out: Buffer[] = [];
+    for (const i of [0, 1, 4]) out.push(await pages.nth(i).screenshot({ type: 'jpeg', quality: 85 }));
+    return out;
+  });
+}
+
+/* ------------------------------ карточка уровня ------------------------------ */
+
+export interface LevelCard { bw: number; weight: number; reps: number; max: number; pct: number; reaction: string; level: string; female?: boolean }
+
+/** Карточка результата 1080×1350: её хочется переслать другу — ролики живут отправками. */
+export function levelCardHtml(c: LevelCard): string {
+  const st = benchStandards(c.bw, c.female);
+  const lo = Math.min(st[0]! * 0.8, c.max * 0.9);
+  const hi = Math.max(st[4]! * 1.05, c.max * 1.05);
+  const x = (v: number) => 20 + ((v - lo) / (hi - lo)) * 940;
+  const names = ['5%', '25%', '50%', '75%', '95%'];
+  const mx = Math.min(Math.max(x(c.max), 20), 960);
+  // эмодзи в карточке нет: «ты крутой 🫡 сильнее 95% зала» → «ты крутой, сильнее 95% зала»
+  const react = esc(c.reaction.replace(/\s*[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]+\s*/gu, ', ').replace(/(,\s*)+$/, '').replace(/\s+/g, ' ').trim());
+  return `<!doctype html><html><head><meta charset="utf-8"><style>${fonts()}
+*{box-sizing:border-box;margin:0;padding:0}body{width:1080px;height:1350px;background:${P};color:${INK};font-family:T;font-feature-settings:'tnum' 1;padding:64px 64px 60px;position:relative;overflow:hidden}
+.h{display:grid;grid-template-columns:1fr 1fr auto;border-top:6px solid ${INK};padding-top:14px;font-weight:700;font-size:24px}
+.lab{font-weight:700;font-size:30px;margin-top:70px}
+.pc{font-weight:900;font-size:430px;letter-spacing:-.08em;line-height:.8;color:${B};margin:24px 0 0 -18px;white-space:nowrap}.pc i{font-style:normal;font-size:200px;letter-spacing:-.04em}
+.sub{font-weight:900;font-size:78px;letter-spacing:-.05em;line-height:.95;margin-top:26px}
+.re{font-weight:700;font-size:36px;margin-top:22px;border-left:10px solid ${B};padding-left:20px;line-height:1.2}
+svg{display:block;width:952px;margin:60px 0 0}
+.f{position:absolute;left:64px;right:64px;bottom:60px;display:grid;grid-template-columns:1fr auto;align-items:end;border-top:6px solid ${INK};padding-top:20px}
+.f b{font-weight:900;font-size:44px;letter-spacing:-.03em;display:block}.f span{font-weight:600;font-size:26px;display:block;margin-top:6px;opacity:.7}
+.cta{background:${INK};color:${P};font-weight:800;font-size:28px;padding:20px 26px;text-align:center;line-height:1.25}
+</style></head><body>
+<div class="h"><span>сколько ты жмёшь</span><span>по таблице StrengthLog</span><span>жим лёжа</span></div>
+<div class="lab">ты сильнее</div>
+<div class="pc">${c.pct >= 95 ? '95' : c.pct}<i>%</i></div>
+<div class="sub">${c.female ? 'девушек, которые записывают тренировки' : 'тех, кто записывает тренировки'}${c.pct >= 95 ? '. элита.' : ''}</div>
+<div class="re">${react}</div>
+<svg viewBox="0 0 980 180">
+  <rect x="20" y="80" width="940" height="22" fill="${G}"/><rect x="20" y="80" width="${mx - 20}" height="22" fill="${B}"/>
+  ${st.map((v, i) => `<rect x="${x(v) - 2}" y="64" width="4" height="54" fill="${INK}"/><text x="${x(v)}" y="150" font-family="T" font-size="24" font-weight="800" text-anchor="middle">${names[i]}</text><text x="${x(v)}" y="176" font-family="T" font-size="20" font-weight="600" text-anchor="middle" opacity=".55">${v} кг</text>`).join('')}
+  <circle cx="${mx}" cy="91" r="20" fill="${B}" stroke="${P}" stroke-width="6"/>
+  <text x="${Math.min(Math.max(mx, 70), 910)}" y="40" font-family="T" font-size="30" font-weight="900" text-anchor="middle" fill="${B}">ты</text>
+</svg>
+<div class="f"><div><b>жим ${kg(c.weight)}${c.reps > 1 ? ` × ${c.reps}` : ''} · вес ${kg(c.bw)}</b><span>${c.reps > 1 ? `≈ ${kg(Math.round(c.max * 2) / 2)} кг на раз · ` : ''}уровень «${esc(c.level)}»</span></div><div class="cta">узнай свой<br>@roma_baza_bot</div></div>
+</body></html>`;
+}
+
+export function renderLevelCard(c: LevelCard): Promise<Buffer> {
+  return withPage(1080, 1350, 1, async (page) => {
+    await load(page, levelCardHtml(c));
+    return page.screenshot({ type: 'jpeg', quality: 90 });
+  });
 }

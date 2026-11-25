@@ -1123,6 +1123,8 @@ model BazaLead {
   benchTier     String?
   /// когда ушёл бесплатный файл по уровню — через 2 дня предлагаем персональную программу
   levelFileAt   DateTime?
+  /// дожим «Системы жима»: сколько писем ушло (1 — через 2 дня, 2 — через 4, 3 — через 7) и когда последнее
+  planNudge     Int       @default(0)
   planOfferAt   DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
@@ -1156,8 +1158,12 @@ model BazaPlan {
   widgetMsg  Int?
   /// оплата без ЮKassa: подарок или перевод (команда Ромы /give)
   gift       Boolean   @default(false)
+  /// девушка — уровень и цена по женской таблице StrengthLog
+  female     Boolean   @default(false)
   paidAt     DateTime?
   sentAt     DateTime?
+  /// ссылку на оплату открыл, но не оплатил — одно напоминание через сутки
+  remindedAt DateTime?
   tries      Int       @default(0)
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
