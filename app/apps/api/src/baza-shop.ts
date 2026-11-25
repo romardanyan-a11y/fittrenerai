@@ -1,6 +1,6 @@
 import { prisma } from '@fit/db';
-import { buildBenchPlan, planSummary, type BenchPlanInput, type BenchTier } from '@fit/domain';
-import { TG_API, TG_TIMEOUT_MS } from './telegram-bot.js';
+import { buildBenchPlan, cycleGain, planLength, planSummary, type BenchPlanInput, type BenchTier } from '@fit/domain';
+import { botUsername, TG_API, TG_TIMEOUT_MS } from './telegram-bot.js';
 import { benchPercentile, benchTier, benchVerdict, levelName, levelReaction, oneRepMax, parseBench, type BenchInput } from './baza-level.js';
 import { planHtml, renderLevelCard, renderPlanPdf, renderPlanPreviews } from './baza-plan-pdf.js';
 import { parseLevelData, parseWidgetData, type WidgetAnswers } from './baza-widget.js';
@@ -202,7 +202,7 @@ export async function sendLevelWidget(chatId: number | string, caption?: string)
   const head = caption ? `${caption}\n\n` : '';
   await say(
     chatId,
-    `${head}Напиши свой вес тела и лучший жим за последний месяц 💪\n\nНапример:\n• 80 100 — если жал на раз\n• 80 90 на 5 — если на несколько раз\n\nЕсли ты девушка, нажми кнопку ниже (считаю по женской таблице):`,
+    `${head}Узнай, где ты по жиму 💪\nПришлю твою карточку (% зала), бесплатный файл под уровень и покажу, сколько реально прибавить за ближайшие 8 недель.\n\nНапиши вес тела и лучший жим за месяц:\n• 80 100 — если жал на раз\n• 80 90 на 5 — если на несколько раз\n\nЕсли ты девушка, сначала нажми кнопку ниже (считаю по женской таблице):`,
     { inline_keyboard: [[{ text: '👨 Парень', callback_data: 'p:sex:m' }, { text: '👩 Девушка', callback_data: 'p:sex:f' }]] },
   );
 }
@@ -239,11 +239,23 @@ export async function showLevelResult(chatId: number | string, input: BenchInput
     benchInput: `${input.bw}:${input.weight}:${Math.min(10, input.reps)}${female ? ':f' : ''}`, benchTier: tier,
     ...(sent ? { levelFileAt: new Date() } : {}), ...(lead.goal ? {} : { goal: 'bench' }),
   } });
-  // сразу — мягко и одним сообщением; в субботу не продаём, купившим не предлагаем
+  // сразу — с его реальным прогнозом прибавки и бесплатным превью 3 страниц; в субботу не продаём, купившим не предлагаем
   const bought = await prisma.bazaPlan.count({ where: { tgId: String(chatId), status: { in: ['paid', 'sent'] } } });
   if (!sabbath() && !bought) {
     const price = (await prices())[tier];
-    await say(chatId, `${sent ? 'этот файл общий для твоего уровня.' : 'это твой уровень.'}\nа могу собрать программу ровно под тебя: каждый вес из твоего жима, под твои дни в неделю и место, где встаёт штанга 📘\n\nпокажу, как она будет выглядеть, это бесплатно. для твоего уровня она стоит ${rub(price)} ₽`, { inline_keyboard: [[{ text: 'Посмотреть свою программу', callback_data: 'p:start' }]] });
+    const weeksN = planLength(tier, null);
+    const [gLo, gHi] = cycleGain(pct, weeksN);
+    const up25 = (x: number) => Math.ceil(x / 2.5 - 1e-9) * 2.5;
+    const r25 = (x: number) => Math.max(20, Math.floor(x / 2.5 + 1e-9) * 2.5);
+    const goalLo = Math.max(up25(max + 2.5), r25(max * (1 + gLo)));
+    const goalHi = Math.max(goalLo, r25(max * (1 + gHi)));
+    const nextPct = benchPercentile(input.bw, goalHi, female);
+    const pctJump = nextPct > pct ? ` (это уже сильнее ${nextPct}% зала)` : '';
+    await say(
+      chatId,
+      `${sent ? 'Этот файл общий для твоего уровня.' : 'Это твой текущий уровень.'}\n\nА я могу собрать «Систему жима» ровно под твои ${kg(Math.round(max * 2) / 2)} кг:\n📈 ориентир за ${weeksN} недель: ${kg(goalLo)}–${kg(goalHi)} кг${pctJump}\n🏋️ каждый подход расписан до 2,5 кг под твои дни, слабую точку и суставы\n\nОтветь на 5 быстрых вопросов прямо здесь (30 секунд) — бесплатно покажу 3 страницы твоей программы с твоими весами и день проверки максимума.\nЕсли понравится, весь файл стоит ${rub(price)} ₽ (дешевле одной тренировки с тренером).`,
+      { inline_keyboard: [[{ text: '👀 Показать мою программу бесплатно', callback_data: 'p:start' }]] },
+    );
   }
   return sent ? 'file' : 'level';
 }
@@ -267,6 +279,14 @@ export async function deliver(orderId: string): Promise<boolean> {
       await sendPdf(o.tgId, pdf, `Система жима — ${(o.firstName ?? 'для тебя').replace(/[\\/:*?"<>|]/g, '').slice(0, 30)}.pdf`,
         `держи свою систему жима 📘\n${planSummary(plan)}\nпервая тренировка: ${first.name.toLowerCase()} ${first.sets}×${first.reps} с ${kg(first.kg ?? 0)} кг\n\nвопросы по программе пиши сюда, отвечу сам 🤝`);
       await prisma.bazaPlan.update({ where: { id: o.id }, data: { status: 'sent', sentAt: new Date() } });
+      await say(
+        o.tgId,
+        'Чтобы не терять подходы и видеть рост каждую неделю, можешь записывать тренировки в Setly (моё бесплатное приложение).\n\nА если захочешь разбор техники по видео и личный контроль — стоимость этой программы засчитаю в первый месяц ведения 🤝',
+        { inline_keyboard: [
+          [{ text: '📱 Записывать веса в Setly', url: `https://t.me/${botUsername()}?start=src_baza_plan` }],
+          [{ text: '🤝 Узнать про личное ведение', callback_data: 'b:coach' }],
+        ] },
+      ).catch(() => undefined);
       if (o.widgetMsg) {
         await call('editMessageWidgetData', { chat_id: o.tgId, message_id: o.widgetMsg, chat_data: JSON.stringify({ paid: 1 }) }).catch(() => undefined);
       }
@@ -300,11 +320,11 @@ const QUESTIONS: Record<string, (female?: boolean) => [string, Markup?]> = {
   bench: (female) => [female
     ? 'напиши вес тела и лучший жим за последний месяц:\nнапример: 58 40 или 58 35 на 5'
     : 'напиши вес тела и лучший жим за последний месяц:\nнапример: 80 100 или 80 90 на 5'],
-  days: () => ['сколько раз в неделю можешь жать?', { inline_keyboard: [[2, 3, 4].map((d) => ({ text: `${d} дня`, callback_data: `p:days:${d}` }))] }],
-  exp: () => ['сколько занимаешься?', { inline_keyboard: row('exp', EXP_BTN) }],
-  weak: () => ['где штанга встаёт на тяжёлом подходе?', { inline_keyboard: row('weak', WEAK_BTN, 2) }],
-  pain: () => ['что-нибудь болит при жиме?', { inline_keyboard: row('pain', PAIN_BTN, 4) }],
-  date: () => ['есть дата, к которой нужен максимум? соревнования, спор, отпуск', { inline_keyboard: row('date', DATE_BTN, 3) }],
+  days: () => ['1/5 · сколько раз в неделю можешь жать?', { inline_keyboard: [[2, 3, 4].map((d) => ({ text: `${d} дня`, callback_data: `p:days:${d}` }))] }],
+  exp: () => ['2/5 · сколько занимаешься?', { inline_keyboard: row('exp', EXP_BTN) }],
+  weak: () => ['3/5 · где штанга встаёт на тяжёлом подходе?', { inline_keyboard: row('weak', WEAK_BTN, 2) }],
+  pain: () => ['4/5 · что-нибудь болит при жиме?', { inline_keyboard: row('pain', PAIN_BTN, 4) }],
+  date: () => ['5/5 · последний вопрос! есть дата, к которой нужен максимум? (соревнования, спор, отпуск)', { inline_keyboard: row('date', DATE_BTN, 3) }],
 };
 const NEXT: Record<string, string> = { sex: 'bench', bench: 'days', days: 'exp', exp: 'weak', weak: 'pain', pain: 'date', date: 'done' };
 
@@ -399,6 +419,11 @@ export async function onPlanCallback(q: { id: string; from: { id: number; first_
       data: { step: 'bench', paymentId: null, payUrl: null, status: 'draft' },
     });
     await askButtons(chatId, reset);
+    return;
+  }
+  if (kind === 'ask') {
+    void answer();
+    await say(chatId, 'Напиши свой вопрос прямо сюда в чат — передам Роме, он ответит лично 🤝\n(например, если сомневаешься по оборудованию, графику или травме)');
     return;
   }
   if (kind === 'buttons') { void answer(); await askButtons(chatId, o); return; }
@@ -522,12 +547,17 @@ async function showOffer(chatId: number | string, o: PlanRow, previews = false):
     `белок под твой вес: ${Math.round(inp.bw * 1.6)}–${Math.round(inp.bw * 2.2)} г в день`,
     'журнал «до и после», чтобы видеть рост',
   ].filter(Boolean);
-  const payHint = o.payUrl ? 'файл придёт сюда сразу после подтверждения оплаты' : 'ссылка на оплату сейчас недоступна, можешь оставить заявку';
-  const text = `${levelReaction(benchPercentile(inp.bw, max, inp.female), max)}\n\nтвоя система жима 📘\nуровень: ${TIER_NAME[inp.tier]} · ${planSummary(plan)}\nне шаблон: каждый вес посчитан из твоих цифр\n\nчто внутри, ${pages} страниц:\n${lines.map((l) => `▪️ ${l}`).join('\n')}\n\nпервая тренировка: жим ${first.sets}×${first.reps} с ${kg(first.kg ?? 0)} кг\nориентир к концу цикла: ${kg(plan.goal[0])}–${kg(plan.goal[1])} кг, если сделать все тренировки\n\n${rub(o.priceRub)} ₽, ${payHint}`;
+  const curPct = benchPercentile(inp.bw, max, inp.female);
+  const goalPct = benchPercentile(inp.bw, plan.goal[1], inp.female);
+  const pctLine = goalPct > curPct ? ` (выход с ${curPct}% на ${goalPct}% зала)` : '';
+  const payHint = o.payUrl
+    ? 'файл придёт в этот чат сразу после оплаты. если потом придёшь в личное ведение — цену программы засчитаю в первый месяц'
+    : 'ссылка на оплату сейчас недоступна, можешь оставить заявку';
+  const text = `${levelReaction(curPct, max)}\n\nтвоя система жима 📘\nуровень: ${TIER_NAME[inp.tier]} · ${planSummary(plan)}\nне шаблон: каждый подход и вес посчитаны именно под тебя\n\nчто внутри, ${pages} страниц:\n${lines.map((l) => `▪️ ${l}`).join('\n')}\n▪️ вопросы по ходу цикла можно задавать прямо сюда — отвечаю сам\n\nпервая тренировка: жим ${first.sets}×${first.reps} с ${kg(first.kg ?? 0)} кг\nориентир к концу цикла: ${kg(plan.goal[0])}–${kg(plan.goal[1])} кг${pctLine}\n\n${rub(o.priceRub)} ₽ (дешевле одной тренировки с тренером), ${payHint}`;
   const rows: Markup['inline_keyboard'] = o.payUrl
-    ? [[{ text: `Оплатить ${rub(o.priceRub)} ₽`, url: o.payUrl }], [{ text: 'Проверить оплату', callback_data: 'p:check' }]]
+    ? [[{ text: `💳 Оплатить ${rub(o.priceRub)} ₽`, url: o.payUrl }], [{ text: '✅ Я оплатил — проверить', callback_data: 'p:check' }]]
     : [[{ text: 'Хочу эту программу', callback_data: 'p:want' }]];
-  rows.push([{ text: 'изменить ответы', callback_data: 'p:edit' }]);
+  rows.push([{ text: '❓ Задать вопрос', callback_data: 'p:ask' }, { text: '✏️ Изменить ответы', callback_data: 'p:edit' }]);
   if (bazaOwner(o.tgId)) rows.push([{ text: 'тест: собрать без оплаты', callback_data: 'p:free' }]);
   const result = await say(chatId, text, { inline_keyboard: rows });
   if (o.paymentId) watch(o.paymentId);
@@ -708,18 +738,33 @@ async function runNudges(now: Date): Promise<number> {
     const female = (l.benchInput ?? '').endsWith(':f');
     try {
       if (l.planNudge === 0) {
-        await say(l.tgId, `как тебе файл? 🙂\n\nодин совет под твой уровень: ${TIP[tier]}\n\nа если хочешь, чтобы я посчитал всё под тебя: каждую неделю с весами, под твои дни в неделю и место, где встаёт штанга, жми ниже. для твоего уровня ${price} ₽`, startBtn);
+        let goalText = '';
+        if (bw && weight) {
+          const m = oneRepMax(weight, reps || 1);
+          const wN = planLength(tier, null);
+          const [gLo, gHi] = cycleGain(benchPercentile(bw, m, female), wN);
+          const up25 = (x: number) => Math.ceil(x / 2.5 - 1e-9) * 2.5;
+          const r25 = (x: number) => Math.max(20, Math.floor(x / 2.5 + 1e-9) * 2.5);
+          const lo = Math.max(up25(m + 2.5), r25(m * (1 + gLo)));
+          const hi = Math.max(lo, r25(m * (1 + gHi)));
+          goalText = `\n\nпо твоим цифрам реально выйти на ${kg(lo)}–${kg(hi)} кг за ${wN} недель, если веса идут по плану, а не на глаз.`;
+        }
+        await say(l.tgId, `как тебе файл? 🙂\n\nодин совет под твой уровень: ${TIP[tier]}${goalText}\n\nмогу посчитать каждую неделю до 2,5 кг под твои дни и слабую точку — бесплатно покажу 3 страницы программы до оплаты. для твоего уровня ${price} ₽`, startBtn);
       } else if (l.planNudge === 1 && bw && weight) {
-        // первая неделя по его жиму с ответами по умолчанию (3 дня, точка неизвестна)
         const inp: BenchPlanInput = { bw, weight, reps: Math.min(10, reps || 1), days: 3, weak: 'unknown', pain: 'none', exp: 'y1_3', weeks: null, tier, female,
           percentile: benchPercentile(bw, oneRepMax(weight, reps || 1), female) };
         const plan = buildBenchPlan(inp);
         const pics = await renderPlanPreviews(plan, l.firstName ?? '');
-        await sendPhotos(l.tgId, [pics[2]!], `вот так выглядела бы твоя первая неделя 👀\nвеса уже посчитаны из твоего жима ${kg(weight)}${(reps ?? 1) > 1 ? `×${reps}` : ''}. так расписаны все ${plan.weeks.length} недель, а в конце проверка максимума\n\nв анкете поправишь дни, слабую точку и боль, если есть. ${price} ₽`, startBtn);
+        await sendPhotos(l.tgId, [pics[2]!], `вот так выглядела бы твоя первая неделя 👀\nвеса уже посчитаны из твоего жима ${kg(weight)}${(reps ?? 1) > 1 ? `×${reps}` : ''}, ориентир к концу цикла: ${kg(plan.goal[0])}–${kg(plan.goal[1])} кг.\n\nответь на 5 вопросов в чате — бесплатно покажу 3 страницы программы, оплата ${price} ₽ только если зайдёт`, startBtn);
       } else if (l.planNudge === 1) {
         await say(l.tgId, `короче, в программе под тебя каждая неделя расписана с весами в кг, а в конце день проверки с тремя попытками 📘\nчтобы посчитать, нужен твой вес и жим, это минута. ${price} ₽`, startBtn);
       } else {
-        await say(l.tgId, `последнее про программу, больше не буду 🙂\n\nчасто спрашивают:\n▪️ чем лучше бесплатной из интернета? там веса не твои. здесь каждый подход посчитан от твоего максимума, а нагрузка идёт по неделям\n▪️ а если что-то болит? в анкете есть вопрос про плечо, локоть и кисть, программа подстроится\n▪️ а если вопросы по ходу? пиши сюда, отвечаю сам\n\nесли решишь, кнопка ниже. ${price} ₽`, startBtn);
+        await say(l.tgId, `последнее про программу, больше не буду 🙂\n\nчасто спрашивают:\n▪️ чем лучше бесплатной из интернета? там веса не твои. здесь каждый подход посчитан от твоего максимума, а нагрузка идёт по неделям\n▪️ а если что-то болит? в анкете есть вопрос про плечо, локоть и кисть, программа подстроится\n▪️ а если вопросы по ходу? пиши сюда, отвечаю сам\n▪️ а если потом захочу в личное ведение? цену программы засчитаю в первый месяц\n\nесли решишь, кнопка ниже. ${price} ₽`, {
+          inline_keyboard: [
+            [{ text: '👀 Показать мою программу', callback_data: 'p:start' }],
+            [{ text: '📖 Книга «РОСТ»', callback_data: 'b:openbook' }, { text: '🤝 Личное ведение', callback_data: 'b:coach' }],
+          ],
+        });
       }
       sent++;
     } catch { /* заблокировал бота или не собралась картинка — следующее письмо по расписанию */ }
