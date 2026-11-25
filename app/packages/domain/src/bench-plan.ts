@@ -33,6 +33,10 @@ export interface BenchPlanInput {
   /** недель до даты проверки; null — даты нет */
   weeks: number | null;
   tier: BenchTier;
+  /** сколько процентов зала слабее (baza-level.ts) — для честного ориентира прибавки */
+  percentile?: number;
+  /** девушка — уровень по женской таблице (в PDF) */
+  female?: boolean;
 }
 
 export interface BenchItem {
@@ -77,6 +81,29 @@ export interface BenchPlan {
 /* ------------------------------ числа ------------------------------ */
 
 export const epley = (weight: number, reps: number) => (reps <= 1 ? weight : weight * (1 + reps / 30));
+/**
+ * Максимум на раз осторожно (12.11.2026, Рома: «190 на 5 у тебя превратилось в 222, а потом в 225 —
+ * так не бывает»). Эпли на тяжёлых весах и многоповторных подходах завышает, Бжицки занижает —
+ * берём среднее; больше 10 повторов не считаем (точность падает).
+ */
+export function estimate1RM(weight: number, reps: number): number {
+  const r = Math.min(10, Math.max(1, Math.round(reps)));
+  if (r === 1) return weight;
+  return (weight * (1 + r / 30) + (weight * 36) / (37 - r)) / 2;
+}
+
+/**
+ * Ориентир прибавки за цикл по тому, насколько ты уже силён (процент зала по StrengthLog).
+ * Чем сильнее, тем меньше растёт: новичок +7–11 % за 8 недель, сильнейшие 5 % — +1–2,5 %.
+ * Длинный цикл даёт чуть больше (корень из длины), но не больше чем в 1,3 раза.
+ */
+export function cycleGain(percentile: number, weeks: number): [number, number] {
+  const t: Array<[number, [number, number]]> = [[0, [0.07, 0.11]], [25, [0.05, 0.08]], [50, [0.035, 0.06]], [75, [0.025, 0.04]], [90, [0.015, 0.03]], [95, [0.01, 0.025]]];
+  let g = t[0]![1];
+  for (const [p, v] of t) if (percentile >= p) g = v;
+  const k = Math.min(1.3, Math.sqrt(Math.max(4, weeks) / 8));
+  return [g[0] * k, g[1] * k];
+}
 /** вниз до 2,5 кг, не легче пустого грифа */
 export const r25 = (x: number) => Math.max(20, Math.floor(x / 2.5 + 1e-9) * 2.5);
 const up25 = (x: number) => Math.ceil(x / 2.5 - 1e-9) * 2.5;
@@ -272,7 +299,7 @@ function dayOrder(tier: BenchTier, days: 2 | 3 | 4): Array<Array<SlotKey | 'D'>>
 /* ------------------------------ сборка ------------------------------ */
 
 export function buildBenchPlan(inp: BenchPlanInput): BenchPlan {
-  const e1rm = Math.round(epley(inp.weight, inp.reps) * 10) / 10;
+  const e1rm = Math.round(estimate1RM(inp.weight, inp.reps) * 10) / 10;
   const tpl = TEMPLATES[inp.tier];
   const len = planLength(inp.tier, inp.weeks);
   const specs = stretchWeeks(tpl.weeks, tpl.peak, len);
@@ -360,9 +387,12 @@ export function buildBenchPlan(inp: BenchPlanInput): BenchPlan {
     { label: '2-я попытка', kg: r25(e1rm * a2), note: 'около прошлого максимума' },
     { label: '3-я попытка', kg: up25(e1rm + (inp.tier === 'high' ? 2.5 : 5)), note: 'только если 2-я ушла уверенно' },
   ];
-  const gain: Record<BenchTier, [number, number]> = { low: [0.06, 0.1], mid: [0.035, 0.06], high: [0.02, 0.035] };
-  const g = gain[inp.tier];
-  const goal: [number, number] = [r25(e1rm * (1 + g[0])), r25(e1rm * (1 + g[1]))];
+  const fallbackPct: Record<BenchTier, number> = { low: 25, mid: 50, high: 75 };
+  const g = cycleGain(inp.percentile ?? fallbackPct[inp.tier], weeks.length);
+  // нижняя граница — хотя бы +2,5 кг, верхняя — не ниже нижней
+  const lo = Math.max(up25(e1rm + 2.5), r25(e1rm * (1 + g[0])));
+  const goal: [number, number] = [lo, Math.max(lo, r25(e1rm * (1 + g[1])))];
+  attempts[2]!.kg = goal[0]; // третья попытка — нижняя граница ориентира, без фантазий
 
   const title = { low: 'Линейный рост', mid: 'Волна', high: 'Блоки и подводка' }[inp.tier];
   const kind = { low: 'линейная', mid: 'волновая', high: 'блочная' }[inp.tier];
