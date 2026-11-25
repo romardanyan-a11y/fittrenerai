@@ -104,36 +104,34 @@ try {
   check('«вес и жим» записаны в лида', lead?.benchInput === '80:90:5' && lead.benchTier === 'mid' && lead.goal === 'bench', lead);
   const card = sent('sendPhoto', U1).at(-1);
   check('карточка результата с реакцией и «перешли другу»', !!card && /сильнее/.test(String(card.body.caption)) && /перешли другу/.test(String(card.body.caption)), card?.body.caption);
-  check('сразу — предложение посмотреть свою программу за 990 ₽', sent('sendMessage', U1).some((x) => /Посмотреть свою программу/.test(JSON.stringify(x.body.reply_markup ?? {})) && /990 ₽/.test(String(x.body.text))));
+  check('сразу — предложение посмотреть свою программу за 990 ₽', sent('sendMessage', U1).some((x) => /Показать мою программу/.test(JSON.stringify(x.body.reply_markup ?? {})) && /990 ₽/.test(String(x.body.text))));
   check('после результата виджет уровня не шлём повторно', sent('sendWidget', U1).length === 0);
 
-  // 1б — новый человек по /start: БАЗА и виджет «где ты по жиму?» → результат
+  // 1б — новый человек по /start: БАЗА и сразу запрос уровня в чате (без виджета/Mini App)
   const U6 = 900000106;
   await text(U6, '/start src_ig', 'Петя');
-  const lw = sent('sendWidget', U6).at(-1);
-  check('/start → виджет «где ты по жиму?»', !!lw && String(lw.body.html).includes('где ты по жиму'), lw?.body.caption);
-  await send({ widget_query: { id: 'wq6', from: { id: U6, first_name: 'Петя' }, chat: { id: U6, type: 'private' }, message_id: 81, data: 'l:105:190:1' } }, 300);
-  const a6 = JSON.parse(String(sent('answerWidgetQuery').at(-1)?.body.data ?? '{}')) as Json;
+  check('/start → в чате запрос веса и жима + кнопки Парень/Девушка', /вес тела и лучший жим/.test(lastText(U6)) && /Девушка/.test(JSON.stringify(sent('sendMessage', U6).at(-1)?.body.reply_markup ?? {})), lastText(U6));
+  await text(U6, '105 190', 'Петя');
   await until(() => sent('sendPhoto', U6).length > 0, 30_000);
-  check('виджет уровня → ответ сразу, карточка «95%»', a6.ok === 1 && /95/.test(String(sent('sendPhoto', U6).at(-1)?.body.caption)), sent('sendPhoto', U6).at(-1)?.body.caption);
+  check('текст «105 190» → карточка «95%»', /95/.test(String(sent('sendPhoto', U6).at(-1)?.body.caption)), sent('sendPhoto', U6).at(-1)?.body.caption);
   await text(U6, 'ведение', 'Петя');
   check('слово «ведение» запускает анкету на личное ведение', /какая у тебя цель/.test(lastText(U6)), lastText(U6));
   await text(U6, '/menu', 'Петя');
   check('/menu показывает меню с ведением и калькулятором', /Личное ведение/.test(JSON.stringify(sent('sendMessage', U6).at(-1)?.body.reply_markup ?? {})));
   await prisma.bazaLead.deleteMany({ where: { tgId: String(U6) } });
-  // 1в — девушка: женская таблица
+  // 1в — девушка: кнопка «Девушка» в чате → просто «60 40» без слова «девушка»
   await text(U6, '/start', 'Аня');
-  await send({ widget_query: { id: 'wq6f', from: { id: U6, first_name: 'Аня' }, chat: { id: U6, type: 'private' }, message_id: 82, data: 'l:60:40:1:f' } }, 300);
+  await tap(U6, 'p:sex:f');
+  await text(U6, '60 40', 'Аня');
   await until(() => sent('sendPhoto', U6).length > 1, 30_000);
   const cf = String(sent('sendPhoto', U6).at(-1)?.body.caption);
   check('девушка 60 кг, жим 40: женская таблица (средний 42, «7 тысяч девушек»)', /средний 42/.test(cf) && /7 тысяч девушек/.test(cf), cf);
   check('у девушки в лиде отметка :f', (await prisma.bazaLead.findUnique({ where: { tgId: String(U6) } }))?.benchInput === '60:40:1:f');
   await prisma.bazaLead.deleteMany({ where: { tgId: String(U6) } });
 
-  // 2 — /plan → виджет с цифрами
+  // 2 — /plan → сразу подтверждение записанных цифр прямо в чате
   await text(U1, '/plan');
-  const w = sent('sendWidget', U1).at(-1);
-  check('виджет ушёл, вес и жим подставлены', !!w && JSON.parse(String(w.body.chat_data)).bw === 80 && w.body.allow_queries === true, w?.body.chat_data);
+  check('/plan → в чате подтверждение цифр из расчёта уровня', /у меня записано: парень, вес 80, жим 90 на 5/.test(lastText(U1)), lastText(U1));
 
   // 3 — ответ виджета → уровень, цена, платёж
   await send({ widget_query: { id: 'wq1', from: { id: U1, first_name: 'Костя' }, chat: { id: U1, type: 'private' }, message_id: 77, data: 'p:80:90:5:3:b:m:n:0' } }, 800);
@@ -170,10 +168,12 @@ try {
   await sleep(500);
   check('повтор вебхука не шлёт файл второй раз', sent('sendDocument', U1).length === before + 1);
 
-  // 6 — Telegram без виджетов → кнопки, сильный уровень
+  // 6 — Анкета кнопками в чате с нуля (пол → цифры → дни ...), сильный уровень
   widgetsWork = false;
   await text(U2, '/plan');
-  check('без виджета — вопрос про вес и жим', /вес тела и жим/.test(lastText(U2)), lastText(U2));
+  check('новый /plan — сначала вопрос «кто ты?»', /кто ты\?/.test(lastText(U2)), lastText(U2));
+  await tap(U2, 'p:psex:m');
+  check('после пола — вопрос про вес и жим', /вес тела и лучший жим/.test(lastText(U2)), lastText(U2));
   await text(U2, 'вешу 75 жму 120');
   check('дальше — дни', /сколько раз в неделю/.test(lastText(U2)), lastText(U2));
   for (const d of ['p:days:4', 'p:exp:gt3', 'p:weak:top', 'p:pain:elbow', 'p:date:12']) await tap(U2, d);
@@ -189,9 +189,9 @@ try {
   delete process.env.YOOKASSA_SHOP_ID; delete process.env.YOOKASSA_SECRET_KEY;
   widgetsWork = true;
   await text(U3, 'вес 70 жим 60 на 8');
-  await until(() => sent('sendMessage', U3).some((x) => /Посмотреть свою программу/.test(JSON.stringify(x.body.reply_markup ?? {}))), 30_000);
+  await until(() => sent('sendMessage', U3).some((x) => /Показать мою программу/.test(JSON.stringify(x.body.reply_markup ?? {}))), 30_000);
   await send({ widget_query: { id: 'wq3', from: { id: U3, first_name: 'Аня' }, chat: { id: U3, type: 'private' }, message_id: 78, data: 'p:70:60:8:2:a:u:n:0' } }, 800);
-  await until(() => /690 ₽, /.test(lastText(U3)), 60_000);
+  await until(() => /690 ₽/.test(lastText(U3)), 60_000);
   const kb3 = JSON.stringify(sent('sendMessage', U3).at(-1)?.body.reply_markup ?? {});
   check('без ЮKassa — «Хочу эту программу», цена 690', kb3.includes('Хочу эту программу') && /690 ₽/.test(lastText(U3)), lastText(U3));
   await tap(U3, 'p:want');

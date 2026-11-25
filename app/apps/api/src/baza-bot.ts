@@ -6,7 +6,7 @@ import { adminIds } from './analytics.js';
 import { benchTier, parseBench } from './baza-level.js';
 import { BENCH_MINI_APP_HTML, PLAN_MINI_APP_HTML, parseLevelData, parseWidgetData } from './baza-widget.js';
 import { validateInitData } from './init-data.js';
-import { onPlanCallback, onPlanOwner, onPlanText, onWidgetQuery, planStats, runPlanJobs, sendLevelWidget, showLevelResult, startPlan, submitPlanAnswers } from './baza-shop.js';
+import { consumePendingFemale, onPlanCallback, onPlanOwner, onPlanText, onWidgetQuery, planStats, runPlanJobs, sendLevelWidget, showLevelResult, startPlan, submitPlanAnswers } from './baza-shop.js';
 
 /**
  * Воронка «БАЗА» (09.11.2026, владелец: «надо всю воронку продумать, как у топовых фитнес-блогеров»).
@@ -320,7 +320,7 @@ async function onStart(chatId: number, from: TgUser, text: string, afterLevel: f
     if (wantsPlan) await startPlan(chatId, from);
     else if (wantsCoach) await startCoaching(chatId, existing);
     else if (wantsBook) await sendBook(chatId, existing);
-    else if (wantsBench) await sendLevelWidget(chatId, 'жми кнопки, результат меняется сразу 👇');
+    else if (wantsBench) await sendLevelWidget(chatId);
     else await showMenu(chatId);
     return;
   }
@@ -359,7 +359,7 @@ async function onCallback(q: NonNullable<Update['callback_query']>) {
   const [, kind, value] = data.split(':');
   if (kind === 'menu') { void answer(); await showMenu(chatId); return; }
   if (kind === 'pdf') { void answer(); await sendPdf(chatId); return; }
-  if (kind === 'calculator') { void answer(); await sendLevelWidget(chatId, 'жми кнопки, результат меняется сразу 👇'); return; }
+  if (kind === 'calculator') { void answer(); await sendLevelWidget(chatId); return; }
   if (kind === 'plan') { void answer(); await startPlan(chatId, q.from); return; }
   if (kind === 'openbook') { void answer(); await sendBook(chatId, lead); return; }
   if (kind === 'lvl') {
@@ -415,6 +415,10 @@ const LEVEL_NAME = { low: 'ниже среднего', mid: 'средний', hi
 async function replyLevel(chatId: number, text: string, whoText: string): Promise<false | 'level' | 'file'> {
   const input = parseBench(text);
   if (!input) return false;
+  if (!input.female) {
+    const chosenFemale = consumePendingFemale(String(chatId));
+    if (chosenFemale != null) input.female = chosenFemale;
+  }
   const got = await showLevelResult(chatId, input);
   void tellRoma(`📊 ${whoText} прислал${input.female ? 'а' : ''} вес и жим: «${text.slice(0, 200)}» — бот ответил уровнем${got === 'file' ? ` и файлом «${LEVEL_NAME[benchTier(input)]}»` : ''}`);
   return got;
@@ -633,7 +637,7 @@ async function handle(update: Update) {
   }
   if (asksForLevel(text)) {
     await ensureLead(from);
-    await sendLevelWidget(chatId, 'жми кнопки, результат меняется сразу 👇');
+    await sendLevelWidget(chatId);
     return;
   }
   if (asksForCoach(text)) {
@@ -681,7 +685,7 @@ export async function runBazaChain(now = new Date()): Promise<{ sent: number; sk
     if (benchOnly) {
       if (lead.step === 1) {
         built = !lead.benchInput
-          ? [`если ещё хочешь узнать свой уровень в жиме, нажми кнопку ниже или напиши свои цифры, например: ${BENCH_EXAMPLE}\n\nв ответ пришлю карточку результата и бесплатную программу 👊`, benchAppButton('Рассчитать мой жим')]
+          ? [`если ещё хочешь узнать свой уровень в жиме, напиши вес и жим, например: ${BENCH_EXAMPLE}\n\nв ответ пришлю карточку результата и бесплатную программу 👊`, { inline_keyboard: [[{ text: 'Рассчитать мой жим', callback_data: 'b:calculator' }]] }]
           : null;
         nextDay = 9;
       } else if (lead.step === 2) {
