@@ -83,7 +83,9 @@ async function createPayment(order: PlanRow): Promise<{ id: string; url: string 
   });
   if (!res.ok) throw new Error(`YOOKASSA_${res.status} ${(await res.text()).slice(0, 200)}`);
   const p = (await res.json()) as { id: string; confirmation?: { confirmation_url?: string } };
-  return { id: p.id, url: p.confirmation?.confirmation_url ?? '' };
+  const url = p.confirmation?.confirmation_url;
+  if (!p.id || !url?.startsWith('https://')) throw new Error('ЮKassa не вернула ссылку на оплату');
+  return { id: p.id, url };
 }
 
 /** Статус платежа из API ЮKassa — единственный источник правды (тело вебхука подделать можно). */
@@ -283,8 +285,12 @@ export async function onPlanCallback(q: { id: string; from: { id: number; first_
   }
   if (kind === 'want') {
     await answer(); await drop();
-    await prisma.bazaPlan.update({ where: { id: o.id }, data: { status: 'wait' } });
-    await say(chatId, 'записал 🤝 оплату подключаю, напишу тебе первым. программу соберу сразу после оплаты');
+    if (o.payUrl) { await showOffer(chatId, o); return; }
+    const waiting = await prisma.bazaPlan.updateMany({
+      where: { id: o.id, status: { in: ['draft', 'wait'] } }, data: { status: 'wait' },
+    });
+    if (!waiting.count) { await finish(chatId, o); return; }
+    await say(chatId, 'Записал твою заявку 🤝 Если оплата сейчас недоступна, можешь вернуться к программе через /plan.');
     await tellRoma(`📘 хочет «Систему жима»: ${o.firstName ?? 'без имени'} (id ${o.tgId}) · ${TIER_NAME[o.tier as BenchTier] ?? ''} · ${rub(o.priceRub)} ₽\nвыдать без оплаты: /give ${o.tgId}`);
     return;
   }
@@ -323,7 +329,7 @@ export async function onPlanText(chatId: number, tgId: string, text: string): Pr
 }
 
 /** Все ответы есть: уровень, цена, ссылка на оплату. */
-async function finish(chatId: number | string, o: PlanRow): Promise<{ tier: BenchTier; price: number; weeks: number } | null> {
+async function finish(chatId: number | string, o: PlanRow): Promise<{ tier: BenchTier; price: number; weeks: number; paymentLinkSent: boolean } | null> {
   if (!o.bw || !o.weight || !o.reps) { await askButtons(chatId, { ...o, step: 'bench' }); return null; }
   if (sabbath()) {
     await prisma.bazaPlan.update({ where: { id: o.id }, data: { step: 'later' } });
@@ -339,12 +345,12 @@ async function finish(chatId: number | string, o: PlanRow): Promise<{ tier: Benc
   if (order.paymentId && o.priceRub !== price) {
     order = await prisma.bazaPlan.update({ where: { id: order.id }, data: { paymentId: null, payUrl: null, status: 'draft' } });
   }
-  if (!order.paymentId) {
-    const pay = await createPayment(order).catch(async (e: unknown) => { await tellRoma(`⚠️ ЮKassa не создала платёж: ${String(e).slice(0, 300)}`); return null; });
+  if (!order.paymentId || !order.payUrl) {
+    const pay = await createPayment(order).catch(async (e: unknown) => { await tellRoma(`⚠️ ЮKassa не создала платёж по «Системе жима» (Telegram ID ${order.tgId}): ${String(e).slice(0, 240)}`); return null; });
     if (pay) order = await prisma.bazaPlan.update({ where: { id: order.id }, data: { paymentId: pay.id, payUrl: pay.url, status: 'pending' } });
   }
-  await showOffer(chatId, order);
-  return { tier, price, weeks: buildBenchPlan(inp).weeks.length };
+  const sent = await showOffer(chatId, order);
+  return { tier, price, weeks: buildBenchPlan(inp).weeks.length, paymentLinkSent: Boolean(order.payUrl && sent) };
 }
 
 async function showOffer(chatId: number | string, o: PlanRow) {
@@ -352,14 +358,15 @@ async function showOffer(chatId: number | string, o: PlanRow) {
   if (!inp) return;
   const plan = buildBenchPlan(inp);
   const first = plan.weeks[0]!.days[0]!.items[0]!;
-  const text = `твоя система жима готова к сборке 📘\n\nуровень: ${TIER_NAME[inp.tier]}\nпрограмма: ${planSummary(plan)}\nпервая тренировка: ${first.sets}×${first.reps} с ${kg(first.kg ?? 0)} кг\nориентир к проверке: ${kg(plan.goal[0])}–${kg(plan.goal[1])} кг\n\nвнутри: каждая неделя с весами, вариация под твою слабую точку${inp.pain !== 'none' ? ', поправки под боль' : ''}, день проверки с тремя попытками, техника и восстановление\n\n${rub(o.priceRub)} ₽, файл придёт сюда сразу после оплаты`;
+  const text = `твоя система жима готова к сборке 📘\n\nуровень: ${TIER_NAME[inp.tier]}\nпрограмма: ${planSummary(plan)}\nпервая тренировка: ${first.sets}×${first.reps} с ${kg(first.kg ?? 0)} кг\nориентир к проверке: ${kg(plan.goal[0])}–${kg(plan.goal[1])} кг\n\nвнутри: каждая неделя с весами, вариация под твою слабую точку${inp.pain !== 'none' ? ', поправки под боль' : ''}, день проверки с тремя попытками, техника и восстановление\n\n${rub(o.priceRub)} ₽. ${o.payUrl ? 'После подтверждения оплаты PDF придёт в этот чат.' : 'Ссылка на оплату сейчас недоступна. Можешь оставить заявку.'}`;
   const rows: Markup['inline_keyboard'] = o.payUrl
     ? [[{ text: `Оплатить ${rub(o.priceRub)} ₽`, url: o.payUrl }], [{ text: 'Проверить оплату', callback_data: 'p:check' }]]
     : [[{ text: 'Хочу эту программу', callback_data: 'p:want' }]];
   rows.push([{ text: 'изменить ответы', callback_data: 'p:buttons' }]);
   if (bazaOwner(o.tgId)) rows.push([{ text: 'тест: собрать без оплаты', callback_data: 'p:free' }]);
-  await say(chatId, text, { inline_keyboard: rows });
+  const result = await say(chatId, text, { inline_keyboard: rows });
   if (o.paymentId) watch(o.paymentId);
+  return result.ok;
 }
 
 /** Ответ виджета: все ответы одной строкой. Отвечаем за 15 с, ссылку на оплату — сообщением. */
@@ -405,9 +412,8 @@ export async function onPlanOwner(chatId: number, text: string, messageId?: numb
     const list = await prisma.bazaPlan.findMany({ where: { status: 'wait' }, take: 200 });
     let n = 0;
     for (const o of list) {
-      const order = await prisma.bazaPlan.update({ where: { id: o.id }, data: { status: 'draft' } });
-      const r = await finish(o.tgId, order).catch(() => null);
-      if (r) n++;
+      const r = await finish(o.tgId, o).catch(() => null);
+      if (r?.paymentLinkSent) n++;
     }
     await say(chatId, `отправил ссылку на оплату: ${n} из ${list.length}`);
     return true;
@@ -434,10 +440,10 @@ export async function onPlanOwner(chatId: number, text: string, messageId?: numb
 
 /** Строки для /stats. */
 export async function planStats(): Promise<string> {
-  const [started, done, pending, wait, paid, sent, sum, paymentConfig, failedDeliveries] = await Promise.all([
+  const [started, done, pending, wait, paid, sent, sum, paymentConfig, failedDeliveries, completedWithoutLink, recentPayments, giftSent] = await Promise.all([
     prisma.bazaPlan.count(),
     prisma.bazaPlan.count({ where: { step: 'done' } }),
-    prisma.bazaPlan.count({ where: { status: 'pending' } }),
+    prisma.bazaPlan.count({ where: { status: 'pending', AND: [{ payUrl: { not: null } }, { payUrl: { not: '' } }] } }),
     prisma.bazaPlan.count({ where: { status: 'wait' } }),
     prisma.bazaPlan.count({ where: { status: 'paid', gift: false } }),
     prisma.bazaPlan.count({ where: { status: 'sent', gift: false } }),
@@ -449,6 +455,13 @@ export async function planStats(): Promise<string> {
       orderBy: { updatedAt: 'desc' },
       take: 5,
     }),
+    prisma.bazaPlan.count({ where: { status: { in: ['draft', 'wait', 'pending'] }, step: 'done', OR: [{ payUrl: null }, { payUrl: '' }] } }),
+    prisma.bazaPlan.aggregate({
+      where: { status: { in: ['paid', 'sent'] }, gift: false, paidAt: { gte: new Date(Date.now() - 7 * 86_400_000) } },
+      _count: { _all: true },
+      _sum: { priceRub: true },
+    }),
+    prisma.bazaPlan.count({ where: { status: 'sent', gift: true } }),
   ]);
   const completion = started ? (100 * done / started).toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + '%' : '—';
   return [
@@ -459,11 +472,15 @@ export async function planStats(): Promise<string> {
         failedDeliveries.map((order) => order.tgId).join(', '),
       'Напиши клиенту через /msg ID текст, пока разбираешься с выдачей.',
     ] : []),
-    'Нажали «Хочу эту программу» и ещё ждут ссылку: ' + wait,
+    'Заполнили анкету, ссылки на оплату нет: ' + completedWithoutLink,
+    'Нажали «Хочу эту программу» и ждут ссылку: ' + wait,
+    ...(wait && paymentConfig ? ['Чтобы попробовать отправить ссылки этим людям, используй /plan_notify.'] : []),
     'Ссылка на оплату создана, оплата пока не подтверждена: ' + pending,
     'За всё время: открыли анкету ' + started + ', заполнили ' + done + ' (' + completion + ' от открытых анкет).',
     'Подтверждённые оплаты: ' + (paid + sent) + ' на ' + rub(sum._sum.priceRub) + ' ₽. Из них бот отправил PDF по ' + sent + ' заказам.',
-    'ЮKassa: ' + (paymentConfig ? 'подключена' : 'не подключена'),
+    'За последние 7 дней: ' + recentPayments._count._all + ' подтверждённых оплат на ' + rub(recentPayments._sum.priceRub) + ' ₽.',
+    'Выдано PDF без оплаты: ' + giftSent,
+    'ЮKassa: ' + (paymentConfig ? 'ключи заданы' : '⚠️ ключи отсутствуют, бот не может создать ссылку на оплату'),
   ].join('\n');
 }
 
