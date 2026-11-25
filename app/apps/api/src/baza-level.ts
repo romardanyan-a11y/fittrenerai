@@ -72,6 +72,15 @@ export function parseBench(text: string): BenchInput | null {
       const m = all.find((x) => num(x[1]!) !== bw) ?? all[1]!;
       weight = num(m[1]!);
       reps = m[2] ? Number(m[2]) : 1;
+      // Короткий ввод «80 100 5» или «80 100 10» без слова «на»
+      if (!m[2]) {
+        const tail = t.slice((m.index ?? 0) + m[0].length);
+        const rm = /^\s*(?:кг)?\s*[,\s/;-]\s*(\d{1,2})(?!\d)/.exec(tail) ?? /^\s+(\d{1,2})(?!\d)/.exec(tail);
+        if (rm) {
+          const r = Number(rm[1]);
+          if (r >= 1 && r <= 20) reps = r;
+        }
+      }
     }
   }
   if (!(bw >= 40 && bw <= 180) || !(weight >= 20 && weight <= 350) || !(reps >= 1 && reps <= 20)) return null;
