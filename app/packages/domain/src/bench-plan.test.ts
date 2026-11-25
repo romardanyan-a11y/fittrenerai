@@ -6,9 +6,9 @@ const base: BenchPlanInput = { bw: 80, weight: 100, reps: 5, days: 3, weak: 'mid
 describe('система жима', () => {
   it('максимум по Эпли и веса вниз до 2,5', () => {
     const p = buildBenchPlan(base);
-    expect(p.e1rm).toBeCloseTo(116.7, 1);
+    expect(p.e1rm).toBeCloseTo(114.6, 1); // среднее Эпли (116,7) и Бжицки (112,5)
     const h1 = p.weeks[0]!.days[0]!.items[0]!;
-    expect(h1).toMatchObject({ name: 'Жим лёжа', sets: 4, reps: '6', kg: 87.5, main: true }); // 116,7 × 0,75 = 87,5
+    expect(h1).toMatchObject({ name: 'Жим лёжа', sets: 4, reps: '6', kg: 85, main: true }); // 114,6 × 0,75 = 85,9
     expect(r25(36)).toBe(35);
     expect(r25(10)).toBe(20);
   });
@@ -67,10 +67,25 @@ describe('система жима', () => {
   });
 
   it('попытки и ориентир', () => {
-    const p = buildBenchPlan({ ...base, weight: 140, reps: 1, tier: 'high' });
+    const p = buildBenchPlan({ ...base, weight: 140, reps: 1, tier: 'high', percentile: 80 });
     expect(p.attempts.map((a) => a.kg)).toEqual([127.5, 135, 142.5]);
     expect(p.goal[0]).toBeGreaterThan(140);
     expect(p.goal[1]).toBeGreaterThanOrEqual(p.goal[0]);
+  });
+
+  it('сильный жим: ориентир скромный (Рома: 190 при весе 105 → не 220)', () => {
+    const one = buildBenchPlan({ ...base, bw: 105, weight: 190, reps: 1, tier: 'high', percentile: 95 });
+    expect(one.e1rm).toBe(190);
+    expect(one.goal[0]).toBeGreaterThanOrEqual(192.5);
+    expect(one.goal[1]).toBeLessThanOrEqual(195);
+    const five = buildBenchPlan({ ...base, bw: 105, weight: 190, reps: 5, tier: 'high', percentile: 95 });
+    expect(five.e1rm).toBeLessThan(219); // а не 222 по одной формуле Эпли
+    expect(five.goal[1]).toBeLessThan(five.e1rm * 1.03);
+  });
+
+  it('новичку ориентир заметный', () => {
+    const p = buildBenchPlan({ ...base, bw: 80, weight: 50, reps: 5, tier: 'low', percentile: 10 });
+    expect(p.goal[1] / p.e1rm).toBeGreaterThan(1.08); // 57,3 → до 62,5
   });
 
   it('новичку меньше подсобки', () => {
