@@ -4,7 +4,7 @@ import { TG_API, TG_TIMEOUT_MS } from './telegram-bot.js';
 import { benchTier, parseBench } from './baza-level.js';
 import { renderPlanPdf } from './baza-plan-pdf.js';
 import { PLAN_WIDGET_HTML, parseWidgetData, type WidgetAnswers } from './baza-widget.js';
-import { bazaCall as call, bazaSay as say, bazaTellRoma as tellRoma, bazaToken, bazaOwner, restTime } from './baza-bot.js';
+import { bazaCall as call, bazaSay as say, bazaTellRoma as tellRoma, bazaToken, bazaOwner, BAZA_WIDGET_TIMEOUT_MS, restTime } from './baza-bot.js';
 
 /**
  * Персональная «Система жима» в @roma_baza_bot (12.11.2026, решения Ромы):
@@ -246,7 +246,7 @@ export async function startPlan(chatId: number, from: { id: number; first_name?:
     caption: 'выбери ответы и нажми «Рассчитать»',
     chat_data: JSON.stringify({ ...(o.bw ? { bw: o.bw } : {}), ...(o.weight ? { wt: o.weight } : {}), ...(o.reps ? { r: o.reps } : {}) }),
     reply_markup: { inline_keyboard: [[{ text: 'не открывается? ответить кнопками', callback_data: 'p:buttons' }]] },
-  }).catch((e: unknown) => ({ ok: false, description: String(e) })) as { ok?: boolean; result?: { message_id?: number } };
+  }, BAZA_WIDGET_TIMEOUT_MS).catch((e: unknown) => ({ ok: false, description: String(e) })) as { ok?: boolean; result?: { message_id?: number } };
   if (w.ok && w.result?.message_id) {
     await prisma.bazaPlan.update({ where: { id: o.id }, data: { widgetMsg: w.result.message_id } });
     return;
@@ -273,18 +273,18 @@ export async function onPlanCallback(q: { id: string; from: { id: number; first_
   const [, kind, value = ''] = (q.data ?? '').split(':');
   const answer = (text?: string) => call('answerCallbackQuery', { callback_query_id: q.id, ...(text ? { text } : {}) }).catch(() => undefined);
   const drop = () => q.message && kind !== 'buttons' && call('editMessageReplyMarkup', { chat_id: chatId, message_id: q.message.message_id, reply_markup: { inline_keyboard: [] } }).catch(() => undefined);
-  if (kind === 'start') { await answer(); await startPlan(chatId, q.from); return; }
+  if (kind === 'start') { void answer(); await startPlan(chatId, q.from); return; }
   const o = await draftFor(String(q.from.id), q.from.first_name ?? null);
-  if (kind === 'buttons') { await answer(); await askButtons(chatId, o); return; }
+  if (kind === 'buttons') { void answer(); await askButtons(chatId, o); return; }
   if (kind === 'check') {
-    await answer();
+    void answer();
     const paid = o.paymentId ? await checkPlanPayment(o.paymentId) : false;
     const sent = await prisma.bazaPlan.findFirst({ where: { tgId: String(q.from.id), status: { in: ['paid', 'sent'] } }, orderBy: { updatedAt: 'desc' } });
     if (!paid && !sent) await say(chatId, 'оплату пока не вижу. если только что оплатил, подожди минуту и нажми ещё раз', { inline_keyboard: [[{ text: 'Проверить оплату', callback_data: 'p:check' }]] });
     return;
   }
   if (kind === 'want') {
-    await answer(); await drop();
+    void answer(); void drop();
     if (o.payUrl) { await showOffer(chatId, o); return; }
     const waiting = await prisma.bazaPlan.updateMany({
       where: { id: o.id, status: { in: ['draft', 'wait'] } }, data: { status: 'wait' },
@@ -295,14 +295,14 @@ export async function onPlanCallback(q: { id: string; from: { id: number; first_
     return;
   }
   if (kind === 'free' && bazaOwner(q.from.id)) {
-    await answer('собираю'); await drop();
+    await answer('собираю'); void drop();
     await prisma.bazaPlan.update({ where: { id: o.id }, data: { status: 'paid', paidAt: new Date(), gift: true } });
     await deliver(o.id);
     return;
   }
   const data: Record<string, unknown> = {};
   if (kind === 'bench') {
-    await answer(); await drop();
+    void answer(); void drop();
     if (value === 'edit') { await prisma.bazaPlan.update({ where: { id: o.id }, data: { bw: null, weight: null, reps: null, step: 'bench' } }); await say(chatId, ...QUESTIONS.bench!()); return; }
     data.step = 'days';
   } else if (kind === 'days' && ['2', '3', '4'].includes(value)) data.days = Number(value);
@@ -311,7 +311,7 @@ export async function onPlanCallback(q: { id: string; from: { id: number; first_
   else if (kind === 'pain' && PAIN_BTN.some(([v]) => v === value)) data.pain = value;
   else if (kind === 'date' && DATE_BTN.some(([v]) => v === value)) data.weeks = Number(value);
   else { await answer('кнопка устарела'); return; }
-  if (kind !== 'bench') { await answer(); await drop(); data.step = NEXT[kind]; }
+  if (kind !== 'bench') { void answer(); void drop(); data.step = NEXT[kind]; }
   const next = await prisma.bazaPlan.update({ where: { id: o.id }, data });
   if (next.step === 'done') await finish(chatId, next);
   else await say(chatId, ...QUESTIONS[next.step!]!());
