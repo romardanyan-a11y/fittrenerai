@@ -104,7 +104,7 @@ try {
   check('«вес и жим» записаны в лида', lead?.benchInput === '80:90:5' && lead.benchTier === 'mid' && lead.goal === 'bench', lead);
   const card = sent('sendPhoto', U1).at(-1);
   check('карточка результата с реакцией и «перешли другу»', !!card && /сильнее/.test(String(card.body.caption)) && /перешли другу/.test(String(card.body.caption)), card?.body.caption);
-  check('сразу — предложение посмотреть свою программу за 990 ₽', sent('sendMessage', U1).some((x) => /Посмотреть свою программу/.test(JSON.stringify(x.body.reply_markup ?? {})) && /990 ₽/.test(String(x.body.text))));
+  check('сразу — предложение посмотреть свою программу за 990 ₽', sent('sendMessage', U1).some((x) => /Показать мою программу/.test(JSON.stringify(x.body.reply_markup ?? {})) && /990 ₽/.test(String(x.body.text))));
   check('после результата виджет уровня не шлём повторно', sent('sendWidget', U1).length === 0);
 
   // 1б — новый человек по /start: БАЗА и сразу запрос уровня в чате (без виджета/Mini App)
@@ -189,9 +189,9 @@ try {
   delete process.env.YOOKASSA_SHOP_ID; delete process.env.YOOKASSA_SECRET_KEY;
   widgetsWork = true;
   await text(U3, 'вес 70 жим 60 на 8');
-  await until(() => sent('sendMessage', U3).some((x) => /Посмотреть свою программу/.test(JSON.stringify(x.body.reply_markup ?? {}))), 30_000);
+  await until(() => sent('sendMessage', U3).some((x) => /Показать мою программу/.test(JSON.stringify(x.body.reply_markup ?? {}))), 30_000);
   await send({ widget_query: { id: 'wq3', from: { id: U3, first_name: 'Аня' }, chat: { id: U3, type: 'private' }, message_id: 78, data: 'p:70:60:8:2:a:u:n:0' } }, 800);
-  await until(() => /690 ₽, /.test(lastText(U3)), 60_000);
+  await until(() => /690 ₽/.test(lastText(U3)), 60_000);
   const kb3 = JSON.stringify(sent('sendMessage', U3).at(-1)?.body.reply_markup ?? {});
   check('без ЮKassa — «Хочу эту программу», цена 690', kb3.includes('Хочу эту программу') && /690 ₽/.test(lastText(U3)), lastText(U3));
   await tap(U3, 'p:want');
