@@ -45,6 +45,12 @@ const PRODUCTION = process.env.NODE_ENV === 'production';
 
 const CHANNEL_URL = 'https://t.me/MardanyanRo';
 const PDF_POST_URL = 'https://t.me/MardanyanRo/971';
+const PDF_SETTINGS = [
+  ['pdf_file_id', 'Общий PDF «БАЗА»', 'без подписи'],
+  ['pdf_level_low', 'PDF для новичков', 'с подписью «новичок»'],
+  ['pdf_level_mid', 'PDF для среднего уровня', 'с подписью «средний»'],
+  ['pdf_level_high', 'PDF для сильного уровня', 'с подписью «сильный»'],
+] as const;
 const ROMA_URL = 'https://t.me/romardanyan';
 /**
  * Книга, цена ведения, бонус: .env → настройка в базе (команды Ромы /set_book, /set_price, /set_bonus в чате с ботом)
@@ -56,9 +62,10 @@ let BOOK_URL = (process.env.BAZA_BOOK_URL ?? '').trim();
 let COACH_PRICE = (process.env.BAZA_COACHING_PRICE ?? '').trim() || DEFAULT_PRICE;
 let OFFER_BONUS = (process.env.BAZA_OFFER_BONUS ?? '').trim() || DEFAULT_BONUS;
 async function loadSettings() {
-  const rows = await prisma.bazaSetting.findMany({ where: { key: { in: ['book_url', 'coach_price', 'offer_bonus'] } } }).catch(() => []);
+  const rows = await prisma.bazaSetting.findMany({ where: { key: { in: ['book_url', 'coach_price', 'offer_bonus'] } } }).catch(() => null);
+  if (!rows) return;
   const get = (k: string) => rows.find((r) => r.key === k)?.value?.trim();
-  if (!process.env.BAZA_BOOK_URL) BOOK_URL = get('book_url') ?? BOOK_URL;
+  if (!process.env.BAZA_BOOK_URL?.trim()) BOOK_URL = get('book_url') ?? '';
   if (!process.env.BAZA_COACHING_PRICE) COACH_PRICE = get('coach_price') || DEFAULT_PRICE;
   if (!process.env.BAZA_OFFER_BONUS) {
     const b = get('offer_bonus');
@@ -122,13 +129,16 @@ export function restTime(now: Date): boolean {
 const setlyButton = () => ({ text: 'Открыть Setly', url: `https://t.me/${botUsername()}?start=src_baza` });
 
 function bookButton(): Record<string, string> {
-  return BOOK_URL ? { text: 'Забрать книгу', url: BOOK_URL } : { text: 'Хочу книгу', callback_data: 'b:book' };
+  return BOOK_URL ? { text: 'Купить книгу в Tribute', url: BOOK_URL } : { text: 'Хочу книгу', callback_data: 'b:book' };
 }
 
 /** Письмо про книгу: 4-й день цепочки и ответ на «книга» / «РОСТ» / /book / ?start=rost (11.11.2026). */
 function bookOffer(): [string, Markup] {
   const bonus = OFFER_BONUS ? `\nкто возьмет в ближайшие 72 часа: ${OFFER_BONUS} 🤝` : '';
-  return [`короче, все, что я знаю про зал, я собрал в книгу «РОСТ» 📘\nот первой тренировки до 205 без химии\n\nвнутри:\n✅ тест, который покажет твой уровень и с какой главы начать\n✅ 8 готовых программ на 12 недель, открываются в Setly одной кнопкой\n✅ мой путь к 205: что работало и где я сам ошибался\n\n1 390 ₽, оплата картой или СБП. книга сразу придет в Телеграм\nесли потом захочешь личное ведение, цену книги засчитаю в первый месяц${bonus}`, { inline_keyboard: [[bookButton()]] }];
+  const purchase = BOOK_URL
+    ? '1 390 ₽. Кнопка откроет оплату в Tribute. После оплаты книга придёт в Telegram.'
+    : 'Оплата сейчас недоступна. Нажми «Хочу книгу», если хочешь оставить заявку.';
+  return [`короче, все, что я знаю про зал, я собрал в книгу «РОСТ» 📘\nот первой тренировки до 205 без химии\n\nвнутри:\n✅ тест, который покажет твой уровень и с какой главы начать\n✅ 8 готовых программ на 12 недель, открываются в Setly одной кнопкой\n✅ мой путь к 205: что работало и где я сам ошибался\n\n${purchase}\nесли потом захочешь личное ведение, цену книги засчитаю в первый месяц${BOOK_URL ? bonus : ''}`, { inline_keyboard: [[bookButton()]] }];
 }
 
 /** «книга», «книгу», «РОСТ», /book — человек просит книгу сам. */
@@ -200,8 +210,8 @@ async function setting(key: string): Promise<string | null> {
 async function sendPdf(chatId: string | number) {
   const fileId = await setting('pdf_file_id');
   if (fileId) {
-    const r = await call('sendDocument', { chat_id: chatId, document: fileId, caption: WELCOME });
-    if (r.ok) return;
+    const r = await call('sendDocument', { chat_id: chatId, document: fileId, caption: WELCOME }).catch(() => null);
+    if (r?.ok) return;
   }
   await say(chatId, WELCOME, { inline_keyboard: [[{ text: 'Открыть PDF', url: PDF_POST_URL }]] });
 }
@@ -330,13 +340,14 @@ async function onCallback(q: NonNullable<Update['callback_query']>) {
     return;
   }
   if (kind === 'book') {
+    await answer(); await dropButtons();
+    if (BOOK_URL) { await sendBook(chatId, lead); return; }
     if (!lead.wantsBookAt) {
       await prisma.bazaLead.update({ where: { id: lead.id }, data: { wantsBookAt: new Date() } });
       const n = await prisma.bazaLead.count({ where: { wantsBookAt: { not: null } } });
       await tellRoma(`хочет книгу: ${who(lead)} · всего желающих ${n}`);
     }
-    await answer(); await dropButtons();
-    await say(chatId, 'записал тебя 🤝 оплату подключаю на днях, напишу тебе первым');
+    await say(chatId, 'Записал твою заявку 🤝 Здесь можно проверить, появилась ли оплата: /book');
     return;
   }
   if (kind === 'coach') {
@@ -379,8 +390,15 @@ async function sendBenchResult(chatId: number, input: BenchInput, whoText: strin
   await say(chatId, benchVerdict(input));
   const tier = benchTier(input);
   const fileId = await setting(`pdf_level_${tier}`);
-  const sent = fileId ? (await call('sendDocument', { chat_id: chatId, document: fileId, caption: LEVEL_FILE_TEXT[tier], reply_markup: { inline_keyboard: [[planButton()]] } })).ok : false;
-  if (!sent) await say(chatId, 'сейчас не получилось отправить PDF. чтобы попробовать ещё раз, отправь свои цифры повторно');
+  const file = fileId ? await call('sendDocument', {
+    chat_id: chatId, document: fileId, caption: LEVEL_FILE_TEXT[tier], reply_markup: { inline_keyboard: [[planButton()]] },
+  }).catch(() => null) : null;
+  const sent = Boolean(file?.ok);
+  if (!sent) {
+    await say(chatId, 'PDF для твоего уровня сейчас недоступен. Пока можешь открыть общий файл «БАЗА».', {
+      inline_keyboard: [[{ text: 'Открыть «БАЗУ»', callback_data: 'b:pdf' }], [planButton()]],
+    });
+  }
   // запомнить для анкеты «Системы жима» и предложения через 2 дня (лида может ещё не быть — тогда допишет onText)
   await prisma.bazaLead.updateMany({ where: { tgId: String(chatId) }, data: {
     benchInput: `${input.bw}:${input.weight}:${input.reps}`, benchTier: tier, ...(sent ? { levelFileAt: new Date() } : {}),
@@ -457,12 +475,26 @@ async function onOwner(chatId: number, msg: NonNullable<Update['message']>): Pro
     return true;
   }
   const text = msg.text ?? '';
+  if (/^\/check_files(?:@\w+)?$/.test(text)) {
+    const results: string[] = [];
+    for (const [key, label, upload] of PDF_SETTINGS) {
+      const id = await setting(key);
+      if (!id) {
+        results.push(label + ' — пришли документ ' + upload);
+        continue;
+      }
+      const result = await call('sendDocument', { chat_id: chatId, document: id, caption: 'Проверка · ' + label }).catch(() => null);
+      results.push(label + (result?.ok ? ' — Telegram принял файл' : ' — не удалось отправить, попробуй загрузить заново'));
+    }
+    await say(chatId, results.join('\n'));
+    return true;
+  }
   if (/^\/stats(?:@\w+)?$/.test(text)) {
     const day = 86_400_000;
     const now = Date.now();
     const since = (days: number) => new Date(now - days * day);
     const lead = prisma.bazaLead;
-    const [total, today, week, month, quiz, bench, files, book, coach, coachDone, blocked, bySource, recentSources, plan] = await Promise.all([
+    const [total, today, week, month, quiz, bench, files, book, coach, coachDone, blocked, bySource, recentSources, plan, fileSettings, byTier, missingTierFiles] = await Promise.all([
       lead.count(),
       lead.count({ where: { createdAt: { gte: since(1) } } }),
       lead.count({ where: { createdAt: { gte: since(7) } } }),
@@ -477,7 +509,15 @@ async function onOwner(chatId: number, msg: NonNullable<Update['message']>): Pro
       lead.groupBy({ by: ['source'], _count: { _all: true } }),
       lead.groupBy({ by: ['source'], where: { createdAt: { gte: since(7) } }, _count: { _all: true } }),
       planStats(),
+      prisma.bazaSetting.findMany({
+        where: { key: { in: PDF_SETTINGS.map(([key]) => key) } },
+        select: { key: true, value: true },
+      }),
+      lead.groupBy({ by: ['benchTier'], where: { benchTier: { not: null } }, _count: { _all: true } }),
+      lead.count({ where: { benchTier: { not: null }, levelFileAt: null } }),
     ]);
+    const configuredFiles = new Set(fileSettings.filter((file) => file.value.trim()).map((file) => file.key));
+    const tiers = new Map(byTier.map((row) => [row.benchTier, row._count._all]));
     const ratio = (n: number, base = total) => base ? (100 * n / base).toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + '%' : '—';
     const recent = new Map(recentSources.map((row) => [row.source, row._count._all]));
     const sources = bySource.sort((a, b) => b._count._all - a._count._all || a.source.localeCompare(b.source));
@@ -496,6 +536,21 @@ async function onOwner(chatId: number, msg: NonNullable<Update['message']>): Pro
       '',
       plan,
       '',
+      '📖 Книга «РОСТ»',
+      BOOK_URL
+        ? 'Ссылка Tribute задана. Наличие рабочего счёта проверяется на стороне Tribute.'
+        : '⚠️ Ссылки Tribute нет. Купить через бота нельзя. Укажи ссылку командой /set_book.',
+      'Открыли предложение по запросу или нажали «Хочу книгу»: ' + book,
+      'Оплаты и выдачу книги смотри в Tribute.',
+      '',
+      '📎 Бесплатные PDF',
+      ...PDF_SETTINGS.map(([key, label, upload]) => '• ' + label + ' — ' + (configuredFiles.has(key)
+        ? 'загружен'
+        : key === 'pdf_file_id' ? 'бот даёт ссылку на пост' : 'нет файла, пришли документ ' + upload)),
+      'Последний расчёт жима: новичков ' + (tiers.get('low') ?? 0) + ', средний уровень ' + (tiers.get('mid') ?? 0) + ', сильный ' + (tiers.get('high') ?? 0) + '.',
+      'Бот хотя бы раз отправил PDF по уровню: ' + files + '. Рассчитали жим и ещё ни разу не получили PDF по уровню: ' + missingTierFiles + '.',
+      '/check_files — отправить загруженные файлы себе и проверить, принимает ли их Telegram.',
+      '',
       '🤝 Личное ведение',
       'Начали анкету: ' + coach,
       'Нажали «Да, давай созвонимся»: ' + coachDone + ' (' + ratio(coachDone, coach) + ' от начавших)',
@@ -508,9 +563,6 @@ async function onOwner(chatId: number, msg: NonNullable<Update['message']>): Pro
       'За всё время · доля от всех пользователей',
       'Выбрали цель в стартовой анкете: ' + quiz + ' (' + ratio(quiz) + ')',
       'Получили расчёт уровня жима: ' + bench + ' (' + ratio(bench) + ')',
-      'Бот отправил бесплатный PDF по уровню жима: ' + files,
-      'Открыли предложение книги «РОСТ» или нажали «Хочу книгу»: ' + book + ' (' + ratio(book) + ')',
-      'Оплата книги проходит через Tribute и в этом отчёте не учитывается.',
       'Сейчас бот заблокирован: ' + blocked + ' (' + ratio(blocked) + ')',
       '',
       'Откуда пришли при первом входе · за 7 дней / за всё время',
@@ -541,7 +593,7 @@ async function onOwner(chatId: number, msg: NonNullable<Update['message']>): Pro
     return true;
   }
   if (/^\/help/.test(text)) {
-    await say(chatId, 'команды:\n/stats — прирост, источники, воронка и оплаты\n/msg id текст — написать человеку от бота\n/set_book ссылка — оплата книги (Tribute)\n/set_price 20 000 — цена ведения\n/set_bonus текст — бонус к книге на 72 часа (/set_bonus - выключить)\nпришли PDF документом — он станет файлом БАЗЫ\n\nСистема жима:\n/kassa shopId ключ — подключить ЮKassa (сообщение удалю)\n/give id — выдать программу без оплаты (перевод, подарок)\n/set_plan_price 690 990 1490 — цены по уровням\n/plan — пройти анкету самому, в конце будет кнопка собрать без оплаты');
+    await say(chatId, 'команды:\n/stats — оплаты, файлы, заявки и аудитория\n/check_files — проверить отправку четырёх бесплатных PDF\n/msg id текст — написать человеку от бота\n/set_book ссылка — оплата книги (Tribute)\n/set_price 20 000 — цена ведения\n/set_bonus текст — бонус к книге на 72 часа (/set_bonus - выключить)\nпришли PDF документом — он станет файлом БАЗЫ\n\nСистема жима:\n/kassa shopId ключ — подключить ЮKassa (сообщение удалю)\n/give id — выдать программу без оплаты (перевод, подарок)\n/set_plan_price 690 990 1490 — цены по уровням\n/plan — пройти анкету самому, в конце будет кнопка собрать без оплаты');
     return true;
   }
   return false;
