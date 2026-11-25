@@ -3,8 +3,8 @@ import { buildBenchPlan, planSummary, type BenchPlanInput, type BenchTier } from
 import { TG_API, TG_TIMEOUT_MS } from './telegram-bot.js';
 import { benchPercentile, benchTier, benchVerdict, levelName, levelReaction, oneRepMax, parseBench, type BenchInput } from './baza-level.js';
 import { planHtml, renderLevelCard, renderPlanPdf, renderPlanPreviews } from './baza-plan-pdf.js';
-import { LEVEL_WIDGET_HTML, PLAN_WIDGET_HTML, parseLevelData, parseWidgetData, type WidgetAnswers } from './baza-widget.js';
-import { bazaApiBase, bazaCall as call, bazaOwner, bazaSay as say, bazaTellRoma as tellRoma, bazaToken, BAZA_WIDGET_TIMEOUT_MS, benchAppButton, restTime } from './baza-bot.js';
+import { parseLevelData, parseWidgetData, type WidgetAnswers } from './baza-widget.js';
+import { bazaCall as call, bazaOwner, bazaSay as say, bazaTellRoma as tellRoma, bazaToken, restTime } from './baza-bot.js';
 
 /**
  * Персональная «Система жима» в @roma_baza_bot (12.11.2026, решения Ромы):
@@ -189,22 +189,22 @@ async function sendPhotos(chatId: string | number, pics: Buffer[], caption?: str
  * /start → БАЗА и виджет «где ты по жиму?» → карточка результата (её можно переслать другу) →
  * бесплатный файл уровня → сразу мягкое предложение посмотреть свою программу. Через 2 дня — напоминание.
  */
-export async function sendLevelWidget(chatId: number | string, caption = 'а теперь узнай, где ты по жиму 👇\nжми кнопки, результат меняется сразу') {
-  const lead = await prisma.bazaLead.findUnique({ where: { tgId: String(chatId) } });
-  const [bw, wt, r] = (lead?.benchInput ?? '').split(':').map(Number);
-  const f = (lead?.benchInput ?? '').endsWith(':f') ? 1 : 0;
-  const w = await call('sendWidget', {
-    chat_id: chatId, html: LEVEL_WIDGET_HTML, width: 360, height: 0, allow_queries: true, caption,
-    chat_data: JSON.stringify(bw && wt ? { bw, wt, r: Math.min(10, r || 1), f } : {}),
-    reply_markup: benchAppButton('Открыть калькулятор'),
-  }, BAZA_WIDGET_TIMEOUT_MS).catch((e: unknown) => ({ ok: false, description: String(e) })) as { ok?: boolean };
-  if (!w.ok) {
-    await say(
-      chatId,
-      'Узнай свой уровень в жиме 💪\n\nОткрой калькулятор кнопкой ниже или напиши сообщением, например: вес 80 жим 100 на 5.\nЕсли ты девушка — добавь слово «девушка».',
-      benchAppButton('Рассчитать мой жим'),
-    );
-  }
+/** Выбранный кнопкой пол для следующего сообщения с «вес и жим» (живёт 2 часа). */
+const pendingSex = new Map<string, { female: boolean; at: number }>();
+export function consumePendingFemale(tgId: string): boolean | undefined {
+  const row = pendingSex.get(tgId);
+  if (!row) return undefined;
+  pendingSex.delete(tgId);
+  return Date.now() - row.at <= 2 * 3600_000 ? row.female : undefined;
+}
+
+export async function sendLevelWidget(chatId: number | string, caption?: string) {
+  const head = caption ? `${caption}\n\n` : '';
+  await say(
+    chatId,
+    `${head}Напиши свой вес тела и лучший жим за последний месяц 💪\n\nНапример:\n• 80 100 — если жал на раз\n• 80 90 на 5 — если на несколько раз\n\nЕсли ты девушка, нажми кнопку ниже (считаю по женской таблице):`,
+    { inline_keyboard: [[{ text: '👨 Парень', callback_data: 'p:sex:m' }, { text: '👩 Девушка', callback_data: 'p:sex:f' }]] },
+  );
 }
 
 const LEVEL_FILE_TEXT: Record<BenchTier, string> = {
@@ -295,15 +295,18 @@ const row = (prefix: string, a: Array<[string, string]>, per = 3) => {
   return out;
 };
 
-const QUESTIONS: Record<string, () => [string, Markup?]> = {
-  bench: () => ['напиши вес тела и жим, например:\nвес 80 жим 100\n\nжим: лучший подход за последний месяц. если жал на несколько раз, так и пиши: жим 90 на 5'],
-  days: () => ['сколько раз в неделю можешь жать?', { inline_keyboard: [[2, 3, 4].map((d) => ({ text: String(d), callback_data: `p:days:${d}` }))] }],
+const QUESTIONS: Record<string, (female?: boolean) => [string, Markup?]> = {
+  sex: () => ['кто ты?', { inline_keyboard: [[{ text: '👨 Парень', callback_data: 'p:psex:m' }, { text: '👩 Девушка', callback_data: 'p:psex:f' }]] }],
+  bench: (female) => [female
+    ? 'напиши вес тела и лучший жим за последний месяц:\nнапример: 58 40 или 58 35 на 5'
+    : 'напиши вес тела и лучший жим за последний месяц:\nнапример: 80 100 или 80 90 на 5'],
+  days: () => ['сколько раз в неделю можешь жать?', { inline_keyboard: [[2, 3, 4].map((d) => ({ text: `${d} дня`, callback_data: `p:days:${d}` }))] }],
   exp: () => ['сколько занимаешься?', { inline_keyboard: row('exp', EXP_BTN) }],
   weak: () => ['где штанга встаёт на тяжёлом подходе?', { inline_keyboard: row('weak', WEAK_BTN, 2) }],
   pain: () => ['что-нибудь болит при жиме?', { inline_keyboard: row('pain', PAIN_BTN, 4) }],
   date: () => ['есть дата, к которой нужен максимум? соревнования, спор, отпуск', { inline_keyboard: row('date', DATE_BTN, 3) }],
 };
-const NEXT: Record<string, string> = { bench: 'days', days: 'exp', exp: 'weak', weak: 'pain', pain: 'date', date: 'done' };
+const NEXT: Record<string, string> = { sex: 'bench', bench: 'days', days: 'exp', exp: 'weak', weak: 'pain', pain: 'date', date: 'done' };
 
 async function draftFor(tgId: string, firstName: string | null): Promise<PlanRow> {
   const fresh = await prisma.bazaPlan.findFirst({
@@ -314,20 +317,10 @@ async function draftFor(tgId: string, firstName: string | null): Promise<PlanRow
   const lead = await prisma.bazaLead.findUnique({ where: { tgId } });
   const [bw, weight, reps] = (lead?.benchInput ?? '').split(':').map(Number);
   const pre = bw && weight ? { bw, weight, reps: Math.min(10, reps || 1), female: (lead?.benchInput ?? '').endsWith(':f') } : {};
-  return prisma.bazaPlan.create({ data: { tgId, firstName, step: 'bench', ...pre } });
+  return prisma.bazaPlan.create({ data: { tgId, firstName, step: bw && weight ? 'bench' : 'sex', ...pre } });
 }
 
-function planMiniAppUrl(o: Pick<PlanRow, 'bw' | 'weight' | 'reps' | 'female'>): string {
-  const qs = new URLSearchParams();
-  if (o.bw) qs.set('bw', String(o.bw));
-  if (o.weight) qs.set('wt', String(o.weight));
-  if (o.reps) qs.set('r', String(o.reps));
-  if (o.female) qs.set('f', 'f');
-  const q = qs.toString();
-  return `${bazaApiBase()}/telegram/baza/plan${q ? `?${q}` : ''}`;
-}
-
-/** Старт анкеты: виджет + Mini App, а если Telegram виджет не принял — сразу вопросы кнопками. */
+/** Старт анкеты: сразу кнопками прямо в чате, без Mini App и без ожидания виджета. */
 export async function startPlan(chatId: number, from: { id: number; first_name?: string }) {
   const o = await draftFor(String(from.id), from.first_name ?? null);
   if (sabbath()) {
@@ -336,36 +329,24 @@ export async function startPlan(chatId: number, from: { id: number; first_name?:
     return;
   }
   if (o.status === 'pending' && o.payUrl) { await showOffer(chatId, o); return; }
-  const appUrl = planMiniAppUrl(o);
   await say(
     chatId,
-    'соберу тебе программу на жим под твои цифры 📘\nкаждый вес посчитан из твоего жима, дней в неделю и слабой точки. ответь на 7 вопросов, это минута',
-    { inline_keyboard: [[{ text: 'Заполнить анкету на одном экране', web_app: { url: appUrl } }]] },
+    'соберу тебе программу на жим под твои цифры 📘\nкаждый вес посчитан из твоего жима, дней в неделю и слабой точки. ответь на несколько вопросов прямо здесь, это минута 👇',
   );
-  const w = await call('sendWidget', {
-    chat_id: chatId, html: PLAN_WIDGET_HTML, width: 360, height: 0, allow_queries: true,
-    caption: 'выбери ответы и нажми «Рассчитать»',
-    chat_data: JSON.stringify({ ...(o.bw ? { bw: o.bw } : {}), ...(o.weight ? { wt: o.weight } : {}), ...(o.reps ? { r: o.reps } : {}), ...(o.female ? { f: 1 } : {}) }),
-    reply_markup: { inline_keyboard: [[{ text: 'Открыть анкету', web_app: { url: appUrl } }], [{ text: 'не открывается? ответить кнопками', callback_data: 'p:buttons' }]] },
-  }, BAZA_WIDGET_TIMEOUT_MS).catch((e: unknown) => ({ ok: false, description: String(e) })) as { ok?: boolean; result?: { message_id?: number } };
-  if (w.ok && w.result?.message_id) {
-    await prisma.bazaPlan.update({ where: { id: o.id }, data: { widgetMsg: w.result.message_id } });
-    return;
-  }
   await askButtons(chatId, o);
 }
 
 async function askButtons(chatId: number | string, o: PlanRow) {
-  let step = o.step && QUESTIONS[o.step] ? o.step : 'bench';
+  let step = o.step && QUESTIONS[o.step] ? o.step : (o.bw && o.weight ? 'bench' : 'sex');
   if (step === 'bench' && o.bw && o.weight && o.reps) {
     await prisma.bazaPlan.update({ where: { id: o.id }, data: { step: 'bench' } });
-    await say(chatId, `у меня записано: вес ${kg(o.bw)}, жим ${kg(o.weight)} на ${o.reps}. всё так?`, { inline_keyboard: [[{ text: 'да', callback_data: 'p:bench:ok' }, { text: 'изменить', callback_data: 'p:bench:edit' }]] });
+    await say(chatId, `у меня записано: ${o.female ? 'девушка' : 'парень'}, вес ${kg(o.bw)}, жим ${kg(o.weight)} на ${o.reps}. всё так?`, { inline_keyboard: [[{ text: 'да, дальше', callback_data: 'p:bench:ok' }, { text: 'изменить', callback_data: 'p:bench:edit' }]] });
     return;
   }
   if (o.step === 'done') step = 'done';
   if (step === 'done') { await finish(chatId, o); return; }
   await prisma.bazaPlan.update({ where: { id: o.id }, data: { step } });
-  await say(chatId, ...QUESTIONS[step]!());
+  await say(chatId, ...QUESTIONS[step]!(o.female));
 }
 
 /** Принять ответы анкеты из Mini App (/telegram/baza/plan). */
@@ -398,6 +379,18 @@ export async function onPlanCallback(q: { id: string; from: { id: number; first_
   const answer = (text?: string) => call('answerCallbackQuery', { callback_query_id: q.id, ...(text ? { text } : {}) }).catch(() => undefined);
   const drop = () => q.message && kind !== 'buttons' && kind !== 'edit' && call('editMessageReplyMarkup', { chat_id: chatId, message_id: q.message.message_id, reply_markup: { inline_keyboard: [] } }).catch(() => undefined);
   if (kind === 'start') { void answer(); await startPlan(chatId, q.from); return; }
+  if (kind === 'sex' && (value === 'm' || value === 'f')) {
+    void answer(); void drop();
+    const female = value === 'f';
+    pendingSex.set(String(q.from.id), { female, at: Date.now() });
+    await say(
+      chatId,
+      female
+        ? 'Ок, считаю по женской таблице StrengthLog 💪\n\nНапиши вес тела и лучший жим, например:\n58 40 (на раз) или 58 35 на 5'
+        : 'Ок 👍 Напиши вес тела и лучший жим, например:\n80 100 (на раз) или 80 90 на 5',
+    );
+    return;
+  }
   const o = await draftFor(String(q.from.id), q.from.first_name ?? null);
   if (kind === 'edit' || (kind === 'buttons' && o.step === 'done')) {
     void answer();
@@ -434,9 +427,15 @@ export async function onPlanCallback(q: { id: string; from: { id: number; first_
     return;
   }
   const data: Record<string, unknown> = {};
+  if (kind === 'psex' && (value === 'm' || value === 'f')) {
+    void answer(); void drop();
+    const next = await prisma.bazaPlan.update({ where: { id: o.id }, data: { female: value === 'f', step: 'bench' } });
+    await say(chatId, ...QUESTIONS.bench!(next.female));
+    return;
+  }
   if (kind === 'bench') {
     void answer(); void drop();
-    if (value === 'edit') { await prisma.bazaPlan.update({ where: { id: o.id }, data: { bw: null, weight: null, reps: null, step: 'bench' } }); await say(chatId, ...QUESTIONS.bench!()); return; }
+    if (value === 'edit') { await prisma.bazaPlan.update({ where: { id: o.id }, data: { bw: null, weight: null, reps: null, step: 'sex' } }); await say(chatId, ...QUESTIONS.sex!()); return; }
     data.step = 'days';
   } else if (kind === 'days' && ['2', '3', '4'].includes(value)) data.days = Number(value);
   else if (kind === 'exp' && EXP_BTN.some(([v]) => v === value)) data.exp = value;
@@ -447,17 +446,21 @@ export async function onPlanCallback(q: { id: string; from: { id: number; first_
   if (kind !== 'bench') { void answer(); void drop(); data.step = NEXT[kind]; }
   const next = await prisma.bazaPlan.update({ where: { id: o.id }, data });
   if (next.step === 'done') await finish(chatId, next);
-  else await say(chatId, ...QUESTIONS[next.step!]!());
+  else await say(chatId, ...QUESTIONS[next.step!]!(next.female));
 }
 
 /** Текст во время анкеты: ждём «вес и жим». true — сообщение наше. */
 export async function onPlanText(chatId: number, tgId: string, text: string): Promise<boolean> {
-  const o = await prisma.bazaPlan.findFirst({ where: { tgId, status: 'draft', step: 'bench', updatedAt: { gte: new Date(Date.now() - 86400_000) } }, orderBy: { updatedAt: 'desc' } });
+  const o = await prisma.bazaPlan.findFirst({ where: { tgId, status: 'draft', step: { in: ['sex', 'bench'] }, updatedAt: { gte: new Date(Date.now() - 86400_000) } }, orderBy: { updatedAt: 'desc' } });
   if (!o) return false;
   const b = parseBench(text);
-  if (!b) { await say(chatId, 'не понял цифры 🙈 напиши так: вес 80 жим 100 на 5'); return true; }
-  const next = await prisma.bazaPlan.update({ where: { id: o.id }, data: { bw: b.bw, weight: b.weight, reps: Math.min(10, b.reps), female: Boolean(b.female), step: 'days' } });
-  await say(chatId, ...QUESTIONS[next.step!]!());
+  if (!b) {
+    if (o.step === 'sex') return false;
+    await say(chatId, 'не понял цифры 🙈 напиши просто два-три числа, например: 80 100 или 80 90 на 5');
+    return true;
+  }
+  const next = await prisma.bazaPlan.update({ where: { id: o.id }, data: { bw: b.bw, weight: b.weight, reps: Math.min(10, b.reps), female: Boolean(b.female || o.female), step: 'days' } });
+  await say(chatId, ...QUESTIONS[next.step!]!(next.female));
   return true;
 }
 
