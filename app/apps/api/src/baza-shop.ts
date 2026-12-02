@@ -549,9 +549,12 @@ export async function onPlanText(chatId: number, tgId: string, text: string): Pr
 }
 
 /** Все ответы есть: уровень, цена, ссылка на оплату. */
-async function finish(chatId: number | string, o: PlanRow): Promise<{ tier: BenchTier; price: number; weeks: number; paymentLinkSent: boolean } | null> {
+async function finish(chatId: number | string, o: PlanRow, paymentOnly = false): Promise<{ tier: BenchTier; price: number; weeks: number; paymentLinkSent: boolean } | null> {
   if (o.tributePaidAt) return null;
-  if (!o.bw || !o.weight || !o.reps) { await askButtons(chatId, { ...o, step: 'bench' }); return null; }
+  if (!o.bw || !o.weight || !o.reps) {
+    if (!paymentOnly) await askButtons(chatId, { ...o, step: 'bench' });
+    return null;
+  }
   if (sabbath()) {
     await prisma.bazaPlan.update({ where: { id: o.id }, data: { step: 'later' } });
     await say(chatId, SABBATH_TEXT);
@@ -561,7 +564,10 @@ async function finish(chatId: number | string, o: PlanRow): Promise<{ tier: Benc
   const price = (await prices())[tier];
   let order = await prisma.bazaPlan.update({ where: { id: o.id }, data: { tier, priceRub: price, step: 'done' } });
   const inp = planInput(order);
-  if (!inp) { await askButtons(chatId, order); return null; }
+  if (!inp) {
+    if (!paymentOnly) await askButtons(chatId, order);
+    return null;
+  }
   // ответы поменялись после ссылки (уровень и цена другие) — старую ссылку не показываем
   if (order.paymentId && o.priceRub !== price) {
     order = await prisma.bazaPlan.update({ where: { id: order.id }, data: { paymentId: null, payUrl: null, status: 'draft' } });
@@ -580,7 +586,9 @@ async function finish(chatId: number | string, o: PlanRow): Promise<{ tier: Benc
       if (order.tributePaidAt || !['draft', 'pending', 'wait'].includes(order.status)) return null;
     }
   }
-  const sent = await showOffer(chatId, order, true, tributeUrl).catch((error: unknown) => {
+  const paymentLink = order.paymentId ? order.payUrl : tributeUrl;
+  if (paymentOnly && !paymentLink) return null;
+  const sent = await showOffer(chatId, order, !paymentOnly, tributeUrl).catch((error: unknown) => {
     console.warn('baza plan offer failed', { orderId: order.id, error });
     return false;
   });
@@ -590,7 +598,7 @@ async function finish(chatId: number | string, o: PlanRow): Promise<{ tier: Benc
       data: { payUrl: null },
     });
   }
-  return { tier, price, weeks: buildBenchPlan(inp).weeks.length, paymentLinkSent: sent && Boolean(order.paymentId ? order.payUrl : tributeUrl) };
+  return { tier, price, weeks: buildBenchPlan(inp).weeks.length, paymentLinkSent: sent && Boolean(paymentLink) };
 }
 
 /**
@@ -685,6 +693,60 @@ export async function onWidgetQuery(q: { id: string; from: { id: number; first_n
 
 /* ------------------------------ Рома ------------------------------ */
 
+let notifyingPlanBuyers = false;
+
+async function notifyPlanBuyers(chatId: number, includeCompleted: boolean): Promise<void> {
+  if (notifyingPlanBuyers) { await say(chatId, 'Рассылка ссылок уже идёт.'); return; }
+  if (sabbath()) { await say(chatId, SABBATH_TEXT); return; }
+  notifyingPlanBuyers = true;
+  try {
+    const candidates = await prisma.bazaPlan.findMany({
+      where: {
+        tributePaidAt: null,
+        AND: [
+          { OR: [{ payUrl: null }, { payUrl: '' }] },
+          { OR: [
+            { status: 'wait' },
+            ...(includeCompleted ? [{ status: { in: ['draft', 'pending'] }, step: 'done' }] : []),
+          ] },
+        ],
+      },
+      orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+      distinct: ['tgId'],
+    });
+    const ids = candidates.map(({ tgId }) => tgId);
+    const [alreadyReached, optedOut] = await Promise.all([
+      prisma.bazaPlan.findMany({
+        where: {
+          tgId: { in: ids },
+          OR: [
+            { AND: [{ payUrl: { not: null } }, { payUrl: { not: '' } }] },
+            { tributePaidAt: { not: null } },
+            { status: { in: ['paid', 'sent'] } },
+          ],
+        },
+        select: { tgId: true },
+      }),
+      prisma.bazaLead.findMany({
+        where: { tgId: { in: ids }, OR: [{ stoppedAt: { not: null } }, { blockedAt: { not: null } }] },
+        select: { tgId: true },
+      }),
+    ]);
+    const skip = new Set([...alreadyReached, ...optedOut].map(({ tgId }) => tgId));
+    const recipients = candidates.filter(({ tgId }) => !skip.has(tgId)).slice(0, 200);
+    let sent = 0;
+    for (const candidate of recipients) {
+      const current = await prisma.bazaPlan.findUnique({ where: { id: candidate.id } });
+      if (!current || current.updatedAt.getTime() !== candidate.updatedAt.getTime()) continue;
+      const result = await finish(current.tgId, current, true).catch(() => null);
+      if (result?.paymentLinkSent) sent++;
+    }
+    await say(chatId, `отправил ссылку на оплату: ${sent} из ${recipients.length}`);
+  } finally {
+    notifyingPlanBuyers = false;
+  }
+}
+
 /** Команды владельца про программу. true — команда наша. */
 export async function onPlanOwner(chatId: number, text: string, messageId?: number): Promise<boolean> {
   const tribute = /^\/set_plan_tribute(?:@\w+)?(?:\s+([\s\S]*))?$/.exec(text.trim());
@@ -715,14 +777,9 @@ export async function onPlanOwner(chatId: number, text: string, messageId?: numb
     if (waiting) await say(chatId, `ждут оплату: ${waiting}. разослать им ссылку — /plan_notify`);
     return true;
   }
-  if (/^\/plan_notify/.test(text)) {
-    const list = await prisma.bazaPlan.findMany({ where: { status: 'wait', tributePaidAt: null, payUrl: null }, take: 200 });
-    let n = 0;
-    for (const o of list) {
-      const r = await finish(o.tgId, o).catch(() => null);
-      if (r?.paymentLinkSent) n++;
-    }
-    await say(chatId, `отправил ссылку на оплату: ${n} из ${list.length}`);
+  const notify = /^\/plan_notify(?:@\w+)?(?:\s+(all))?$/.exec(text.trim());
+  if (notify) {
+    await notifyPlanBuyers(chatId, notify[1] === 'all');
     return true;
   }
   const g = /^\/give(?:@\w+)?\s+(\d+)/.exec(text);
