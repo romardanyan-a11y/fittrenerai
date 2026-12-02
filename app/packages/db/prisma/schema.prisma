@@ -1163,7 +1163,9 @@ model BazaPlan {
   tributePaidAt DateTime? // покупатель сообщил об оплате, владелец подтверждает через /give
   paidAt     DateTime?
   sentAt     DateTime?
-  /// ссылку на оплату открыл, но не оплатил — одно напоминание через сутки
+  /// запросил ссылку на оплату в чате
+  checkoutOpenedAt DateTime?
+  /// получил одно напоминание об оплате
   remindedAt DateTime?
   tries      Int       @default(0)
   createdAt  DateTime  @default(now())
