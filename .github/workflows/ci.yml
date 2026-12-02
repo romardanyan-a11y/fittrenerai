@@ -48,7 +48,8 @@ jobs:
   # Браузерные проверки интерфейса: гоняются на MOCK-режиме, без БД и токенов.
   # Ловят то, что не видно в типах и тестах — обрезанные кнопки и нечитаемый текст.
   ui:
-    runs-on: ubuntu-latest
+    # Playwright 1.56.1 does not support Ubuntu 26.04 (ubuntu-latest).
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: app
