@@ -46,6 +46,22 @@ touch ~/config/autodeploy.off                         # пауза (снять �
 journalctl -u setly-autodeploy -n 80                  # что было
 ```
 
+## Chromium для PDF и превью «Системы жима»
+
+На действующем VPS перед первой выкладкой версии с проверкой Chromium установи системные
+библиотеки Playwright. Команды запускаются пользователем `setly` с правом `sudo`:
+
+```sh
+cd ~/apps/prod/app
+export PATH="$HOME/.local/node/bin:$PATH"
+pnpm --filter @fit/api exec playwright-core install-deps chromium
+pnpm --filter @fit/api exec playwright-core install --only-shell chromium
+```
+
+Деплой ставит совместимый с проектом Chromium Headless Shell в кеш пользователя `setly`
+и запускает проверку карточки уровня, трёх превью и PDF до миграций и перезапуска API.
+Если в окружении службы задан `CHROMIUM_PATH`, проверка и бот используют этот исполняемый файл.
+
 ## Первый запуск (по шагам)
 
 1. `install.sh` — службы, подкачка 2 ГБ, сертификат, nginx.

@@ -6,7 +6,7 @@ import { adminIds } from './analytics.js';
 import { benchTier, parseBench } from './baza-level.js';
 import { BENCH_MINI_APP_HTML, PLAN_MINI_APP_HTML, parseLevelData, parseWidgetData } from './baza-widget.js';
 import { validateInitData } from './init-data.js';
-import { consumePendingFemale, onPlanCallback, onPlanOwner, onPlanText, onWidgetQuery, planStats, runPlanJobs, sendLevelWidget, showLevelResult, startPlan, submitPlanAnswers } from './baza-shop.js';
+import { consumePendingFemale, onPlanCallback, onPlanOwner, onPlanText, onWidgetQuery, planStats, planTributeStatus, runPlanJobs, sendLevelWidget, showLevelResult, startPlan, submitPlanAnswers } from './baza-shop.js';
 
 /**
  * Воронка «БАЗА» (09.11.2026, владелец: «надо всю воронку продумать, как у топовых фитнес-блогеров»).
@@ -61,16 +61,34 @@ const DEFAULT_BONUS = 'лично разберу технику жима по т
 let BOOK_URL = (process.env.BAZA_BOOK_URL ?? '').trim();
 let COACH_PRICE = (process.env.BAZA_COACHING_PRICE ?? '').trim() || DEFAULT_PRICE;
 let OFFER_BONUS = (process.env.BAZA_OFFER_BONUS ?? '').trim() || DEFAULT_BONUS;
+const SETTINGS_TTL_MS = 60_000;
+let settingsExpiresAt = 0;
+let settingsLoad: Promise<void> | undefined;
+
+function invalidateSettings() {
+  settingsExpiresAt = 0;
+  settingsLoad = undefined;
+}
+
 async function loadSettings() {
-  const rows = await prisma.bazaSetting.findMany({ where: { key: { in: ['book_url', 'coach_price', 'offer_bonus'] } } }).catch(() => null);
-  if (!rows) return;
-  const get = (k: string) => rows.find((r) => r.key === k)?.value?.trim();
-  if (!process.env.BAZA_BOOK_URL?.trim()) BOOK_URL = get('book_url') ?? '';
-  if (!process.env.BAZA_COACHING_PRICE) COACH_PRICE = get('coach_price') || DEFAULT_PRICE;
-  if (!process.env.BAZA_OFFER_BONUS) {
-    const b = get('offer_bonus');
-    OFFER_BONUS = b === '-' ? '' : (b || DEFAULT_BONUS);
-  }
+  if (Date.now() < settingsExpiresAt) return;
+  if (settingsLoad) return settingsLoad;
+  const refresh = prisma.bazaSetting.findMany({ where: { key: { in: ['book_url', 'coach_price', 'offer_bonus'] } } })
+    .then((rows) => {
+      if (settingsLoad !== refresh) return;
+      const get = (k: string) => rows.find((r) => r.key === k)?.value?.trim();
+      if (!process.env.BAZA_BOOK_URL?.trim()) BOOK_URL = get('book_url') ?? '';
+      if (!process.env.BAZA_COACHING_PRICE) COACH_PRICE = get('coach_price') || DEFAULT_PRICE;
+      if (!process.env.BAZA_OFFER_BONUS) {
+        const b = get('offer_bonus');
+        OFFER_BONUS = b === '-' ? '' : (b || DEFAULT_BONUS);
+      }
+      settingsExpiresAt = Date.now() + SETTINGS_TTL_MS;
+    })
+    .catch(() => undefined)
+    .finally(() => { if (settingsLoad === refresh) settingsLoad = undefined; });
+  settingsLoad = refresh;
+  return refresh;
 }
 
 type Markup = { inline_keyboard: Array<Array<Record<string, unknown>>> };
@@ -79,13 +97,19 @@ export const BAZA_WIDGET_TIMEOUT_MS = 4_000;
 
 async function call(method: string, body: Record<string, unknown>, timeoutMs = TG_TIMEOUT_MS): Promise<{ ok?: boolean; description?: string; error_code?: number; result?: unknown }> {
   if (!TOKEN) return { ok: false, description: 'no token' };
-  const res = await fetch(`${TG_API}/bot${TOKEN}/${method}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(timeoutMs),
-  });
-  return res.json() as Promise<{ ok?: boolean; description?: string; error_code?: number }>;
+  const startedAt = performance.now();
+  try {
+    const res = await fetch(`${TG_API}/bot${TOKEN}/${method}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    return await res.json() as Promise<{ ok?: boolean; description?: string; error_code?: number }>;
+  } finally {
+    const elapsedMs = Math.round(performance.now() - startedAt);
+    if (elapsedMs >= 2_000) console.warn('slow baza Telegram call', { method, elapsedMs });
+  }
 }
 
 async function say(chatId: string | number, text: string, markup?: Markup) {
@@ -112,9 +136,14 @@ export const bazaOwner = (id: number | string) => isOwner(id);
 
 /** Сообщение Роме — через основной бот Setly в чат тревог (он у Ромы уже открыт). */
 async function tellRoma(text: string) {
+  const message = `🔥 БАЗА-бот\n${text}`;
   const chat = process.env.ALERT_TELEGRAM_CHAT_ID;
-  if (!chat) return;
-  await tgCall('sendMessage', { chat_id: chat, text: `🔥 БАЗА-бот\n${text}`, disable_web_page_preview: true }).catch(() => undefined);
+  if (chat) {
+    const sent = await tgCall('sendMessage', { chat_id: chat, text: message, disable_web_page_preview: true }).catch(() => null);
+    if (sent?.ok) return;
+  }
+  const owner = adminIds()[0];
+  if (owner) await say(owner, message).catch(() => undefined);
 }
 
 const who = (l: { firstName: string | null; username: string | null; tgId: string }) =>
@@ -243,7 +272,7 @@ async function sendPdf(chatId: string | number) {
 interface TgUser { id: number; first_name?: string; username?: string }
 interface Update {
   message?: { message_id?: number; chat?: { id: number }; from?: TgUser; text?: string; caption?: string; document?: { file_id: string; file_name?: string } };
-  callback_query?: { id: string; from: TgUser; data?: string; message?: { message_id: number; chat: { id: number } } };
+  callback_query?: { id: string; from: TgUser; data?: string; message?: { message_id: number; chat: { id: number }; reply_markup?: { inline_keyboard: Array<Array<{ url?: string }>> } } };
   my_chat_member?: { from: TgUser; new_chat_member?: { status?: string } };
   /** HTML-виджет «Система жима» прислал ответы (Bot API 10.4) */
   widget_query?: { id: string; from: TgUser; data?: string; chat?: { id: number }; message_id?: number };
@@ -272,6 +301,7 @@ export function asksForPlan(text: string): boolean {
 
 /** Показать книгу тому, кто попросил сам; отметить и сказать Роме один раз. */
 async function sendBook(chatId: number, lead: { id: string; wantsBookAt: Date | null } & Parameters<typeof who>[0]) {
+  await loadSettings();
   await say(chatId, ...bookOffer());
   if (!lead.wantsBookAt) {
     await prisma.bazaLead.update({ where: { id: lead.id }, data: { wantsBookAt: new Date() } });
@@ -308,16 +338,19 @@ async function showMenu(chatId: number) {
 
 /** afterLevel: человек начал с «вес и жим» и уже получил результат ('file' — и файл уровня). */
 async function onStart(chatId: number, from: TgUser, text: string, afterLevel: false | 'level' | 'file' = false) {
+  const wantsPlan = startWantsPlan(text);
+  const startedAt = performance.now();
   const existing = await prisma.bazaLead.findUnique({ where: { tgId: String(from.id) } });
+  const elapsedMs = Math.round(performance.now() - startedAt);
+  if (wantsPlan && elapsedMs >= 2_000) console.warn('slow baza plan lead lookup', { elapsedMs });
   const source = sourceFrom(text);
   const wantsBench = startWantsLevel(text) || isBenchSource(source);
   const wantsBook = startWantsBook(text);
-  const wantsPlan = startWantsPlan(text);
   const wantsCoach = startWantsCoach(text);
   if (existing) {
     // Повторный вход открывает выбранный раздел или меню, цепочка продолжается.
     if (existing.blockedAt) await prisma.bazaLead.update({ where: { id: existing.id }, data: { blockedAt: null } });
-    if (wantsPlan) await startPlan(chatId, from);
+    if (wantsPlan) await startPlan(chatId, from, existing.benchInput);
     else if (wantsCoach) await startCoaching(chatId, existing);
     else if (wantsBook) await sendBook(chatId, existing);
     else if (wantsBench) await sendLevelWidget(chatId);
@@ -336,8 +369,8 @@ async function onStart(chatId: number, from: TgUser, text: string, afterLevel: f
   if (wantsBench) { await sendLevelWidget(chatId); return; }
   if (wantsCoach) { await startCoaching(chatId, lead); return; }
   if (wantsPlan) {
+    await startPlan(chatId, from, lead.benchInput);
     if (afterLevel !== 'file') await sendPdf(chatId);
-    await startPlan(chatId, from);
     return;
   }
   // После расчёта с PDF по уровню второй файл сразу не отправляем.
@@ -360,7 +393,7 @@ async function onCallback(q: NonNullable<Update['callback_query']>) {
   if (kind === 'menu') { void answer(); await showMenu(chatId); return; }
   if (kind === 'pdf') { void answer(); await sendPdf(chatId); return; }
   if (kind === 'calculator') { void answer(); await sendLevelWidget(chatId); return; }
-  if (kind === 'plan') { void answer(); await startPlan(chatId, q.from); return; }
+  if (kind === 'plan') { void answer(); await startPlan(chatId, q.from, lead.benchInput); return; }
   if (kind === 'openbook') { void answer(); await sendBook(chatId, lead); return; }
   if (kind === 'lvl') {
     void answer();
@@ -379,6 +412,7 @@ async function onCallback(q: NonNullable<Update['callback_query']>) {
   }
   if (kind === 'book') {
     void answer(); void dropButtons();
+    await loadSettings();
     if (BOOK_URL) { await sendBook(chatId, lead); return; }
     if (!lead.wantsBookAt) {
       await prisma.bazaLead.update({ where: { id: lead.id }, data: { wantsBookAt: new Date() } });
@@ -402,6 +436,7 @@ async function onCallback(q: NonNullable<Update['callback_query']>) {
       await tellRoma(`хочет в ВЕДЕНИЕ, готов созвониться: ${who(lead)}\nцель: ${lead.coachGoal ?? '—'}\nне сработало: ${lead.coachTried ?? '—'}${lead.username ? `\nнаписать: https://t.me/${lead.username}` : '\nника нет — напиши ему через бота: /msg ' + lead.tgId + ' текст'}`);
     } else {
       await prisma.bazaLead.update({ where: { id: lead.id }, data: { coachStage: 'declined' } });
+      await loadSettings();
       await say(chatId, 'понимаю, все ок 🤝\nтогда начни с книги, там все программы, а ее цену я засчитаю, если потом придешь в ведение', { inline_keyboard: [[bookButton()]] });
       await tellRoma(`анкета на ведение: «пока дорого» · ${who(lead)}\nцель: ${lead.coachGoal ?? '—'}`);
     }
@@ -445,6 +480,7 @@ async function onText(chatId: number, from: TgUser, text: string) {
   }
   if (lead.coachStage === 'q2') {
     await prisma.bazaLead.update({ where: { id: lead.id }, data: { coachTried: text.slice(0, 1000), coachStage: 'q3' } });
+    await loadSettings();
     const price = COACH_PRICE
       ? `3️⃣ ведение стоит ${COACH_PRICE} ₽ в месяц. готов обсудить?`
       : '3️⃣ ведение платное, цену и формат расскажу на созвоне. готов созвониться?';
@@ -489,6 +525,7 @@ async function onOwner(chatId: number, msg: NonNullable<Update['message']>): Pro
     return true;
   }
   if (/^\/stats(?:@\w+)?$/.test(text)) {
+    await loadSettings();
     const day = 86_400_000;
     const now = Date.now();
     const since = (days: number) => new Date(now - days * day);
@@ -588,12 +625,14 @@ async function onOwner(chatId: number, msg: NonNullable<Update['message']>): Pro
     } else {
       await prisma.bazaSetting.upsert({ where: { key }, create: { key, value }, update: { value } });
     }
+    invalidateSettings();
     await loadSettings();
     await say(chatId, `сейчас:\nкнига: ${BOOK_URL || 'нет ссылки, кнопка «Хочу книгу» собирает желающих'}\nведение: ${COACH_PRICE} ₽ в месяц\nбонус 72 часа: ${OFFER_BONUS || 'выключен'}`);
     return true;
   }
   if (/^\/help/.test(text)) {
-    await say(chatId, 'команды:\n/stats — оплаты, файлы, заявки и аудитория\n/check_files — проверить отправку четырёх бесплатных PDF\n/msg id текст — написать человеку от бота\n/set_book ссылка — оплата книги (Tribute)\n/set_price 20 000 — цена ведения\n/set_bonus текст — бонус к книге на 72 часа (/set_bonus - выключить)\nпришли PDF документом — он станет файлом БАЗЫ\n\nСистема жима:\n/kassa shopId ключ — подключить ЮKassa (сообщение удалю)\n/give id — выдать программу без оплаты (перевод, подарок)\n/set_plan_price 690 990 1490 — цены по уровням\n/plan — пройти анкету самому, в конце будет кнопка собрать без оплаты');
+    const tribute = await planTributeStatus();
+    await say(chatId, `команды:\n/stats — оплаты, файлы, заявки и аудитория\n/check_files — проверить отправку четырёх бесплатных PDF\n/msg id текст — написать человеку от бота\n/set_book ссылка — оплата книги (Tribute)\n/set_price 20 000 — цена ведения\n/set_bonus текст — бонус к книге на 72 часа (/set_bonus - выключить)\nпришли PDF документом — он станет файлом БАЗЫ\n\nСистема жима:\n/kassa shopId ключ — подключить ЮKassa (сообщение удалю)\n/give id — выдать программу без оплаты (перевод, подарок)\n/set_plan_price 690 990 1490 — цены по уровням\n/set_plan_tribute ссылка1 ссылка2 ссылка3 — ссылки Tribute по уровням (/set_plan_tribute - выключить)\n/plan_notify — отправить ссылки тем, кто их ждёт\n/plan — пройти анкету самому, в конце будет кнопка собрать без оплаты\n${tribute}`);
     return true;
   }
   return false;
@@ -607,7 +646,6 @@ async function handle(update: Update) {
     if (st === 'member') await prisma.bazaLead.updateMany({ where: { tgId }, data: { blockedAt: null } });
     return;
   }
-  await loadSettings();
   if (update.callback_query) { await onCallback(update.callback_query); return; }
   if (update.widget_query) { await onWidgetQuery(update.widget_query); return; }
   const msg = update.message;
@@ -646,10 +684,8 @@ async function handle(update: Update) {
     return;
   }
   if (asksForPlan(text)) {
-    // новому человеку — сначала БАЗА и запись в воронку, потом анкета (как ?start=plan)
-    const known = await prisma.bazaLead.findUnique({ where: { tgId: String(from.id) } });
-    if (known) await startPlan(chatId, from);
-    else await onStart(chatId, from, '/start plan');
+    // тот же путь, что у ссылки ?start=plan
+    await onStart(chatId, from, '/start plan');
     return;
   }
   if (asksForBook(text)) {
@@ -670,8 +706,14 @@ export async function runBazaChain(now = new Date()): Promise<{ sent: number; sk
   await runPlanJobs(now).catch((e: unknown) => tellRoma(`⚠️ «Система жима», часовая проверка: ${String(e).slice(0, 200)}`));
   if (restTime(now)) return { sent: 0, skipped: 0 };
   await loadSettings();
+  const dayMs = 86_400_000;
+  const startOfDay = new Date(Math.floor((now.getTime() + MSK_MS) / dayMs) * dayMs - MSK_MS);
   const due = await prisma.bazaLead.findMany({
-    where: { nextAt: { lte: now }, step: { lte: STEPS.length }, blockedAt: null, stoppedAt: null },
+    where: {
+      nextAt: { lte: now }, step: { lte: STEPS.length }, blockedAt: null, stoppedAt: null,
+      NOT: { levelFileAt: { not: null }, planNudge: { lt: 3 } },
+      OR: [{ planOfferAt: null }, { planOfferAt: { lt: startOfDay } }],
+    },
     orderBy: { nextAt: 'asc' },
     take: 200,
   });

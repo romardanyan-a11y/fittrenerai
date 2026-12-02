@@ -1137,7 +1137,7 @@ model BazaPlan {
   id         String    @id @default(uuid())
   tgId       String
   firstName  String?
-  /// draft — заполняет; pending — ждём оплату; paid — оплачено, файл ещё не ушёл; sent; wait — оплата не подключена, хочет
+  /// draft — заполняет; pending — ждём оплату; paid — оплачено, файл ещё не ушёл; sent; wait — ждёт ссылку или ручную проверку оплаты
   status     String    @default("draft")
   /// вопрос анкеты кнопками: bench | days | exp | weak | pain | date | done
   step       String?
@@ -1160,6 +1160,7 @@ model BazaPlan {
   gift       Boolean   @default(false)
   /// девушка — уровень и цена по женской таблице StrengthLog
   female     Boolean   @default(false)
+  tributePaidAt DateTime? // покупатель сообщил об оплате, владелец подтверждает через /give
   paidAt     DateTime?
   sentAt     DateTime?
   /// ссылку на оплату открыл, но не оплатил — одно напоминание через сутки

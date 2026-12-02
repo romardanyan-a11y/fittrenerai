@@ -26,6 +26,12 @@ build() {
   # сайт ходит на тот же адрес (/api); «Глазами клиента» — владельцу
   VITE_API_MODE=live VITE_PREVIEW_TG_IDS=826652615 pnpm --filter @fit/web build >/dev/null
   set -a; . "$HOME/config/$NAME.env"; [ -f "$HOME/config/$NAME.secrets.env" ] && . "$HOME/config/$NAME.secrets.env"; set +a
+  if [ -f apps/api/scripts/check-baza-render.ts ]; then
+    if [ -z "${CHROMIUM_PATH:-}" ]; then
+      pnpm --filter @fit/api exec playwright-core install --only-shell chromium || return 1
+    fi
+    pnpm --filter @fit/api exec tsx scripts/check-baza-render.ts || return 1
+  fi
   pnpm --filter @fit/db exec prisma migrate deploy >/dev/null
 }
 

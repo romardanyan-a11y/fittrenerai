@@ -1,4 +1,4 @@
-import { readFileSync, existsSync } from 'node:fs';
+import { accessSync, constants, readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import type { BenchPlan, BenchItem, BenchWeek } from '@fit/domain';
@@ -243,7 +243,7 @@ function painPage(p: BenchPlan): PageSpec | null {
   };
 }
 
-export function planHtml(p: BenchPlan, name: string): string {
+export function planHtml(p: BenchPlan, name: string, preview = false): string {
   const inp = p.input;
   const who = esc(name.trim().slice(0, 40) || 'тебя');
   const weeksN = p.weeks.length;
@@ -340,31 +340,50 @@ export function planHtml(p: BenchPlan, name: string): string {
     const cls = ['pg', pg.blue && 'blue', pg.cls].filter(Boolean).join(' ');
     const head = pg.bare ? '' : `<header><span>система жима.</span><span>${esc(pg.sec ?? '')}</span><span>${String(i + 1).padStart(2, '0')}/${total}</span></header>`;
     return `<section class="${cls}">${head}<div class="${pg.bare ? 'full' : 'in'}">${pg.body}</div></section>`;
-  }).join('');
+  }).filter((_, i) => !preview || i === 0 || i === 1 || i === 4).join('');
   return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><style>${css()}</style></head><body>${html}</body></html>`;
 }
 
 /* ------------------------------ печать ------------------------------ */
 
-/** Chromium в образе API (apk add chromium); локально — CHROMIUM_PATH или браузер Playwright. */
+const RENDER_TIMEOUT_MS = 10_000;
+
 function chromiumPath(): string | undefined {
-  const cands = [process.env.CHROMIUM_PATH, '/usr/bin/chromium-browser', '/usr/bin/chromium'].filter(Boolean) as string[];
-  return cands.find((p) => existsSync(p));
+  const path = process.env.CHROMIUM_PATH?.trim();
+  if (path) {
+    try {
+      accessSync(path, constants.X_OK);
+    } catch (cause) {
+      throw new Error(`CHROMIUM_PATH не указывает на исполняемый Chromium: ${path}`, { cause });
+    }
+  }
+  return path || undefined;
 }
 
 let queue: Promise<unknown> = Promise.resolve();
 
 type Page = import('playwright-core').Page;
-/** Chromium по одному: тяжёлый, два сразу на маленьком сервере не нужны. */
+/** Последовательный рендер ограничивает расход памяти на VPS. */
 function withPage<T>(w: number, h: number, scale: number, fn: (page: Page) => Promise<T>): Promise<T> {
   const job = queue.then(async () => {
     const { chromium } = await import('playwright-core');
-    const exe = chromiumPath();
-    const browser = await chromium.launch({ ...(exe ? { executablePath: exe } : {}), args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu'] });
+    const browser = await chromium.launch({
+      executablePath: chromiumPath(),
+      timeout: RENDER_TIMEOUT_MS,
+      args: ['--disable-dev-shm-usage', '--disable-gpu', '--renderer-process-limit=1'],
+    });
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: scale });
-      return await fn(page);
+      page.setDefaultTimeout(RENDER_TIMEOUT_MS);
+      return await Promise.race([
+        fn(page),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error('Chromium: превышено время рендера')), RENDER_TIMEOUT_MS);
+        }),
+      ]);
     } finally {
+      clearTimeout(timer);
       await browser.close().catch(() => undefined);
     }
   });
@@ -374,7 +393,7 @@ function withPage<T>(w: number, h: number, scale: number, fn: (page: Page) => Pr
 
 async function load(page: Page, html: string) {
   await page.setContent(html, { waitUntil: 'load' });
-  await page.evaluate(() => (document as unknown as { fonts: { ready: Promise<unknown> } }).fonts.ready);
+  await page.evaluate(() => (document as unknown as { fonts: { ready: Promise<unknown> } }).fonts.ready.then(() => undefined));
 }
 
 export function renderPlanPdf(p: BenchPlan, name: string): Promise<Buffer> {
@@ -390,10 +409,10 @@ export function renderPlanPdf(p: BenchPlan, name: string): Promise<Buffer> {
  */
 export function renderPlanPreviews(p: BenchPlan, name: string): Promise<Buffer[]> {
   return withPage(W, H, 2, async (page) => {
-    await load(page, planHtml(p, name));
+    await load(page, planHtml(p, name, true));
     const pages = page.locator('section.pg');
     const out: Buffer[] = [];
-    for (const i of [0, 1, 4]) out.push(await pages.nth(i).screenshot({ type: 'jpeg', quality: 85 }));
+    for (const i of [0, 1, 2]) out.push(await pages.nth(i).screenshot({ type: 'jpeg', quality: 85 }));
     return out;
   });
 }
