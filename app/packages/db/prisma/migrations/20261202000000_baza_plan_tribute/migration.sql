@@ -1,0 +1,1 @@
+ALTER TABLE "BazaPlan" ADD COLUMN "tributePaidAt" TIMESTAMP(3);

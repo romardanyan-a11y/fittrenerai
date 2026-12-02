@@ -15,8 +15,7 @@ import { bazaCall as call, bazaOwner, bazaSay as say, bazaTellRoma as tellRoma, 
  * платежи с metadata.kind = baza_plan), кнопка «Проверить оплату», час в /cron/tick.
  *
  * Ключи ЮKassa: YOOKASSA_SHOP_ID / YOOKASSA_SECRET_KEY в .env, иначе команда Ромы в чате с ботом
- * «/kassa <shopId> <секретный ключ>» (сообщение с ключом бот удаляет). Без ключей кнопка оплаты
- * превращается в «Хочу эту программу»: Роме приходит заявка, выдать файл — «/give <id>».
+ * «/kassa <shopId> <секретный ключ>» (сообщение с ключом бот удаляет). Если ЮKassa не дала ссылку, бот предлагает Tribute или собирает заявки.
  */
 
 export const PLAN_PRICE: Record<BenchTier, number> = { low: 690, mid: 990, high: 1490 };
@@ -43,6 +42,34 @@ async function prices(): Promise<Record<BenchTier, number>> {
   const s = await prisma.bazaSetting.findUnique({ where: { key: 'plan_prices' } }).catch(() => null);
   const n = (s?.value ?? '').split(/\s+/).map(Number);
   return n.length === 3 && n.every((x) => x >= 100 && x <= 100000) ? { low: n[0]!, mid: n[1]!, high: n[2]! } : PLAN_PRICE;
+}
+
+const TRIBUTE_KEY = 'plan_tribute';
+const TRIBUTE_CONFIRMATION = 'Спасибо! Проверю оплату и пришлю файл сюда 🤝';
+
+function isTributeUrl(link: string): boolean {
+  try {
+    const url = new URL(link);
+    return url.protocol === 'https:' && !url.username && !url.password && !url.port &&
+      (url.hostname === 'tribute.tg' || url.hostname === 'web.tribute.tg' || url.hostname === 'trbt.cc' ||
+       (['t.me', 'telegram.me'].includes(url.hostname) && /^\/tribute(?:\/|$)/i.test(url.pathname)));
+  } catch {
+    return false;
+  }
+}
+
+async function tributeLinks(): Promise<Record<BenchTier, string> | null> {
+  const setting = await prisma.bazaSetting.findUnique({ where: { key: TRIBUTE_KEY } });
+  const links = setting?.value.split(/\s+/);
+  return links?.length === 3 && links.every(isTributeUrl) ? { low: links[0]!, mid: links[1]!, high: links[2]! } : null;
+}
+
+function tributeStatus(links: Awaited<ReturnType<typeof tributeLinks>>): string {
+  return `Tribute: новичок ${links?.low ? '✅' : '—'}, средний ${links?.mid ? '✅' : '—'}, сильный ${links?.high ? '✅' : '—'}`;
+}
+
+export async function planTributeStatus(): Promise<string> {
+  return tributeStatus(await tributeLinks());
 }
 
 /* ------------------------------ ЮKassa ------------------------------ */
@@ -223,7 +250,8 @@ export async function showLevelResult(chatId: number | string, input: BenchInput
   try {
     const card = await renderLevelCard({ ...input, max, pct, reaction: levelReaction(pct, max), level: levelName(input.bw, max, female), female });
     await sendPhotos(chatId, [card], `${verdict}\n\nперешли другу, пусть тоже проверит 👊`);
-  } catch {
+  } catch (error) {
+    console.warn('baza level card failed', error);
     await say(chatId, verdict);
   }
   const fileId = (await prisma.bazaSetting.findUnique({ where: { key: `pdf_level_${tier}` } }).catch(() => null))?.value;
@@ -294,7 +322,8 @@ export async function deliver(orderId: string): Promise<boolean> {
     } catch (e) {
       const tries = o.tries + 1;
       await prisma.bazaPlan.update({ where: { id: o.id }, data: { tries } });
-      if (tries === 1) await say(o.tgId, 'оплата прошла ✅ собираю файл, пришлю в течение часа');
+      console.error('baza plan delivery failed', { orderId, tries, error: e });
+      if (tries === 1) await say(o.tgId, o.gift ? 'PDF пока не собрался. Бот попробует ещё раз.' : 'Оплата подтверждена ✅ Файл пока не собрался. Бот попробует ещё раз.').catch(() => undefined);
       if (tries === 1 || tries === 5) void tellRoma(`⚠️ «Система жима» не собралась (попытка ${tries}): ${String(e).slice(0, 300)}\nзаказ ${o.id}, id ${o.tgId}`);
       return false;
     }
@@ -328,45 +357,51 @@ const QUESTIONS: Record<string, (female?: boolean) => [string, Markup?]> = {
 };
 const NEXT: Record<string, string> = { sex: 'bench', bench: 'days', days: 'exp', exp: 'weak', weak: 'pain', pain: 'date', date: 'done' };
 
-async function draftFor(tgId: string, firstName: string | null): Promise<PlanRow> {
+async function draftFor(tgId: string, firstName: string | null, benchInput?: string | null): Promise<PlanRow> {
   const fresh = await prisma.bazaPlan.findFirst({
-    where: { tgId, status: { in: ['draft', 'pending', 'wait'] }, createdAt: { gte: new Date(Date.now() - 14 * 86400_000) } },
+    where: {
+      tgId, status: { in: ['draft', 'pending', 'wait'] },
+      OR: [{ tributePaidAt: { not: null } }, { createdAt: { gte: new Date(Date.now() - 14 * 86400_000) } }],
+    },
     orderBy: { createdAt: 'desc' },
   });
   if (fresh) return fresh;
-  const lead = await prisma.bazaLead.findUnique({ where: { tgId } });
-  const [bw, weight, reps] = (lead?.benchInput ?? '').split(':').map(Number);
-  const pre = bw && weight ? { bw, weight, reps: Math.min(10, reps || 1), female: (lead?.benchInput ?? '').endsWith(':f') } : {};
+  const savedBench = benchInput === undefined
+    ? (await prisma.bazaLead.findUnique({ where: { tgId }, select: { benchInput: true } }))?.benchInput
+    : benchInput;
+  const [bw, weight, reps] = (savedBench ?? '').split(':').map(Number);
+  const pre = bw && weight ? { bw, weight, reps: Math.min(10, reps || 1), female: (savedBench ?? '').endsWith(':f') } : {};
   return prisma.bazaPlan.create({ data: { tgId, firstName, step: bw && weight ? 'bench' : 'sex', ...pre } });
 }
 
 /** Старт анкеты: сразу кнопками прямо в чате, без Mini App и без ожидания виджета. */
-export async function startPlan(chatId: number, from: { id: number; first_name?: string }) {
-  const o = await draftFor(String(from.id), from.first_name ?? null);
+export async function startPlan(chatId: number, from: { id: number; first_name?: string }, benchInput?: string | null) {
+  const startedAt = performance.now();
+  const o = await draftFor(String(from.id), from.first_name ?? null, benchInput);
+  const elapsedMs = Math.round(performance.now() - startedAt);
+  if (elapsedMs >= 2_000) console.warn('slow baza plan database lookup', { elapsedMs });
+  if (o.tributePaidAt) { await say(chatId, TRIBUTE_CONFIRMATION); return; }
   if (sabbath()) {
     await prisma.bazaPlan.update({ where: { id: o.id }, data: { step: 'later' } });
     await say(chatId, 'с вечера пятницы до конца субботы я не продаю, у меня день отдыха 🙏\nв воскресенье пришлю тебе анкету сам');
     return;
   }
   if (o.status === 'pending' && o.payUrl) { await showOffer(chatId, o); return; }
-  await say(
-    chatId,
-    'соберу тебе программу на жим под твои цифры 📘\nкаждый вес посчитан из твоего жима, дней в неделю и слабой точки. ответь на несколько вопросов прямо здесь, это минута 👇',
-  );
-  await askButtons(chatId, o);
+  await askButtons(chatId, o, 'Соберу тебе программу на жим под твои цифры 📘\n\n');
 }
 
-async function askButtons(chatId: number | string, o: PlanRow) {
+async function askButtons(chatId: number | string, o: PlanRow, intro = '') {
   let step = o.step && QUESTIONS[o.step] ? o.step : (o.bw && o.weight ? 'bench' : 'sex');
   if (step === 'bench' && o.bw && o.weight && o.reps) {
-    await prisma.bazaPlan.update({ where: { id: o.id }, data: { step: 'bench' } });
-    await say(chatId, `у меня записано: ${o.female ? 'девушка' : 'парень'}, вес ${kg(o.bw)}, жим ${kg(o.weight)} на ${o.reps}. всё так?`, { inline_keyboard: [[{ text: 'да, дальше', callback_data: 'p:bench:ok' }, { text: 'изменить', callback_data: 'p:bench:edit' }]] });
+    if (o.step !== 'bench') await prisma.bazaPlan.update({ where: { id: o.id }, data: { step: 'bench' } });
+    await say(chatId, `${intro}у меня записано: ${o.female ? 'девушка' : 'парень'}, вес ${kg(o.bw)}, жим ${kg(o.weight)} на ${o.reps}. всё так?`, { inline_keyboard: [[{ text: 'да, дальше', callback_data: 'p:bench:ok' }, { text: 'изменить', callback_data: 'p:bench:edit' }]] });
     return;
   }
   if (o.step === 'done') step = 'done';
   if (step === 'done') { await finish(chatId, o); return; }
-  await prisma.bazaPlan.update({ where: { id: o.id }, data: { step } });
-  await say(chatId, ...QUESTIONS[step]!(o.female));
+  if (o.step !== step) await prisma.bazaPlan.update({ where: { id: o.id }, data: { step } });
+  const [text, markup] = QUESTIONS[step]!(o.female);
+  await say(chatId, intro + text, markup);
 }
 
 /** Принять ответы анкеты из Mini App (/telegram/baza/plan). */
@@ -376,6 +411,7 @@ export async function submitPlanAnswers(
   a: WidgetAnswers,
 ): Promise<{ sabbath: boolean; tier?: BenchTier; price?: number; weeks?: number }> {
   const o = await draftFor(String(from.id), from.first_name ?? null);
+  if (o.tributePaidAt) { await say(chatId, TRIBUTE_CONFIRMATION); return { sabbath: false }; }
   const rest = sabbath();
   const updated = await prisma.bazaPlan.update({
     where: { id: o.id },
@@ -393,7 +429,7 @@ export async function submitPlanAnswers(
 }
 
 /** Анкета кнопками: ответ на вопрос. */
-export async function onPlanCallback(q: { id: string; from: { id: number; first_name?: string }; data?: string; message?: { message_id: number; chat: { id: number } } }) {
+export async function onPlanCallback(q: { id: string; from: { id: number; first_name?: string }; data?: string; message?: { message_id: number; chat: { id: number }; reply_markup?: { inline_keyboard: Array<Array<{ url?: string }>> } } }) {
   const chatId = q.message?.chat.id ?? q.from.id;
   const [, kind, value = ''] = (q.data ?? '').split(':');
   const answer = (text?: string) => call('answerCallbackQuery', { callback_query_id: q.id, ...(text ? { text } : {}) }).catch(() => undefined);
@@ -411,7 +447,30 @@ export async function onPlanCallback(q: { id: string; from: { id: number; first_
     );
     return;
   }
+  if (kind === 'tribute_paid') {
+    void answer();
+    const order = await prisma.bazaPlan.findFirst({
+      where: { tgId: String(q.from.id), step: 'done', status: { in: ['draft', 'wait'] }, paymentId: null, payUrl: { not: null } },
+      orderBy: { updatedAt: 'desc' },
+    });
+    const offeredUrl = q.message?.reply_markup?.inline_keyboard[0]?.[0]?.url;
+    if (!order?.payUrl || !isTributeUrl(order.payUrl) || (offeredUrl && offeredUrl !== order.payUrl)) {
+      await say(chatId, 'Если оплатил через Tribute, напиши сюда, помогу найти заказ.');
+      return;
+    }
+    const moved = await prisma.bazaPlan.updateMany({
+      where: { id: order.id, status: { in: ['draft', 'wait'] }, paymentId: null, payUrl: order.payUrl, tributePaidAt: null },
+      data: { status: 'wait', tributePaidAt: new Date() },
+    });
+    if (moved.count) {
+      void tellRoma(`💳 Заявка об оплате Tribute, «Система жима»: ${order.firstName ?? 'без имени'} (id ${order.tgId}) · ${TIER_NAME[order.tier as BenchTier] ?? ''} · ${rub(order.priceRub)} ₽\nПосле проверки оплаты: /give ${order.tgId}`);
+    }
+    void drop();
+    if (moved.count || order.tributePaidAt) await say(chatId, TRIBUTE_CONFIRMATION);
+    return;
+  }
   const o = await draftFor(String(q.from.id), q.from.first_name ?? null);
+  if (o.tributePaidAt && kind !== 'ask') { void answer(); await say(chatId, TRIBUTE_CONFIRMATION); return; }
   if (kind === 'edit' || (kind === 'buttons' && o.step === 'done')) {
     void answer();
     const reset = await prisma.bazaPlan.update({
@@ -436,7 +495,7 @@ export async function onPlanCallback(q: { id: string; from: { id: number; first_
   }
   if (kind === 'want') {
     void answer(); void drop();
-    if (o.payUrl) { await showOffer(chatId, o); return; }
+    if (o.paymentId && o.payUrl) { await showOffer(chatId, o); return; }
     const waiting = await prisma.bazaPlan.updateMany({
       where: { id: o.id, status: { in: ['draft', 'wait'] } }, data: { status: 'wait' },
     });
@@ -491,6 +550,7 @@ export async function onPlanText(chatId: number, tgId: string, text: string): Pr
 
 /** Все ответы есть: уровень, цена, ссылка на оплату. */
 async function finish(chatId: number | string, o: PlanRow): Promise<{ tier: BenchTier; price: number; weeks: number; paymentLinkSent: boolean } | null> {
+  if (o.tributePaidAt) return null;
   if (!o.bw || !o.weight || !o.reps) { await askButtons(chatId, { ...o, step: 'bench' }); return null; }
   if (sabbath()) {
     await prisma.bazaPlan.update({ where: { id: o.id }, data: { step: 'later' } });
@@ -506,27 +566,50 @@ async function finish(chatId: number | string, o: PlanRow): Promise<{ tier: Benc
   if (order.paymentId && o.priceRub !== price) {
     order = await prisma.bazaPlan.update({ where: { id: order.id }, data: { paymentId: null, payUrl: null, status: 'draft' } });
   }
+  let tributeUrl: string | undefined;
   if (!order.paymentId || !order.payUrl) {
-    const pay = await createPayment(order).catch(async (e: unknown) => { void tellRoma(`⚠️ ЮKassa не создала платёж по «Системе жима» (Telegram ID ${order.tgId}): ${String(e).slice(0, 240)}`); return null; });
-    if (pay) order = await prisma.bazaPlan.update({ where: { id: order.id }, data: { paymentId: pay.id, payUrl: pay.url, status: 'pending' } });
+    const pay = await createPayment(order).catch((e: unknown) => { void tellRoma(`⚠️ ЮKassa не создала платёж по «Системе жима» (Telegram ID ${order.tgId}): ${String(e).slice(0, 240)}`); return null; });
+    tributeUrl = !pay && price === PLAN_PRICE[tier] ? (await tributeLinks())?.[tier] : undefined;
+    if (pay || tributeUrl) {
+      const moved = await prisma.bazaPlan.updateMany({
+        where: { id: order.id, status: { in: ['draft', 'pending', 'wait'] }, paymentId: order.paymentId, tributePaidAt: null },
+        data: pay ? { paymentId: pay.id, payUrl: pay.url, status: 'pending' } : { payUrl: tributeUrl },
+      });
+      if (!moved.count) return null;
+      order = await prisma.bazaPlan.findUniqueOrThrow({ where: { id: order.id } });
+      if (order.tributePaidAt || !['draft', 'pending', 'wait'].includes(order.status)) return null;
+    }
   }
-  const sent = await showOffer(chatId, order, true);
-  return { tier, price, weeks: buildBenchPlan(inp).weeks.length, paymentLinkSent: Boolean(order.payUrl && sent) };
+  const sent = await showOffer(chatId, order, true, tributeUrl).catch((error: unknown) => {
+    console.warn('baza plan offer failed', { orderId: order.id, error });
+    return false;
+  });
+  if (!sent && tributeUrl && !o.payUrl) {
+    await prisma.bazaPlan.updateMany({
+      where: { id: order.id, paymentId: null, payUrl: tributeUrl, tributePaidAt: null },
+      data: { payUrl: null },
+    });
+  }
+  return { tier, price, weeks: buildBenchPlan(inp).weeks.length, paymentLinkSent: sent && Boolean(order.paymentId ? order.payUrl : tributeUrl) };
 }
 
 /**
  * Предложение (Рома 12.11.2026: «красивее, презентабельнее, чтобы раскрывалось, что будет в файле»):
  * сначала три страницы его же программы картинками, потом что внутри по пунктам с его цифрами.
  */
-async function showOffer(chatId: number | string, o: PlanRow, previews = false): Promise<boolean> {
+async function showOffer(chatId: number | string, o: PlanRow, previews = false, tributeUrl?: string): Promise<boolean> {
   const inp = planInput(o);
   if (!inp) return false;
   const plan = buildBenchPlan(inp);
   const name = o.firstName ?? '';
   if (previews) {
-    await call('sendChatAction', { chat_id: chatId, action: 'upload_photo' }).catch(() => undefined);
-    const pics = await renderPlanPreviews(plan, name).catch(() => null);
-    if (pics) await sendPhotos(chatId, pics, 'так будет выглядеть твой файл 👀\nобложка, твои цифры и первая неделя').catch(() => undefined);
+    void call('sendChatAction', { chat_id: chatId, action: 'upload_photo' }).catch(() => undefined);
+    try {
+      const pics = await renderPlanPreviews(plan, name);
+      await sendPhotos(chatId, pics, 'так будет выглядеть твой файл 👀\nобложка, твои цифры и первая неделя');
+    } catch (error) {
+      console.warn('baza plan previews failed', { orderId: o.id, error });
+    }
   }
   const max = oneRepMax(inp.weight, inp.reps);
   const first = plan.weeks[0]!.days[0]!.items[0]!;
@@ -550,12 +633,16 @@ async function showOffer(chatId: number | string, o: PlanRow, previews = false):
   const curPct = benchPercentile(inp.bw, max, inp.female);
   const goalPct = benchPercentile(inp.bw, plan.goal[1], inp.female);
   const pctLine = goalPct > curPct ? ` (выход с ${curPct}% на ${goalPct}% зала)` : '';
-  const payHint = o.payUrl
+  const payUrl = o.paymentId ? o.payUrl : tributeUrl;
+  const payHint = o.paymentId && payUrl
     ? 'файл придёт в этот чат сразу после оплаты. если потом придёшь в личное ведение — цену программы засчитаю в первый месяц'
-    : 'ссылка на оплату сейчас недоступна, можешь оставить заявку';
+    : payUrl ? 'после оплаты нажми «Я оплатил в Tribute». Проверю платёж и пришлю файл сюда'
+      : 'ссылка на оплату сейчас недоступна, можешь оставить заявку';
   const text = `${levelReaction(curPct, max)}\n\nтвоя система жима 📘\nуровень: ${TIER_NAME[inp.tier]} · ${planSummary(plan)}\nне шаблон: каждый подход и вес посчитаны именно под тебя\n\nчто внутри, ${pages} страниц:\n${lines.map((l) => `▪️ ${l}`).join('\n')}\n▪️ вопросы по ходу цикла можно задавать прямо сюда — отвечаю сам\n\nпервая тренировка: жим ${first.sets}×${first.reps} с ${kg(first.kg ?? 0)} кг\nориентир к концу цикла: ${kg(plan.goal[0])}–${kg(plan.goal[1])} кг${pctLine}\n\n${rub(o.priceRub)} ₽ (дешевле одной тренировки с тренером), ${payHint}`;
-  const rows: Markup['inline_keyboard'] = o.payUrl
-    ? [[{ text: `💳 Оплатить ${rub(o.priceRub)} ₽`, url: o.payUrl }], [{ text: '✅ Я оплатил — проверить', callback_data: 'p:check' }]]
+  const rows: Markup['inline_keyboard'] = payUrl
+    ? [[{ text: `💳 Оплатить ${rub(o.priceRub)} ₽`, url: payUrl }], [o.paymentId
+      ? { text: '✅ Я оплатил — проверить', callback_data: 'p:check' }
+      : { text: '✅ Я оплатил в Tribute', callback_data: 'p:tribute_paid' }]]
     : [[{ text: 'Хочу эту программу', callback_data: 'p:want' }]];
   rows.push([{ text: '❓ Задать вопрос', callback_data: 'p:ask' }, { text: '✏️ Изменить ответы', callback_data: 'p:edit' }]);
   if (bazaOwner(o.tgId)) rows.push([{ text: 'тест: собрать без оплаты', callback_data: 'p:free' }]);
@@ -578,6 +665,7 @@ export async function onWidgetQuery(q: { id: string; from: { id: number; first_n
   const a: WidgetAnswers | null = parseWidgetData(q.data ?? '');
   if (!a) { await reply({ e: 'проверь цифры и нажми ещё раз' }); return; }
   const o = await draftFor(String(q.from.id), q.from.first_name ?? null);
+  if (o.tributePaidAt) { await reply({ e: TRIBUTE_CONFIRMATION }); return; }
   const rest = sabbath();
   const updated = await prisma.bazaPlan.update({ where: { id: o.id }, data: {
     bw: a.bw, weight: a.weight, reps: a.reps, days: a.days, exp: a.exp, weak: a.weak, pain: a.pain, weeks: a.weeks, female: a.female,
@@ -599,6 +687,22 @@ export async function onWidgetQuery(q: { id: string; from: { id: number; first_n
 
 /** Команды владельца про программу. true — команда наша. */
 export async function onPlanOwner(chatId: number, text: string, messageId?: number): Promise<boolean> {
+  const tribute = /^\/set_plan_tribute(?:@\w+)?(?:\s+([\s\S]*))?$/.exec(text.trim());
+  if (tribute) {
+    const value = tribute[1] ?? '';
+    const links = value.split(/\s+/);
+    if (value === '-') {
+      await prisma.bazaSetting.deleteMany({ where: { key: TRIBUTE_KEY } });
+      await say(chatId, 'Новые ссылки Tribute отключены.');
+    } else if (links.length === 3 && links.every(isTributeUrl) && new Set(links).size === 3) {
+      const stored = links.join(' ');
+      await prisma.bazaSetting.upsert({ where: { key: TRIBUTE_KEY }, create: { key: TRIBUTE_KEY, value: stored }, update: { value: stored } });
+      await say(chatId, `${await planTributeStatus()}\nЮKassa в приоритете. Ждущим ссылку можно написать через /plan_notify.`);
+    } else {
+      await say(chatId, 'Укажи три разные HTTPS-ссылки Tribute по порядку: /set_plan_tribute новичок средний сильный. Отключить: /set_plan_tribute -');
+    }
+    return true;
+  }
   const k = /^\/kassa(?:@\w+)?\s+(\S+)\s+(\S+)/.exec(text);
   if (k?.[1] && k[2]) {
     if (messageId) await call('deleteMessage', { chat_id: chatId, message_id: messageId }).catch(() => undefined);
@@ -607,12 +711,12 @@ export async function onPlanOwner(chatId: number, text: string, messageId?: numb
     await prisma.bazaSetting.upsert({ where: { key: 'yk_shop_id' }, create: { key: 'yk_shop_id', value: k[1] }, update: { value: k[1] } });
     await prisma.bazaSetting.upsert({ where: { key: 'yk_secret' }, create: { key: 'yk_secret', value: k[2] }, update: { value: k[2] } });
     await say(chatId, 'ЮKassa подключена ✅ сообщение с ключом удалил\nв кабинете ЮKassa поставь адрес уведомлений: https://setlyfit.ru/api/billing/webhooks/yookassa, событие payment.succeeded');
-    const waiting = await prisma.bazaPlan.count({ where: { status: 'wait' } });
+    const waiting = await prisma.bazaPlan.count({ where: { status: 'wait', tributePaidAt: null, payUrl: null } });
     if (waiting) await say(chatId, `ждут оплату: ${waiting}. разослать им ссылку — /plan_notify`);
     return true;
   }
   if (/^\/plan_notify/.test(text)) {
-    const list = await prisma.bazaPlan.findMany({ where: { status: 'wait' }, take: 200 });
+    const list = await prisma.bazaPlan.findMany({ where: { status: 'wait', tributePaidAt: null, payUrl: null }, take: 200 });
     let n = 0;
     for (const o of list) {
       const r = await finish(o.tgId, o).catch(() => null);
@@ -623,10 +727,18 @@ export async function onPlanOwner(chatId: number, text: string, messageId?: numb
   }
   const g = /^\/give(?:@\w+)?\s+(\d+)/.exec(text);
   if (g?.[1]) {
-    const o = await prisma.bazaPlan.findFirst({ where: { tgId: g[1], status: { in: ['draft', 'pending', 'wait', 'paid'] } }, orderBy: { updatedAt: 'desc' } });
+    const o = await prisma.bazaPlan.findFirst({
+      where: { tgId: g[1], status: { in: ['draft', 'pending', 'wait', 'paid'] } },
+      orderBy: [{ tributePaidAt: { sort: 'desc', nulls: 'last' } }, { updatedAt: 'desc' }],
+    });
     if (!o || !planInput({ ...o, tier: o.tier ?? 'mid' })) { await say(chatId, 'у этого человека нет заполненной анкеты'); return true; }
     const tier = o.tier ?? benchTier({ bw: o.bw!, weight: o.weight!, reps: o.reps!, female: o.female });
-    await prisma.bazaPlan.update({ where: { id: o.id }, data: { tier, status: 'paid', paidAt: new Date(), gift: true } });
+    const moved = await prisma.bazaPlan.updateMany({
+      where: { id: o.id, status: { in: ['draft', 'pending', 'wait'] } },
+      data: { tier, status: 'paid', paidAt: new Date(), gift: !o.tributePaidAt },
+    });
+    if (!moved.count && o.status !== 'paid') return true;
+    if (o.tributePaidAt && sabbath()) { await say(chatId, 'Оплата подтверждена. Бот отправит PDF в воскресенье.'); return true; }
     const ok = await deliver(o.id);
     await say(chatId, ok ? 'отправил файл ✅' : 'не получилось собрать файл, подробности выше');
     return true;
@@ -643,11 +755,11 @@ export async function onPlanOwner(chatId: number, text: string, messageId?: numb
 
 /** Строки для /stats. */
 export async function planStats(): Promise<string> {
-  const [started, done, pending, wait, paid, sent, sum, paymentConfig, failedDeliveries, completedWithoutLink, recentPayments, giftSent] = await Promise.all([
+  const [started, done, pending, wait, paid, sent, sum, paymentConfig, failedDeliveries, completedWithoutLink, recentPayments, giftSent, tribute, tributeWait] = await Promise.all([
     prisma.bazaPlan.count(),
     prisma.bazaPlan.count({ where: { step: 'done' } }),
     prisma.bazaPlan.count({ where: { status: 'pending', AND: [{ payUrl: { not: null } }, { payUrl: { not: '' } }] } }),
-    prisma.bazaPlan.count({ where: { status: 'wait' } }),
+    prisma.bazaPlan.count({ where: { status: 'wait', tributePaidAt: null, payUrl: null } }),
     prisma.bazaPlan.count({ where: { status: 'paid', gift: false } }),
     prisma.bazaPlan.count({ where: { status: 'sent', gift: false } }),
     prisma.bazaPlan.aggregate({ where: { status: { in: ['paid', 'sent'] }, gift: false }, _sum: { priceRub: true } }),
@@ -665,6 +777,8 @@ export async function planStats(): Promise<string> {
       _sum: { priceRub: true },
     }),
     prisma.bazaPlan.count({ where: { status: 'sent', gift: true } }),
+    tributeLinks(),
+    prisma.bazaPlan.count({ where: { status: 'wait', tributePaidAt: { not: null } } }),
   ]);
   const completion = started ? (100 * done / started).toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + '%' : '—';
   return [
@@ -677,13 +791,15 @@ export async function planStats(): Promise<string> {
     ] : []),
     'Заполнили анкету, ссылки на оплату нет: ' + completedWithoutLink,
     'Нажали «Хочу эту программу» и ждут ссылку: ' + wait,
-    ...(wait && paymentConfig ? ['Чтобы попробовать отправить ссылки этим людям, используй /plan_notify.'] : []),
+    ...(wait && (paymentConfig || tribute) ? ['Чтобы попробовать отправить ссылки этим людям, используй /plan_notify.'] : []),
     'Ссылка на оплату создана, оплата пока не подтверждена: ' + pending,
     'За всё время: открыли анкету ' + started + ', заполнили ' + done + ' (' + completion + ' от открытых анкет).',
     'Подтверждённые оплаты: ' + (paid + sent) + ' на ' + rub(sum._sum.priceRub) + ' ₽. Из них бот отправил PDF по ' + sent + ' заказам.',
     'За последние 7 дней: ' + recentPayments._count._all + ' подтверждённых оплат на ' + rub(recentPayments._sum.priceRub) + ' ₽.',
     'Выдано PDF без оплаты: ' + giftSent,
-    'ЮKassa: ' + (paymentConfig ? 'ключи заданы' : '⚠️ ключи отсутствуют, бот не может создать ссылку на оплату (/kassa shopId ключ)'),
+    'ЮKassa: ' + (paymentConfig ? 'ключи заданы' : 'ключи отсутствуют (/kassa shopId ключ)'),
+    tributeStatus(tribute),
+    'Сообщили об оплате Tribute, ждут проверки: ' + tributeWait,
   ].join('\n');
 }
 
@@ -716,6 +832,7 @@ async function runNudges(now: Date): Promise<number> {
     await prisma.bazaPlan.update({ where: { id: o.id }, data: { remindedAt: now, paymentId: null, payUrl: null, status: 'draft' } });
     const lead = await prisma.bazaLead.findUnique({ where: { tgId: o.tgId } });
     if (lead?.blockedAt || lead?.stoppedAt) continue;
+    if (lead) await prisma.bazaLead.update({ where: { id: lead.id }, data: { planOfferAt: now } });
     await say(o.tgId, 'вчера ты почти забрал свою систему жима 🙂 старая ссылка на оплату могла сгореть, вот новая\nесли что-то смущает или есть вопрос, просто напиши сюда, отвечу сам').catch(() => undefined);
     if (await finish(o.tgId, { ...o, remindedAt: now, paymentId: null, payUrl: null, status: 'draft' }).catch(() => null)) sent++;
   }
