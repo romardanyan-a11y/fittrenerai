@@ -107,6 +107,31 @@ async function botUser(): Promise<string> {
   return botName;
 }
 
+class KassaPaymentHttpError extends Error {
+  constructor(readonly status: number) {
+    super(`YOOKASSA_${status}`);
+  }
+}
+
+// Не повторяем одну и ту же тревогу по каждому заказу или в массовой рассылке.
+const PLAN_PAYMENT_ALERT_INTERVAL_MS = 60 * 60_000;
+const lastPlanPaymentAlert = new Map<string, number>();
+function notifyPlanPaymentFailure(error: unknown, hasTribute: boolean) {
+  const status = error instanceof KassaPaymentHttpError ? error.status : null;
+  const authRejected = status === 401 || status === 403;
+  const reason = authRejected ? 'проверь ID магазина и секретный ключ'
+    : status === null ? 'ошибка запроса или ответа от платёжной системы'
+    : `HTTP ${status}`;
+  console.warn('baza plan payment creation failed', { status, hasTribute });
+  const key = `${hasTribute}:${authRejected ? 'auth' : 'other'}`;
+  const now = Date.now();
+  const last = lastPlanPaymentAlert.get(key);
+  if (last !== undefined && now - last < PLAN_PAYMENT_ALERT_INTERVAL_MS) return;
+  lastPlanPaymentAlert.set(key, now);
+  const fallback = hasTribute ? 'Резервная оплата через Tribute доступна.' : 'Для этого тарифа резервной ссылки Tribute нет.';
+  void tellRoma(`⚠️ ЮKassa не создаёт платежи по «Системе жима»: ${reason}. ${fallback}`);
+}
+
 async function createPayment(order: PlanRow): Promise<{ id: string; url: string } | null> {
   const k = await kassa();
   if (!k || !order.priceRub) return null;
@@ -122,7 +147,10 @@ async function createPayment(order: PlanRow): Promise<{ id: string; url: string 
     }),
     signal: AbortSignal.timeout(12_000),
   });
-  if (!res.ok) throw new Error(`YOOKASSA_${res.status} ${(await res.text()).slice(0, 200)}`);
+  if (!res.ok) {
+    await res.body?.cancel().catch(() => undefined);
+    throw new KassaPaymentHttpError(res.status);
+  }
   const p = (await res.json()) as { id: string; confirmation?: { confirmation_url?: string } };
   const url = p.confirmation?.confirmation_url;
   if (!p.id || !url?.startsWith('https://')) throw new Error('ЮKassa не вернула ссылку на оплату');
@@ -621,8 +649,13 @@ async function finish(chatId: number | string, o: PlanRow, paymentOnly = false):
   }
   let tributeUrl: string | undefined;
   if (!order.paymentId || !order.payUrl) {
-    const pay = await createPayment(order).catch((e: unknown) => { void tellRoma(`⚠️ ЮKassa не создала платёж по «Системе жима» (Telegram ID ${order.tgId}): ${String(e).slice(0, 240)}`); return null; });
+    const payment = await createPayment(order).then(
+      (pay) => ({ pay, failure: null }),
+      (error: unknown) => ({ pay: null, failure: { error } }),
+    );
+    const { pay, failure } = payment;
     tributeUrl = !pay && price === PLAN_PRICE[tier] ? (await tributeLinks())?.[tier] : undefined;
+    if (failure) notifyPlanPaymentFailure(failure.error, Boolean(tributeUrl));
     if (pay || tributeUrl) {
       const moved = await prisma.bazaPlan.updateMany({
         where: { id: order.id, status: { in: ['draft', 'pending', 'wait'] }, paymentId: order.paymentId, tributePaidAt: null },
