@@ -177,7 +177,10 @@ try {
   // 6 — Анкета кнопками в чате с нуля (пол → цифры → дни ...), сильный уровень
   widgetsWork = false;
   await text(U2, '/plan');
-  check('новый /plan — сначала вопрос «кто ты?»', await until(() => /кто ты\?/.test(lastText(U2)), 5_000), lastText(U2));
+  check('новый /plan — сначала вопрос «кто ты?»', await until(
+    () => /кто ты\?/.test(String(sent('sendMessage', U2)[0]?.body.text)),
+    5_000,
+  ), sent('sendMessage', U2)[0]?.body.text);
   await tap(U2, 'p:psex:m');
   check('после пола — вопрос про вес и жим', /вес тела и лучший жим/.test(lastText(U2)), lastText(U2));
   await text(U2, 'вешу 75 жму 120');
@@ -244,6 +247,7 @@ try {
   await runBazaChain(wed);
   const offers = sent('sendMessage', OWNER).filter((x) => /как тебе файл/.test(String(x.body.text)));
   check('предложение ушло один раз, с ценой уровня', offers.length === 1 && /690 ₽/.test(String(offers[0]?.body.text)), offers.map((x) => x.body.text));
+  check('в предложении на второй день есть настроенный кейс', /Кейс из тестовых данных/.test(String(offers[0]?.body.text)));
   // 8б — дожим: 2-е письмо (картинка первой недели) через 4 дня, 3-е через 7, потом тишина
   await prisma.bazaLead.update({ where: { tgId: String(OWNER) }, data: { benchInput: '70:60:5' } });
   const d4 = new Date('2026-11-20T10:00:00Z'); // пятница, 13:00 по Москве — до заката
