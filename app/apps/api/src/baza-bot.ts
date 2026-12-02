@@ -271,7 +271,7 @@ async function sendPdf(chatId: string | number) {
 
 interface TgUser { id: number; first_name?: string; username?: string }
 interface Update {
-  message?: { message_id?: number; chat?: { id: number }; from?: TgUser; text?: string; caption?: string; document?: { file_id: string; file_name?: string } };
+  message?: { message_id?: number; chat?: { id: number }; from?: TgUser; text?: string; caption?: string; document?: { file_id: string; file_name?: string }; video_note?: { file_id: string } };
   callback_query?: { id: string; from: TgUser; data?: string; message?: { message_id: number; chat: { id: number }; reply_markup?: { inline_keyboard: Array<Array<{ url?: string }>> } } };
   my_chat_member?: { from: TgUser; new_chat_member?: { status?: string } };
   /** HTML-виджет «Система жима» прислал ответы (Bot API 10.4) */
@@ -327,9 +327,9 @@ async function ensureLead(from: TgUser, source = 'direct') {
 }
 
 async function showMenu(chatId: number) {
-  await say(chatId, 'Что хочешь сделать?', { inline_keyboard: [
+  await say(chatId, 'Что тебе сейчас нужно?\n\n🏋️ «Система жима»: поднять жим. Получишь план с твоими рабочими весами в кг.\n📖 «РОСТ»: тренироваться на всё тело. В книге 8 готовых программ и объяснение, как прогрессировать.\n🤝 Личное ведение: я слежу за твоим прогрессом и корректирую план по ходу.', { inline_keyboard: [
     [{ text: '🏋️ Узнать мой уровень в жиме', callback_data: 'b:calculator' }],
-    [{ text: '📋 Программа жима под меня', callback_data: 'b:plan' }],
+    [{ text: '📋 «Система жима» · мой план в кг', callback_data: 'b:plan' }],
     [{ text: '📘 Скачать «БАЗУ»', callback_data: 'b:pdf' }],
     [{ text: '📖 Книга «РОСТ»', callback_data: 'b:openbook' }],
     [{ text: '🤝 Личное ведение', callback_data: 'b:coach' }],
@@ -497,6 +497,34 @@ async function onText(chatId: number, from: TgUser, text: string) {
 /** Команды Ромы в чате с этим ботом. */
 async function onOwner(chatId: number, msg: NonNullable<Update['message']>): Promise<boolean> {
   if (msg.text && await onPlanOwner(chatId, msg.text, msg.message_id)) return true;
+  if (msg.video_note) {
+    const key = 'plan_video_note';
+    const value = msg.video_note.file_id;
+    await prisma.bazaSetting.upsert({ where: { key }, create: { key, value }, update: { value } });
+    await say(chatId, 'Кружок сохранён ✅ Будет идти перед оплатой «Системы жима». Убрать: /clear_plan_video');
+    return true;
+  }
+  if (/^\/clear_plan_video(?:@\w+)?$/.test(msg.text?.trim() ?? '')) {
+    await prisma.bazaSetting.deleteMany({ where: { key: 'plan_video_note' } });
+    await say(chatId, 'Кружок убран.');
+    return true;
+  }
+  const reviews = /^\/set_plan_reviews(?:@\w+)?(?:\s+([\s\S]*))?$/.exec(msg.text?.trim() ?? '');
+  if (reviews) {
+    const key = 'plan_reviews';
+    const rows = (reviews[1] ?? '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    if (rows.length === 1 && rows[0] === '-') {
+      await prisma.bazaSetting.deleteMany({ where: { key } });
+      await say(chatId, 'Кейсы убраны.');
+    } else if (rows.length >= 1 && rows.length <= 3 && rows.every((line) => line.length <= 160)) {
+      const value = rows.join('\n');
+      await prisma.bazaSetting.upsert({ where: { key }, create: { key, value }, update: { value } });
+      await say(chatId, `Сохранил кейсы: ${rows.length}. Они появятся перед оплатой и в напоминании на второй день.`);
+    } else {
+      await say(chatId, 'После /set_plan_reviews добавь до 3 реальных кейсов, каждый на новой строке и до 160 символов. Убрать: /set_plan_reviews -');
+    }
+    return true;
+  }
   if (msg.document) {
     // подпись «новичок» / «средний» / «сильный» — файл по уровню жима; без подписи — файл БАЗЫ
     const cap = (msg.caption ?? '').toLowerCase();
@@ -632,7 +660,7 @@ async function onOwner(chatId: number, msg: NonNullable<Update['message']>): Pro
   }
   if (/^\/help/.test(text)) {
     const tribute = await planTributeStatus();
-    await say(chatId, `команды:\n/stats — оплаты, файлы, заявки и аудитория\n/check_files — проверить отправку четырёх бесплатных PDF\n/msg id текст — написать человеку от бота\n/set_book ссылка — оплата книги (Tribute)\n/set_price 20 000 — цена ведения\n/set_bonus текст — бонус к книге на 72 часа (/set_bonus - выключить)\nпришли PDF документом — он станет файлом БАЗЫ\n\nСистема жима:\n/kassa shopId ключ — подключить ЮKassa (сообщение удалю)\n/give id — выдать программу без оплаты (перевод, подарок)\n/set_plan_price 690 990 1490 — цены по уровням\n/set_plan_tribute ссылка1 ссылка2 ссылка3 — ссылки Tribute по уровням (/set_plan_tribute - выключить)\n/plan_notify — отправить ссылки тем, кто их ждёт\n/plan_notify all — также тем, кто заполнил анкету и ещё не получил ссылку\n/plan — пройти анкету самому, в конце будет кнопка собрать без оплаты\n${tribute}`);
+    await say(chatId, `команды:\n/stats — оплаты, файлы, заявки и аудитория\n/check_files — проверить отправку четырёх бесплатных PDF\n/msg id текст — написать человеку от бота\n/set_book ссылка — оплата книги (Tribute)\n/set_price 20 000 — цена ведения\n/set_bonus текст — бонус к книге на 72 часа (/set_bonus - выключить)\nпришли PDF документом — он станет файлом БАЗЫ\n\nСистема жима:\n/kassa shopId ключ — подключить ЮKassa (сообщение удалю)\n/give id — выдать программу без оплаты (перевод, подарок)\n/set_plan_price 690 990 1490 — цены по уровням\n/set_plan_tribute ссылка1 ссылка2 ссылка3 — ссылки Tribute по уровням (/set_plan_tribute - выключить)\n/plan_notify — отправить ссылки тем, кто их ждёт\n/plan_notify all — также тем, кто заполнил анкету и ещё не получил ссылку\nПришли видеокружок — покажу перед оплатой. Убрать: /clear_plan_video\n/set_plan_reviews — добавь до 3 кейсов отдельными строками. Убрать: /set_plan_reviews -\n/plan — пройти анкету самому, в конце будет кнопка собрать без оплаты\n${tribute}`);
     return true;
   }
   return false;
