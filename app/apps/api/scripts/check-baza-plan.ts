@@ -73,7 +73,7 @@ const ids = [U1, U2, U3, U4, U5, OWNER, 900000106, U7].map(String);
 async function clean() {
   await prisma.bazaPlan.deleteMany({ where: { tgId: { in: ids } } });
   await prisma.bazaLead.deleteMany({ where: { tgId: { in: ids } } });
-  await prisma.bazaSetting.deleteMany({ where: { key: { in: ['plan_video_note', 'plan_reviews'] } } });
+  await prisma.bazaSetting.deleteMany({ where: { key: { in: ['plan_video_note', 'plan_reviews', 'plan_tribute'] } } });
 }
 await clean();
 
@@ -224,16 +224,22 @@ try {
   const ok3 = await until(async () => (await prisma.bazaPlan.findFirstOrThrow({ where: { tgId: String(U3) } })).status === 'sent');
   check('/give выдаёт файл без оплаты', ok3 && sent('sendDocument', U3).length === 1);
 
-  const tribute = await prisma.bazaPlan.create({
-    data: { tgId: String(U7), step: 'done', priceRub: 690, payUrl: 'https://tribute.tg/test' },
-  });
   setPlanClockForCheck(() => checkoutAt);
+  process.env.YOOKASSA_SHOP_ID = 'shop'; process.env.YOOKASSA_SECRET_KEY = 'secret';
+  await text(OWNER, '/set_plan_tribute https://tribute.tg/test-low https://tribute.tg/test-mid https://tribute.tg/test-high');
+  const ykBeforeTribute = yk.size;
+  await send({ widget_query: { id: 'wq7', from: { id: U7, first_name: 'Тест' }, chat: { id: U7, type: 'private' }, message_id: 81, data: 'p:70:60:8:2:a:u:n:0' } }, 800);
+  await until(() => /p:checkout:/.test(JSON.stringify(sent('sendMessage', U7).at(-1)?.body.reply_markup ?? {})), 60_000);
+  const tribute = await prisma.bazaPlan.findFirstOrThrow({ where: { tgId: String(U7) }, orderBy: { updatedAt: 'desc' } });
+  check('Tribute в приоритете даже при настроенной ЮKassa', tribute.payUrl === 'https://tribute.tg/test-low' && !tribute.paymentId && yk.size === ykBeforeTribute);
   await tap(U7, `p:checkout:${tribute.id}`);
   check('ссылка Tribute доступна из новой кнопки', JSON.stringify(sent('sendMessage', U7).at(-1)?.body.reply_markup).includes(tribute.payUrl!));
   await tap(U7, `p:tribute_paid:${tribute.id}`);
   await runBazaChain(reminderAt);
   check('после заявления об оплате Tribute напоминание не приходит', /Проверю оплату/.test(lastText(U7)) &&
     !sent('sendMessage', U7).some((x) => /Если с оплатой что-то не вышло/.test(String(x.body.text))));
+  await text(OWNER, '/set_plan_tribute -');
+  delete process.env.YOOKASSA_SHOP_ID; delete process.env.YOOKASSA_SECRET_KEY;
   setPlanClockForCheck(() => new Date());
 
   // 8 — предложение через 2 дня, один раз, не в субботу

@@ -15,7 +15,7 @@ import { bazaCall as call, bazaOwner, bazaSay as say, bazaTellRoma as tellRoma, 
  * платежи с metadata.kind = baza_plan), кнопка «Проверить оплату», час в /cron/tick.
  *
  * Ключи ЮKassa: YOOKASSA_SHOP_ID / YOOKASSA_SECRET_KEY в .env, иначе команда Ромы в чате с ботом
- * «/kassa <shopId> <секретный ключ>» (сообщение с ключом бот удаляет). Если ЮKassa не дала ссылку, бот предлагает Tribute или собирает заявки.
+ * «/kassa <shopId> <секретный ключ>» (сообщение с ключом бот удаляет). Tribute в приоритете для стандартных цен; ЮKassa — резерв.
  */
 
 export const PLAN_PRICE: Record<BenchTier, number> = { low: 690, mid: 990, high: 1490 };
@@ -621,8 +621,8 @@ async function finish(chatId: number | string, o: PlanRow, paymentOnly = false):
   }
   let tributeUrl: string | undefined;
   if (!order.paymentId || !order.payUrl) {
-    const pay = await createPayment(order).catch((e: unknown) => { void tellRoma(`⚠️ ЮKassa не создала платёж по «Системе жима» (Telegram ID ${order.tgId}): ${String(e).slice(0, 240)}`); return null; });
-    tributeUrl = !pay && price === PLAN_PRICE[tier] ? (await tributeLinks())?.[tier] : undefined;
+    tributeUrl = price === PLAN_PRICE[tier] ? (await tributeLinks())?.[tier] : undefined;
+    const pay = tributeUrl ? null : await createPayment(order).catch((e: unknown) => { void tellRoma(`⚠️ ЮKassa не создала платёж по «Системе жима» (Telegram ID ${order.tgId}): ${String(e).slice(0, 240)}`); return null; });
     if (pay || tributeUrl) {
       const moved = await prisma.bazaPlan.updateMany({
         where: { id: order.id, status: { in: ['draft', 'pending', 'wait'] }, paymentId: order.paymentId, tributePaidAt: null },
@@ -820,7 +820,7 @@ export async function onPlanOwner(chatId: number, text: string, messageId?: numb
     } else if (links.length === 3 && links.every(isTributeUrl) && new Set(links).size === 3) {
       const stored = links.join(' ');
       await prisma.bazaSetting.upsert({ where: { key: TRIBUTE_KEY }, create: { key: TRIBUTE_KEY, value: stored }, update: { value: stored } });
-      await say(chatId, `${await planTributeStatus()}\nЮKassa в приоритете. Ждущим ссылку можно написать через /plan_notify.`);
+      await say(chatId, `${await planTributeStatus()}\nTribute в приоритете для стандартных цен; ЮKassa — резерв. Ждущим ссылку можно написать через /plan_notify.`);
     } else {
       await say(chatId, 'Укажи три разные HTTPS-ссылки Tribute по порядку: /set_plan_tribute новичок средний сильный. Отключить: /set_plan_tribute -');
     }
