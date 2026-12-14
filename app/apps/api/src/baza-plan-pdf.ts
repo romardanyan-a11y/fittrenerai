@@ -160,12 +160,16 @@ p{font-size:17px;line-height:1.38;margin-bottom:12px;letter-spacing:-.01em}p b{f
 .log{width:100%;border-collapse:collapse}.log th{font-size:12px;font-weight:700;text-align:left;padding:0 0 6px 8px;border-bottom:3px solid ${INK}}.log td{height:44px;border-bottom:1.5px solid ${INK};border-left:1.5px solid ${INK};padding-left:8px;font-weight:800;font-size:16px}.log td:first-child{border-left:0;padding-left:0;font-weight:700;font-size:14px;width:170px}
 .nx{border-top:3px solid ${INK}}.nx div{border-bottom:1.5px solid ${INK};padding:9px 0}.nx b{font-weight:900;font-size:21px;letter-spacing:-.03em;display:block}.nx span{font-size:14px;line-height:1.36;display:block;margin-top:2px}
 .sign{font-size:15px;margin-top:14px;border-left:6px solid ${B};padding-left:14px}
+.up{color:inherit;text-decoration:none;text-align:right}
+.toc{border-top:3px solid ${INK}}.toc a.tr{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1.5px solid ${INK};padding:8px 0;color:inherit;text-decoration:none}.toc b{font-weight:900;font-size:19px;letter-spacing:-.025em}.toc span{font-weight:900;font-size:19px;color:${B};letter-spacing:-.02em}
+.wks{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:0 0 14px}.wks a{display:block;background:${INK};color:${P};text-decoration:none;padding:6px 7px 7px;min-height:52px}.wks a.o{background:${B};color:#fff}.wks a.g{background:${G};color:${INK}}.wks b{display:block;font-weight:900;font-size:22px;letter-spacing:-.04em;line-height:1}.wks span{display:block;font-size:10.5px;font-weight:700;margin-top:3px;line-height:1.1;opacity:.85}
 .pr div{display:grid;grid-template-columns:150px 1fr;align-items:baseline;border-top:1.5px solid ${INK};padding:9px 0}.pr div:last-child{border-bottom:1.5px solid ${INK}}.pr span{font-size:13px;font-weight:700}.pr b{font-weight:900;font-size:30px;letter-spacing:-.04em}`;
 }
 
 /* ------------------------------ страницы ------------------------------ */
 
-interface PageSpec { body: string; sec?: string; blue?: boolean; bare?: boolean; cls?: string }
+/** toc — строка в оглавлении (ссылка на эту страницу); pv — страница идёт в превью до оплаты. */
+interface PageSpec { body: string; sec?: string; blue?: boolean; bare?: boolean; cls?: string; toc?: string; pv?: boolean }
 
 const WEAK_NAME = { bottom: 'у груди', middle: 'в середине', top: 'вверху', unknown: 'пока не ясно' } as const;
 const PAIN_NAME = { none: 'нет', shoulder: 'плечо', elbow: 'локоть', wrist: 'кисть' } as const;
@@ -243,6 +247,25 @@ function painPage(p: BenchPlan): PageSpec | null {
   };
 }
 
+/** Оглавление: разделы и сетка недель, всё — ссылки на страницы. wk0 — номер страницы первой недели после вставки оглавления. */
+function tocPage(pages: PageSpec[], wk0: number, weeks: BenchWeek[]): PageSpec {
+  const n = (i: number) => i + 2; // +1 за счёт счёта с единицы, +1 за само оглавление
+  const row = (t: string, pg: number) => `<a class="tr" href="#p${pg}"><b>${esc(t)}</b><span>${String(pg).padStart(2, '0')}</span></a>`;
+  const rows = pages.map((pg, i) => ({ pg, i })).filter(({ pg }) => pg.toc);
+  const before = rows.filter(({ i }) => i < wk0 - 1).map(({ pg, i }) => row(pg.toc!, n(i))).join('');
+  const after = rows.filter(({ i }) => i >= wk0 - 1).map(({ pg, i }) => row(pg.toc!, n(i))).join('');
+  const grid = weeks.map((wk, k) => `<a class="wk${wk.kind === 'test' || wk.kind === 'peak' ? ' o' : wk.kind === 'deload' ? ' g' : ''}" href="#p${wk0 + k + 1}"><b>${wk.n}</b><span>${wk.kind === 'test' ? 'проверка' : esc(wk.phase)}</span></a>`).join('');
+  return {
+    sec: 'оглавление',
+    body: `<span class="lab">нажми на строку — откроется страница</span><h2>оглавление.</h2>
+      <div class="toc">${before}</div>
+      <span class="lab" style="margin-top:14px">недели программы</span>
+      <div class="wks">${grid}</div>
+      <div class="toc">${after}</div>
+      <p class="cap">Вверху каждой страницы есть «↑ оглавление» — оно вернёт сюда.</p>`,
+  };
+}
+
 export function planHtml(p: BenchPlan, name: string, preview = false): string {
   const inp = p.input;
   const who = esc(name.trim().slice(0, 40) || 'тебя');
@@ -252,7 +275,7 @@ export function planHtml(p: BenchPlan, name: string, preview = false): string {
   const pages: PageSpec[] = [];
 
   // 1 · обложка
-  pages.push({ bare: true, body: `<div class="cv">
+  pages.push({ bare: true, pv: true, body: `<div class="cv">
     <div class="cvh"><span>персональная программа<br><b>для: ${who}</b></span><span>${esc(p.kind)}, ${weeksN} недель<br>${inp.days} жимовых дня в неделю</span><span>Рома<br>жим 205 без химии</span></div>
     <h1 class="c1">система</h1>
     <div class="big" style="font-size:${kg(p.goal[1]).length <= 3 ? 230 : kg(p.goal[1]).length === 4 ? 180 : 150}px">${kg(p.goal[1])}<i>кг</i></div>
@@ -262,7 +285,7 @@ export function planHtml(p: BenchPlan, name: string, preview = false): string {
   </div>` });
 
   // 2 · твои данные
-  pages.push({ sec: 'твои данные', body: `<span class="lab">что ты рассказал</span><h2>твои цифры.</h2>
+  pages.push({ sec: 'твои данные', toc: 'Твои цифры', pv: true, body: `<span class="lab">что ты рассказал</span><h2>твои цифры.</h2>
     <div class="nums">
       <div><b>${kg(inp.bw)}<small> кг</small></b><span>вес тела</span></div>
       <div><b>${kg(inp.weight)}<small>×${inp.reps}</small></b><span>жим сейчас</span></div>
@@ -275,7 +298,7 @@ export function planHtml(p: BenchPlan, name: string, preview = false): string {
     ${steps(p.reasons.slice(0, 4).map((r) => { const [a, ...b] = r.split('. '); return [`${a!.replace(/\.$/, '')}.`, b.join('. ')]; }))}` });
 
   // 3 · как пользоваться
-  pages.push({ sec: 'как пользоваться', body: `${img('r1', 300, `margin:0 -${M}px 18px`)}<span class="lab">как пользоваться</span><h2>пять правил.</h2>
+  pages.push({ sec: 'как пользоваться', toc: 'Как пользоваться', body: `${img('r1', 300, `margin:0 -${M}px 18px`)}<span class="lab">как пользоваться</span><h2>пять правил.</h2>
     ${steps([
       ['Веса — уже твои', 'Округлены вниз до 2,5 кг. Не прибавляй сверх плана, даже если идёт легко.'],
       ['Запас 1–2 повтора', 'В каждом подходе мог бы сделать ещё один-два. Отказ не нужен.'],
@@ -285,25 +308,27 @@ export function planHtml(p: BenchPlan, name: string, preview = false): string {
     ])}` });
 
   // 4 · обзор
-  pages.push({ sec: 'обзор', body: `<span class="lab">${esc(p.kind)} программа · ${weeksN} недель</span><h2>${esc(p.title.toLowerCase())}.</h2>${overview(p.weeks)}
+  pages.push({ sec: 'обзор', toc: 'Обзор цикла', body: `<span class="lab">${esc(p.kind)} программа · ${weeksN} недель</span><h2>${esc(p.title.toLowerCase())}.</h2>${overview(p.weeks)}
     <p class="cap">Синее — пик и проверка, серое — разгрузка. Тяжесть растёт не каждую неделю, и это нормально: разгрузка нужна, чтобы сила проявилась.</p>
     ${note('Главное правило цикла', 'Не меняй программу на середине. Даже если кажется, что легко. Выводы — после проверки.', true)}` });
 
   // недели
+  const wk0 = pages.length;
   for (const wk of p.weeks) pages.push(wk.kind === 'test' ? testPage(p) : weekPage(p, wk));
+  pages[wk0]!.pv = true;
 
   // слабая точка, техника, боль
-  pages.push(weakPage(p));
-  pages.push({ sec: 'техника', body: `<span class="lab">техника · вид сбоку</span><h2>как должно быть.</h2>${SIDE}<span class="lab">вид спереди, гриф на груди</span>${GRIP}` });
+  pages.push({ ...weakPage(p), toc: 'Слабая точка' });
+  pages.push({ sec: 'техника', toc: 'Техника', body: `<span class="lab">техника · вид сбоку</span><h2>как должно быть.</h2>${SIDE}<span class="lab">вид спереди, гриф на груди</span>${GRIP}` });
   pages.push({ sec: 'техника', body: `<span class="lab">сетап · перед каждым подходом</span><h2>шесть шагов.</h2>
     <ol class="six">${[['Глаза под грифом', 'лёг так, чтобы гриф был над глазами'], ['Хват', 'мизинцы и указательные — на одних и тех же отметках'], ['Лопатки', 'свёл и опустил, будто убираешь в задние карманы'], ['Стопы', 'позади коленей, вся стопа давит в пол'], ['Дуга', 'грудь вверх к грифу, таз касается скамьи'], ['Вдох и снятие', 'вдох в живот, снял на прямые руки, пауза секунда']].map(([t, d], k) => `<li><i>${k + 1}</i><div><b>${t}</b><span>${d}</span></div></li>`).join('')}</ol>
     ${img('grip', 220, 'margin-top:16px')}` });
   const pain = painPage(p);
-  if (pain) pages.push(pain);
+  if (pain) pages.push({ ...pain, toc: 'Если болит' });
 
   // восстановление
   const pr = [Math.round(inp.bw * 1.6), Math.round(inp.bw * 2.2)];
-  pages.push({ sec: 'восстановление', body: `${img('food', 200, 'margin-bottom:16px')}<span class="lab">еда и сон под твой вес</span><h2>топливо.</h2>
+  pages.push({ sec: 'восстановление', toc: 'Еда и сон', body: `${img('food', 200, 'margin-bottom:16px')}<span class="lab">еда и сон под твой вес</span><h2>топливо.</h2>
     <div class="pr">
       <div><span>белок в день</span><b>${pr[0]}–${pr[1]} г</b></div>
       <div><span>калории</span><b style="font-size:20px">+200–300 ккал, если вес стоит</b></div>
@@ -311,12 +336,12 @@ export function planHtml(p: BenchPlan, name: string, preview = false): string {
       <div><span>сон</span><b>7–9 ч</b></div>
     </div>
     <p class="cap">Худеешь — рекорды отложи: на дефиците жим держат, а не растят. Креатин моногидрат каждый день; есть болезни почек или другие хронические — сначала врач.</p>` });
-  pages.push({ sec: 'восстановление', body: `<span class="lab">когда отдыхать не по плану</span><h2>сигналы<br>разгрузки.</h2>
+  pages.push({ sec: 'восстановление', toc: 'Сигналы разгрузки', body: `<span class="lab">когда отдыхать не по плану</span><h2>сигналы<br>разгрузки.</h2>
     <ul class="chk">${['Три ночи подряд меньше 6 часов сна', 'Разминочный вес кажется тяжёлым', 'Вес на тройках упал две тренировки подряд', 'Ноют локти или плечо больше недели', 'Не хочется в зал третью тренировку подряд'].map((t, k) => `<li><i>${k + 1}</i>${t}</li>`).join('')}</ul>
     ${note('Два пункта и больше', 'Сделай неделю как разгрузочную из программы, потом продолжай с того места, где остановился.', true)}` });
 
   // журнал
-  pages.push({ sec: 'журнал', body: `<span class="lab">журнал цикла</span><h2>до и после.</h2>
+  pages.push({ sec: 'журнал', toc: 'Журнал до и после', body: `<span class="lab">журнал цикла</span><h2>до и после.</h2>
     <table class="log"><tr><th></th><th>до</th><th>после</th></tr>
       <tr><td>Жим, максимум</td><td>${kg(p.e1rm)}</td><td></td></tr>
       <tr><td>Жим, ${inp.reps > 1 ? `на ${inp.reps}` : 'на 1'}</td><td>${kg(inp.weight)}</td><td></td></tr>
@@ -328,19 +353,23 @@ export function planHtml(p: BenchPlan, name: string, preview = false): string {
     <p class="cap">Пиши каждый подход: вес × повторы и запас. Проще всего в Setly — приложение само подскажет, когда прибавлять.</p>` });
 
   // дальше
-  pages.push({ sec: 'дальше', body: `${img('r2', 340, `margin:0 -${M}px 20px`)}<span class="lab">после проверки</span><h2>что дальше.</h2>
+  pages.push({ sec: 'дальше', toc: 'Что дальше', body: `${img('r2', 340, `margin:0 -${M}px 20px`)}<span class="lab">после проверки</span><h2>что дальше.</h2>
     <div class="nx">
       <div><b>Новый максимум — в бот</b><span>Напиши @roma_baza_bot новый вес и жим — посчитаю следующий цикл.</span></div>
       <div><b>Личное ведение</b><span>Хочешь, чтобы я вёл тебя сам: программа под тебя, разбор техники по видео. Напиши боту «ведение».</span></div>
     </div>
     <p class="sign">Сила — это терпение, которое записали в журнал. <b>Рома</b></p>` });
 
+  // оглавление второй страницей: каждая строка — ссылка (Chromium делает из #якорей переходы внутри PDF)
+  pages.splice(1, 0, tocPage(pages, wk0 + 1, p.weeks));
+
   const total = pages.length;
   const html = pages.map((pg, i) => {
     const cls = ['pg', pg.blue && 'blue', pg.cls].filter(Boolean).join(' ');
-    const head = pg.bare ? '' : `<header><span>система жима.</span><span>${esc(pg.sec ?? '')}</span><span>${String(i + 1).padStart(2, '0')}/${total}</span></header>`;
-    return `<section class="${cls}">${head}<div class="${pg.bare ? 'full' : 'in'}">${pg.body}</div></section>`;
-  }).filter((_, i) => !preview || i === 0 || i === 1 || i === 4).join('');
+    const num = `${String(i + 1).padStart(2, '0')}/${total}`;
+    const head = pg.bare ? '' : `<header><span>система жима.</span><span>${esc(pg.sec ?? '')}</span>${i === 1 ? `<span>${num}</span>` : `<a class="up" href="#toc">↑ оглавление · ${num}</a>`}</header>`;
+    return `<section class="${cls}" id="${i === 1 ? 'toc' : `p${i + 1}`}">${head}<div class="${pg.bare ? 'full' : 'in'}">${pg.body}</div></section>`;
+  }).filter((_, i) => !preview || pages[i]!.pv).join('');
   return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><style>${css()}</style></head><body>${html}</body></html>`;
 }
 
