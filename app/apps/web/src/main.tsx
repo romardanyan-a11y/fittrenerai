@@ -20,16 +20,52 @@ import { errorText } from './lib/errors.js';
 import { installErrorReporting, reportError } from './lib/errorReport.js';
 import { APP_NAME } from '@fit/shared';
 
+const CHUNK_RELOAD_KEY = 'setly:chunk-reload';
+function isChunkLoadError(err: unknown): boolean {
+  const msg = String((err as { message?: unknown })?.message ?? err ?? '');
+  return /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|is not a valid JavaScript MIME type/i.test(msg);
+}
+function tryChunkReload(err?: unknown): boolean {
+  if (err !== undefined && !isChunkLoadError(err)) return false;
+  try {
+    const prev = Number(sessionStorage.getItem(CHUNK_RELOAD_KEY) || 0);
+    if (Date.now() - prev < 30_000) return false;
+    sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()));
+    window.location.reload();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Last-resort error boundary. Uses INLINE hex colours (not CSS vars) so a message
  * shows even if the stylesheet failed to load — a blank white screen must never happen.
  */
-class RootErrorBoundary extends React.Component<{ children: React.ReactNode }, { err: Error | null }> {
-  state = { err: null as Error | null };
+class RootErrorBoundary extends React.Component<{ children: React.ReactNode }, { err: Error | null; reloading?: boolean }> {
+  state = { err: null as Error | null, reloading: false };
   static getDerivedStateFromError(err: Error) { return { err }; }
   // упавший экран — ровно то, о чём мы должны узнать раньше, чем напишет пользователь
-  componentDidCatch(err: Error, info: React.ErrorInfo) { reportError('react', err, info.componentStack); }
+  componentDidCatch(err: Error, info: React.ErrorInfo) {
+    // После выкладки старый index.html может запросить удалённый хешированный чанк:
+    // мягко обновляем страницу один раз, не пугая пользователя экраном ошибки.
+    if (tryChunkReload(err)) {
+      this.setState({ reloading: true });
+      return;
+    }
+    reportError('react', err, info.componentStack);
+  }
   render() {
+    if (this.state.reloading) {
+      return (
+        <div style={{ minHeight: '100vh', background: 'var(--bg, #f1f1f0)', color: 'var(--text, #15161a)', display: 'grid', placeItems: 'center', padding: 24, fontFamily: 'var(--font-ui, system-ui), sans-serif' }}>
+          <div style={{ textAlign: 'center', maxWidth: 340 }}>
+            <div style={{ fontSize: 22, fontWeight: 650, marginBottom: 10 }}>{APP_NAME}</div>
+            <div style={{ fontSize: 14, color: 'var(--text-mute, #626466)' }}>Обновляем до свежей версии…</div>
+          </div>
+        </div>
+      );
+    }
     if (this.state.err) {
       return (
         <div style={{ minHeight: '100vh', background: 'var(--bg, #f1f1f0)', color: 'var(--text, #15161a)', display: 'grid', placeItems: 'center', padding: 24, fontFamily: 'var(--font-ui, system-ui), sans-serif' }}>
@@ -51,6 +87,10 @@ class RootErrorBoundary extends React.Component<{ children: React.ReactNode }, {
 }
 
 installErrorReporting();
+window.addEventListener('vite:preloadError', (e) => {
+  e.preventDefault();
+  tryChunkReload();
+});
 initPlatform();
 // ссылка «Открыть в Setly» из книги «РОСТ» — запомнить программу до конца анкеты
 captureBookLink();

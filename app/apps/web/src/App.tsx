@@ -22,7 +22,7 @@ import { SideNav } from './components/SideNav.js';
 import { useDesktop } from './lib/desktop.js';
 import { ClientHomeScreen } from './screens/ClientHomeScreen.js';
 import { RoleChoiceScreen } from './screens/RoleChoiceScreen.js';
-import { needsOnboarding } from './screens/ClientOnboardingScreen.js';
+import { needsOnboarding } from './lib/onboarding.js';
 import { useDeepLink } from './lib/deepLink.js';
 import { ConsentGate } from './components/HealthConsent.js';
 import { useOverlay } from './store/ui.js';

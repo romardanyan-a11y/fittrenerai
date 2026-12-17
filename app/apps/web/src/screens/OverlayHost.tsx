@@ -1,9 +1,8 @@
-import { AdaptProgramPanel } from '../components/AdaptProgram.js';
 import { lazy, Suspense } from 'react';
 import { useOverlay } from '../store/ui.js';
-// FirstProgramScreen и так в основном файле (первый вход занимающегося сам),
-// поэтому без lazy: отдельного чанка у него всё равно не будет
-import { NewProgramOverlay } from './FirstProgramScreen.js';
+
+const AdaptProgramPanel = lazy(() => import('../components/AdaptProgram.js').then((m) => ({ default: m.AdaptProgramPanel })));
+const NewProgramOverlay = lazy(() => import('./FirstProgramScreen.js').then((m) => ({ default: m.NewProgramOverlay })));
 
 /**
  * Панели/шиты грузятся лениво: каждая — отдельный чанк, подтягивается только

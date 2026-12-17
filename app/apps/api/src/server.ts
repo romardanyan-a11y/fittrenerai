@@ -908,110 +908,85 @@ app.delete('/measurements/:measurementId', async (req) => {
 });
 
 /* =============================== EXERCISES =============================== */
-/** Упражнения, у которых картинка техники реально покажется. Кэш на 10 минут: каталог меняется редко. */
-let picturedCache: { at: number; ids: string[] } | null = null;
-async function picturedExerciseIds(): Promise<string[]> {
-  if (picturedCache && Date.now() - picturedCache.at < 10 * 60_000) return picturedCache.ids;
-  const rows = await prisma.exercise.findMany({
-    select: { id: true, media: { take: 1, select: { externalUrl: true, storageProvider: true, storageKey: true } } },
-  });
-  const ids = rows.filter((r) => mediaIdFor(r.id, r.media[0])).map((r) => r.id);
-  picturedCache = { at: Date.now(), ids };
-  return ids;
-}
-
 /**
- * Каталог для поиска — без тяжёлых полей и в порядке каталога (популярные выше): поиск считает
+ * Каталог для поиска — в памяти и в порядке каталога (популярные выше): поиск считает
  * в памяти (domain/exercise-search), потому что SQL `contains` не прощает опечаток, раскладки и
- * народных названий. Кэш на 10 минут, как у картинок.
+ * народных названий. Кэш на 10 минут: каталог меняется редко, зато /exercises/search отвечает
+ * за миллисекунды без повторной выгрузки 1600 упражнений с джойнами из Postgres на каждую букву.
  */
-let searchCache: { at: number; list: Array<SearchableExercise & { slug: string; mediaId: string | null }> } | null = null;
-async function exerciseSearchCatalog() {
+type CachedExercise = SearchableExercise & {
+  slug: string;
+  movementType: string | null;
+  secondaryMuscles: string[];
+  category: string;
+  mediaId: string | null;
+  techniqueRu?: string | null;
+  techniqueJson?: Exercise['techniqueJson'] | null;
+};
+let searchCache: { at: number; list: CachedExercise[] } | null = null;
+async function exerciseSearchCatalog(): Promise<CachedExercise[]> {
   if (searchCache && Date.now() - searchCache.at < 10 * 60_000) return searchCache.list;
   const rows = await prisma.exercise.findMany({
     select: {
-      id: true, slug: true, nameRu: true, nameEn: true, equipment: true,
+      id: true, slug: true, nameRu: true, nameEn: true, movementType: true, equipment: true,
       aliases: { select: { alias: true } },
-      muscles: { where: { involvement: 'primary' }, select: { muscleGroup: { select: { slug: true } } } },
-      media: { take: 1, select: { externalUrl: true, storageProvider: true, storageKey: true } },
+      muscles: { select: { involvement: true, muscleGroup: { select: { slug: true } } } },
+      media: {
+        take: 1,
+        select: {
+          externalUrl: true, storageProvider: true, storageKey: true,
+          ...(GIFS_ON ? {} : { description: true, techniqueJson: true }),
+        },
+      },
     },
   });
   const known = new Map<string, string[]>();
   for (const [alias, id] of Object.entries(EXERCISE_ALIASES)) (known.get(id) ?? known.set(id, []).get(id)!).push(alias);
-  const list = rows.map((e) => ({
-    id: e.id, slug: e.slug, nameRu: e.nameRu, nameEn: e.nameEn, equipment: e.equipment,
-    primaryMuscles: e.muscles.map((m) => m.muscleGroup.slug),
-    aliases: [...e.aliases.map((a) => a.alias), ...(known.get(e.id) ?? [])],
-    mediaId: mediaIdFor(e.id, e.media[0]),
-  }));
+  const list: CachedExercise[] = rows.map((e) => {
+    const primary = e.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug);
+    const secondary = e.muscles.filter((m) => m.involvement === 'secondary').map((m) => m.muscleGroup.slug);
+    return {
+      id: e.id, slug: e.slug, nameRu: e.nameRu, nameEn: e.nameEn, movementType: e.movementType, equipment: e.equipment,
+      primaryMuscles: primary,
+      secondaryMuscles: secondary,
+      category: categoryOf(primary),
+      aliases: [...e.aliases.map((a) => a.alias), ...(known.get(e.id) ?? [])],
+      mediaId: mediaIdFor(e.id, e.media[0]),
+      ...(GIFS_ON ? {} : {
+        techniqueRu: (e.media[0] as { description?: string | null } | undefined)?.description ?? null,
+        techniqueJson: ((e.media[0] as { techniqueJson?: unknown } | undefined)?.techniqueJson as Exercise['techniqueJson']) ?? null,
+      }),
+    };
+  });
   searchCache = { at: Date.now(), list: sortForCatalog(list, isCoreExercise, popularRank) };
   return searchCache.list;
 }
 
+const exerciseSearchDto = (e: CachedExercise) => ({
+  id: e.id, slug: e.slug, nameRu: e.nameRu, nameEn: e.nameEn, movementType: e.movementType,
+  equipment: e.equipment, primaryMuscles: e.primaryMuscles, secondaryMuscles: e.secondaryMuscles,
+  category: e.category, mediaId: e.mediaId,
+  ...(GIFS_ON ? {} : { techniqueRu: e.techniqueRu ?? null, techniqueJson: e.techniqueJson ?? null }),
+});
+
 app.get('/exercises/search', async (req) => {
   const { q, category } = req.query as { q?: string; category?: string };
-  // порядок найденного — от поиска: лучшее совпадение сверху
-  const ranked = q?.trim() ? searchExercises(await exerciseSearchCatalog(), q).slice(0, 300).map((e) => e.id) : null;
-  const rankOf = ranked ? new Map(ranked.map((id, i) => [id, i])) : null;
-  // Фильтр по категории идёт в SQL: раньше брались 200 произвольных упражнений из 1295
-  // и только потом фильтровались в памяти — вкладки категорий выглядели пустыми.
-  const slugs = category && category !== 'Все' ? CATEGORY_SLUGS[category] : undefined;
-  const where = {
-    ...(slugs ? { muscles: { some: { involvement: 'primary', muscleGroup: { slug: { in: slugs } } } } } : {}),
-  };
-  const include = { muscles: { include: { muscleGroup: true } }, media: true };
+  const catalog = await exerciseSearchCatalog();
+  // С анимациями ExerciseDB (GIFS_ON) каталог — только упражнения с картинкой, и все разом.
+  const base = GIFS_ON ? catalog.filter((e) => e.mediaId != null) : catalog;
+  const byCategory = category && category !== 'Все' ? base.filter((e) => e.category === category) : base;
 
-  // Раньше здесь был один запрос с take: 200 и сортировкой по имени. На 1295
-  // упражнениях это значит: в каталог попадали только первые 200 ПО АЛФАВИТУ, а всё
-  // остальное было недостижимо иначе как поиском. При этом упражнения с показанной
-  // техникой рассыпаны по всему алфавиту — наверху их почти не было.
-  //
-  // Поэтому два запроса: сперва те, у кого есть картинка, затем добор остальными.
-  // «Есть строка медиа» ≠ «есть картинка»: у большинства строк лишь текст техники,
-  // а картинка определяется по сопоставлениям (mediaIdFor) — поэтому первый запрос
-  // идёт по списку упражнений, у которых картинка реально покажется.
-  //
-  // С анимациями ExerciseDB (GIFS_ON) каталог — только упражнения с «негативом», и все
-  // они разом: потолок в 200 владелец увидел как «в базе очень мало упражнений».
-  // Текст техники в список не кладём — карточка догружает его сама (/exercises/:id),
-  // иначе 1300 описаний сделали бы список тяжёлым для слабой связи.
-  const TAKE = GIFS_ON ? 2000 : 200;
-  const pictured = await picturedExerciseIds();
-  const withMedia = await prisma.exercise.findMany({
-    where: { ...where, id: { in: rankOf ? pictured.filter((id) => rankOf.has(id)) : pictured } },
-    include,
-    orderBy: { nameRu: 'asc' },
-    take: TAKE,
-  });
-  const rest = GIFS_ON || withMedia.length >= TAKE ? [] : await prisma.exercise.findMany({
-    where: { ...where, id: ranked ? { in: ranked.filter((id) => !pictured.includes(id)) } : { notIn: pictured } },
-    include,
-    orderBy: { nameRu: 'asc' },
-    take: TAKE - withMedia.length,
-  });
-
-  const mapped = [...withMedia, ...rest].map((e) => ({
-    id: e.id, slug: e.slug, nameRu: e.nameRu, nameEn: e.nameEn, movementType: e.movementType,
-    equipment: e.equipment,
-    primaryMuscles: e.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug),
-    secondaryMuscles: e.muscles.filter((m) => m.involvement === 'secondary').map((m) => m.muscleGroup.slug),
-    category: categoryOf(e.muscles.filter((m) => m.involvement === 'primary').map((m) => m.muscleGroup.slug)),
-    mediaId: mediaIdFor(e.id, e.media[0]),
-    ...(GIFS_ON ? {} : {
-      techniqueRu: e.media[0]?.description ?? null,
-      techniqueJson: (e.media[0]?.techniqueJson as Exercise['techniqueJson']) ?? null,
-    }),
-  }));
-
-  // Наличие строки media ещё не значит, что превью покажется: кадры берём только из
-  // public-domain базы, и без пары в ней mediaId выходит null. Поэтому окончательный
-  // порядок считаем уже по mediaId — по тому, что пользователь реально увидит.
-  const filtered = category && category !== 'Все' ? mapped.filter((m) => m.category === category) : mapped;
-  if (rankOf) {
-    // без картинки в выдаче есть, но с картинкой при равном совпадении не обгоняет: важнее совпадение
-    return ok([...filtered].sort((a, b) => (rankOf.get(a.id) ?? 999) - (rankOf.get(b.id) ?? 999)));
+  if (q?.trim()) {
+    // порядок найденного — от поиска: лучшее совпадение сверху
+    const hits = searchExercises(byCategory, q).slice(0, 300);
+    return ok(hits.map(exerciseSearchDto));
   }
-  return ok(sortForCatalog(filtered, isCoreExercise, popularRank));
+
+  if (GIFS_ON) return ok(byCategory.slice(0, 2000).map(exerciseSearchDto));
+  // Без GIFS_ON: сперва те, у кого есть картинка, затем добор остальными до 200
+  const withMedia = byCategory.filter((e) => e.mediaId != null).slice(0, 200);
+  const rest = withMedia.length >= 200 ? [] : byCategory.filter((e) => e.mediaId == null).slice(0, 200 - withMedia.length);
+  return ok([...withMedia, ...rest].map(exerciseSearchDto));
 });
 
 // избранные упражнения тренера (общий список на тенант — коллеги в студии видят одно и то же)

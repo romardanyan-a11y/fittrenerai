@@ -200,9 +200,11 @@
       addEventListener('error', function (e) {
         var t = e.target;
         var src = t && t.src;
-        boot.errors.push(src ? 'не загрузился ' + src : e.message || String(e));
-        // ошибка в самом коде до запуска (не обрыв загрузки файла — тот повторяем)
-        if (!src && !mounted()) reportBoot(e.message, e.error && e.error.stack);
+        var resUrl = src || (t && t.href);
+        var msg = e.message || (e.error && e.error.message) || (e.filename ? e.filename + ':' + e.lineno : '');
+        boot.errors.push(resUrl ? 'не загрузился ' + resUrl : msg || String(e));
+        // ошибка в самом коде до запуска (не обрыв загрузки файла/стиля — скрипт повторяем ниже)
+        if (!resUrl && !mounted()) reportBoot(msg || (t && t.tagName ? 'resource ' + t.tagName : 'неизвестная ошибка'), e.error && e.error.stack);
         // именно модуль приложения, а не картинка и не стиль
         if (src && t.tagName === 'SCRIPT' && t.type === 'module') {
           setTimeout(function () { retryEntry(src); }, 1200 * tries + 300);

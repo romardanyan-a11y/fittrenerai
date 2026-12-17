@@ -86,8 +86,9 @@ export async function registerMedia(app: FastifyInstance) {
       reply.header('Content-Length', f.size);
       return reply.send(readMedia(f.file));
     }
-    // старый file_id из Telegram — пока не перенесён
-    if (!BOT_TOKEN || !fileId) return reply.code(404).send('not found');
+    // старый file_id из Telegram — пока не перенесён. Формат проверяем до сети:
+    // сканеры шлют /media/.env и /media/wp-login.php, без проверки сервер ходит в api.telegram.org.
+    if (!BOT_TOKEN || !fileId || !/^[A-Za-z0-9_-]{20,200}$/.test(fileId)) return reply.code(404).send('not found');
     const gf = await fetch(`${TG_API}/bot${BOT_TOKEN}/getFile?file_id=${encodeURIComponent(fileId)}`, { signal: AbortSignal.timeout(TG_TIMEOUT_MS) });
     const j = (await gf.json().catch(() => null)) as { result?: { file_path?: string } } | null;
     const path = j?.result?.file_path;

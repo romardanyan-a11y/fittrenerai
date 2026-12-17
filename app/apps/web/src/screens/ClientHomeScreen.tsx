@@ -1,5 +1,5 @@
 import type React from 'react';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/index.js';
@@ -21,8 +21,9 @@ import { dayMinutes, useWorkoutPace } from '../lib/timeBox.js';
 import { StaleWorkoutBanner } from '../components/CoachDay.js';
 import { photoUrl } from '../lib/media.js';
 import { Icon } from '../components/Icon.js';
-import { ClientOnboardingScreen, needsOnboarding } from './ClientOnboardingScreen.js';
-import { FirstProgramScreen } from './FirstProgramScreen.js';
+import { needsOnboarding } from '../lib/onboarding.js';
+const ClientOnboardingScreen = lazy(() => import('./ClientOnboardingScreen.js').then((m) => ({ default: m.ClientOnboardingScreen })));
+const FirstProgramScreen = lazy(() => import('./FirstProgramScreen.js').then((m) => ({ default: m.FirstProgramScreen })));
 import { pendingBookProgram, clearBookLink } from '../lib/bookLink.js';
 import { programProgress, todaysProgramSession, nextProgramDay } from '../lib/program.js';
 import { haptics } from '../platform/telegram.js';
@@ -83,11 +84,19 @@ export function ClientHomeScreen() {
   }
   // реальный клиент (me != null) с незаполненным ключевым — опеннинг. В превью тренера me == null.
   if (stage === 'auto' && me != null && needsOnboarding(me)) {
-    return <ClientOnboardingScreen client={me} onDone={() => setStage(isSelf ? 'firstProgram' : 'done')} />;
+    return (
+      <Suspense fallback={<SlowLoading />}>
+        <ClientOnboardingScreen client={me} onDone={() => setStage(isSelf ? 'firstProgram' : 'done')} />
+      </Suspense>
+    );
   }
   // клиенту тренера программу составит тренер; занимающемуся сам — сразу своя
   if (stage === 'firstProgram' && me != null) {
-    return <FirstProgramScreen client={me} onboarding onDone={() => setStage('done')} />;
+    return (
+      <Suspense fallback={<SlowLoading />}>
+        <FirstProgramScreen client={me} onboarding onDone={() => setStage('done')} />
+      </Suspense>
+    );
   }
   return <ClientHomeInner />;
 }

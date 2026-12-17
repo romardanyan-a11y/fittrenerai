@@ -234,14 +234,17 @@ const BASE_TOOLS: Tool[] = [
     }),
     run: async (a, { api, c }) => {
       await ensureAccess(c, a.clientId);
-      const row = await prisma.clientProgram.findFirst({ where: { clientId: a.clientId, tenantId: c.tenantId }, select: { plan: true } });
+      const row = await prisma.clientProgram.findFirst({ where: { clientId: a.clientId, tenantId: c.tenantId }, select: { plan: true, createdAt: true } });
       if (!row) throw new ToolError('У клиента нет программы');
       const weeks = row.plan as ProgramWeek[];
       let numbers: number[];
       if (a.weeks === 'all') numbers = weeks.map((w) => w.week);
       else if (a.weeks === 'from_current') {
         const last = await prisma.workout.findFirst({
-          where: { tenantId: c.tenantId, clientId: a.clientId, status: 'completed', programWeek: { not: null } },
+          where: {
+            tenantId: c.tenantId, clientId: a.clientId, status: 'completed', programWeek: { not: null },
+            OR: [{ completedAt: { gte: row.createdAt } }, { source: 'import' }],
+          },
           orderBy: { completedAt: 'desc' }, select: { programWeek: true },
         });
         const cur = last?.programWeek ?? 1;

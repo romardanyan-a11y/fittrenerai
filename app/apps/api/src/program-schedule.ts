@@ -295,7 +295,10 @@ export async function claimAndFillPlanned(
     const title = w.title?.trim();
     if (!pos && title) {
       const last = await tx.workout.findFirst({
-        where: { tenantId, clientId: w.clientId, status: 'completed', programWeek: { not: null } },
+        where: {
+          tenantId, clientId: w.clientId, status: 'completed', programWeek: { not: null },
+          ...(prog ? { OR: [{ completedAt: { gte: prog.createdAt } }, { source: 'import' }] } : {}),
+        },
         orderBy: { completedAt: 'desc' }, select: { programWeek: true, programDay: true },
       });
       const after = (x: { week: number; day: number }) => !last?.programWeek || x.week > last.programWeek || (x.week === last.programWeek && x.day > (last.programDay ?? 0));

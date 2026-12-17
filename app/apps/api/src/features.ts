@@ -3032,14 +3032,26 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string, op
       ? caloriesBurned({ bodyKg: Number(client.currentWeightKg), elapsedSec: durationMin * 60, doneSets: doneSets.length })
       : null;
 
-    const prs: WorkoutReport['prs'] = [];
-    for (const ex of w.exercises) {
-      const bestNow = ex.sets.filter(isWorkingDone)
+    const prCandidates = w.exercises.map((ex) => ({
+      ex,
+      bestNow: ex.sets.filter(isWorkingDone)
         .map((s) => e1rm(Number(s.actualWeightKg ?? 0), s.actualReps ?? 0))
-        .reduce((m, v) => Math.max(m, v), 0);
-      if (bestNow <= 0) continue;
-      // рекорд на тренажёре — только против того же зала: в новом зале другие стеки
-      const prev = await prevBest(tenantId, w.clientId, ex.exerciseId, w.completedAt ?? new Date(), { gymId: gymOf(w.gymId, client.homeGymId), dependent: isGymDependent(ex.exercise), homeGymId: client.homeGymId });
+        .reduce((m, v) => Math.max(m, v), 0),
+    })).filter((c) => c.bestNow > 0);
+    const gymIdForPr = gymOf(w.gymId, client.homeGymId);
+    const prevList = await Promise.all(
+      prCandidates.map(({ ex }) =>
+        prevBest(tenantId, w.clientId, ex.exerciseId, w.completedAt ?? new Date(), {
+          gymId: gymIdForPr,
+          dependent: isGymDependent(ex.exercise),
+          homeGymId: client.homeGymId,
+        }),
+      ),
+    );
+    const prs: WorkoutReport['prs'] = [];
+    for (let i = 0; i < prCandidates.length; i++) {
+      const { ex, bestNow } = prCandidates[i]!;
+      const prev = prevList[i];
       // рекорд — только когда есть с чем сравнить: в первый раз «выше, чем когда-либо раньше»
       // было неправдой, а тренеру на каждую первую тренировку клиента летело «рекорд».
       // Скачок больше 30 % — несопоставимые цифры (пара гантелей против одной, опечатка), не рекорд
@@ -3048,8 +3060,8 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string, op
       }
     }
 
-    // даты для серии и тренировки месяца с подходами для «фактов» — одной пачкой (база далеко)
-    const [completed, recentDone] = await Promise.all([
+    // даты для серии, тренировки месяца, группы мышц и программа — одной пачкой
+    const [completed, recentDone, allGroups, programRow] = await Promise.all([
       prisma.workout.findMany({
         where: { tenantId, clientId: w.clientId, status: 'completed', completedAt: { not: null } },
         select: { completedAt: true }, orderBy: { completedAt: 'desc' }, take: 100,
@@ -3058,6 +3070,8 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string, op
         where: { tenantId, clientId: w.clientId, status: 'completed', id: { not: w.id }, completedAt: { gte: new Date(Date.now() - 31 * 86_400_000) } },
         select: { startedAt: true, completedAt: true, exercises: { select: { sets: { where: { completed: true, ...WORKING_SET }, select: { actualWeightKg: true, actualReps: true } } } } },
       }),
+      prisma.muscleGroup.findMany(),
+      w.programWeek == null ? Promise.resolve(null) : prisma.clientProgram.findFirst({ where: { tenantId, clientId: w.clientId }, select: { plan: true } }),
     ]);
     // серия — той же логикой, что на главной: местные даты, недели на паузе не рвут
     const todayLocal = localDate(new Date());
@@ -3111,7 +3125,6 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string, op
       }
     }
     const maxLoad = Math.max(0, ...loadByMuscle.values());
-    const allGroups = await prisma.muscleGroup.findMany();
     const muscles = allGroups.map((g) => {
       const load = loadByMuscle.get(g.slug) ?? 0;
       // нетронутая мышца — null (серый силуэт), нагруженная — тем «краснее», чем больше доля
@@ -3148,34 +3161,11 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string, op
     ].filter(Boolean);
     const text = lines.join('\n');
 
-    // 3) best-effort Telegram send
-    let sent = false;
+    // 3–6) Отправку в Telegram и реферальную награду не держим на пути ответа:
+    // api.telegram.org может отвечать 1–3 с, и кнопка «Завершить» не должна ждать сеть.
     const tgId = client.user?.telegramUserId;
-    if (tgId && !nothingDone) {
-      const res = await tgCall('sendMessage', { chat_id: tgId, text });
-      sent = !('skipped' in (res as object));
-    }
-
-    // 4) тренеру — отдельно и только когда реально есть повод (рекорд/уровень),
-    // не на каждую тренировку — иначе сигнал утонет в шуме
-    if (prs.length > 0 || levelUps.length > 0) {
-      const coachTg = client.coach?.user?.telegramUserId;
-      // занимается сам: тренер — он же, отчёт выше он уже получил
-      if (coachTg && coachTg !== tgId) {
-        const highlights = [
-          ...prs.map((p) => `🏆 ${p.exercise} — ≈ ${p.e1rm} кг на раз`),
-          ...levelUps.map((u) => `🎉 ${LIFT_RU[u.lift]}: ${u.from.label} → ${u.to.label}`),
-        ];
-        await tgCall('sendMessage', {
-          chat_id: coachTg,
-          // без рода: «отличилась» уходило и про клиентов-мужчин
-          text: `${client.fullName} — рекорд на тренировке «${w.title ?? 'Без названия'}»:\n${highlights.join('\n')}`,
-          reply_markup: openAppKeyboard('Открыть профиль клиента', `/clients/${w.clientId}`),
-        }).catch(() => undefined);
-      }
-    }
-
-    // 5) комментарии клиента к тренировке — тренеру сразу: «новый зал», «плечо щёлкает»
+    const sent = Boolean(tgId && !nothingDone && process.env.TELEGRAM_BOT_TOKEN);
+    const coachTg = client.coach?.user?.telegramUserId;
     const comments = [
       w.notes ? `«${w.notes}»` : null,
       ...w.exercises.flatMap((e) => [
@@ -3183,20 +3173,41 @@ export async function onWorkoutCompleted(tenantId: string, workoutId: string, op
         ...e.sets.filter((s) => s.notes).map((s) => `${e.exercise.nameRu}, подход ${s.setIndex}: «${s.notes}»`),
       ]),
     ].filter((x): x is string => !!x);
-    const coachTgForNotes = client.coach?.user?.telegramUserId;
-    if (comments.length && coachTgForNotes && coachTgForNotes !== tgId) {
-      await tgCall('sendMessage', {
-        chat_id: coachTgForNotes,
-        text: `💬 ${client.fullName} — комментарии к тренировке «${w.title ?? 'Тренировка'}»:\n${comments.slice(0, 8).join('\n')}${comments.length > 8 ? `\n… и ещё ${comments.length - 8}` : ''}`.slice(0, 3500),
-        reply_markup: openAppKeyboard('Открыть профиль клиента', `/clients/${w.clientId}`),
-      }).catch(() => undefined);
-    }
 
-    // 6) «Позови друга»: первая тренировка приглашённого — месяц Setly Pro обоим (referral.ts)
-    if (!nothingDone && client.userId) await rewardFriendOnWorkout(client.userId).catch(() => undefined);
+    void (async () => {
+      try {
+        if (tgId && !nothingDone) {
+          await tgCall('sendMessage', { chat_id: tgId, text }).catch(() => undefined);
+        }
+        // тренеру — отдельно и только когда реально есть повод (рекорд/уровень)
+        if ((prs.length > 0 || levelUps.length > 0) && coachTg && coachTg !== tgId) {
+          const highlights = [
+            ...prs.map((p) => `🏆 ${p.exercise} — ≈ ${p.e1rm} кг на раз`),
+            ...levelUps.map((u) => `🎉 ${LIFT_RU[u.lift]}: ${u.from.label} → ${u.to.label}`),
+          ];
+          await tgCall('sendMessage', {
+            chat_id: coachTg,
+            text: `${client.fullName} — рекорд на тренировке «${w.title ?? 'Без названия'}»:\n${highlights.join('\n')}`,
+            reply_markup: openAppKeyboard('Открыть профиль клиента', `/clients/${w.clientId}`),
+          }).catch(() => undefined);
+        }
+        // комментарии клиента к тренировке — тренеру сразу
+        if (comments.length && coachTg && coachTg !== tgId) {
+          await tgCall('sendMessage', {
+            chat_id: coachTg,
+            text: `💬 ${client.fullName} — комментарии к тренировке «${w.title ?? 'Тренировка'}»:\n${comments.slice(0, 8).join('\n')}${comments.length > 8 ? `\n… и ещё ${comments.length - 8}` : ''}`.slice(0, 3500),
+            reply_markup: openAppKeyboard('Открыть профиль клиента', `/clients/${w.clientId}`),
+          }).catch(() => undefined);
+        }
+        // «Позови друга»: первая тренировка приглашённого — месяц Setly Pro обоим
+        if (!nothingDone && client.userId) await rewardFriendOnWorkout(client.userId).catch(() => undefined);
+      } catch (err) {
+        console.error('[report] background telegram notify failed:', err instanceof Error ? err.message : err);
+      }
+    })();
 
     // на разгрузке вес снижен специально: совета на следующий раз из него не делаем
-    const programWeeks = w.programWeek == null ? null : (await prisma.clientProgram.findFirst({ where: { tenantId, clientId: w.clientId }, select: { plan: true } }))?.plan;
+    const programWeeks = programRow?.plan ?? null;
     const deload = Array.isArray(programWeeks) && isDeloadWeek(programWeeks as unknown as Array<{ week: number; phase?: string | null }>, w.programWeek);
     // отпечаток и «на следующий раз»: только из записанных подходов, поэтому у той же тренировки всегда то же
     const { print, nextLoads } = workoutReportExtras(w.exercises.map((we) => ({

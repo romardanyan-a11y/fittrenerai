@@ -62,7 +62,7 @@ export async function buildCoachContext(tenantId: string, clientId: string): Pro
   const [client, constraints, program, workouts, lastProgramDone, habitDays, checkin] = await Promise.all([
     prisma.client.findFirst({ where: { id: clientId, tenantId } }),
     prisma.clientConstraint.findMany({ where: { tenantId, clientId, active: true, type: { in: ['injury', 'limitation', 'avoid_exercise', 'preference'] } }, select: { type: true, description: true } }),
-    prisma.clientProgram.findFirst({ where: { tenantId, clientId }, select: { title: true, plan: true, meta: true } }),
+    prisma.clientProgram.findFirst({ where: { tenantId, clientId }, select: { title: true, plan: true, meta: true, createdAt: true } }),
     prisma.workout.findMany({
       where: { tenantId, clientId, status: 'completed', completedAt: { gte: new Date(now.getTime() - 183 * 86_400_000) } },
       orderBy: { completedAt: 'desc' },
@@ -78,7 +78,7 @@ export async function buildCoachContext(tenantId: string, clientId: string): Pro
     prisma.workout.findFirst({
       where: { tenantId, clientId, status: 'completed', programWeek: { not: null } },
       orderBy: { completedAt: 'desc' },
-      select: { programWeek: true, programDay: true, completedAt: true },
+      select: { programWeek: true, programDay: true, completedAt: true, source: true },
     }),
     prisma.clientHabitDay.findMany({ where: { tenantId, clientId, date: { gte: localDate(new Date(now.getTime() - 6 * 86_400_000)) } }, select: { date: true, done: true } }),
     prisma.dailyCheckIn.findFirst({ where: { tenantId, clientId }, orderBy: { date: 'desc' }, select: { date: true, sleepQuality: true, soreness: true, energy: true, note: true } }),
@@ -123,7 +123,9 @@ export async function buildCoachContext(tenantId: string, clientId: string): Pro
   // программа: где он сейчас и план этой недели с весами
   const plan = program?.plan as ProgramWeek[] | undefined;
   if (program && plan?.length) {
-    const last = lastProgramDone;
+    const last = lastProgramDone && (lastProgramDone.source === 'import' || (lastProgramDone.completedAt && lastProgramDone.completedAt >= program.createdAt))
+      ? lastProgramDone
+      : null;
     let week = last?.programWeek ?? 1;
     const daysInWeek = plan[week - 1]?.days.length ?? 0;
     if (last && last.programDay != null && last.programDay >= daysInWeek && week < plan.length) week += 1;
