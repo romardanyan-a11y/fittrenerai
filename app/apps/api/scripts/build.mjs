@@ -14,6 +14,10 @@ const externalNodeModules = {
   setup(build) {
     build.onResolve({ filter: /^[^./]/ }, (args) => {
       if (args.path.startsWith('@fit/')) return null;
+      // В pnpm @prisma/client установлен в packages/db, а не в apps/api
+      if (args.path === '@prisma/client') {
+        return { path: '../../../packages/db/node_modules/@prisma/client/index.js', external: true };
+      }
       return { path: args.path, external: true };
     });
   },
