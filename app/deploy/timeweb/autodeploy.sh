@@ -26,7 +26,7 @@ main() {
   [ "$want" = "$failed" ] && exit 0
 
   local short=${want:0:7} title log
-  title=$(git -C "$HOME/apps/test" fetch -q origin main && git -C "$HOME/apps/test" log -1 --format=%s "$want" | cut -c1-120 || echo "")
+  title=$(git -C "$HOME/apps/test" fetch -q origin main && git -C "$HOME/apps/test" log -1 --format=%s "$want" | python3 -c "import sys; print(sys.stdin.read().strip()[:120])" 2>/dev/null || echo "")
   log=$(mktemp)
   echo "==> новое в main: $short $title"
 

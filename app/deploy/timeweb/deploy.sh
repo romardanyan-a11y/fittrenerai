@@ -23,6 +23,7 @@ build() {
   cd "$DIR/app"
   pnpm install --frozen-lockfile --filter @fit/api... --filter @fit/db... --filter @fit/web... --reporter=silent
   pnpm --filter @fit/db exec prisma generate >/dev/null
+  pnpm --filter @fit/api build >/dev/null
   # сайт ходит на тот же адрес (/api); «Глазами клиента» — владельцу
   VITE_API_MODE=live VITE_PREVIEW_TG_IDS=826652615 pnpm --filter @fit/web build >/dev/null
   set -a; . "$HOME/config/$NAME.env"; [ -f "$HOME/config/$NAME.secrets.env" ] && . "$HOME/config/$NAME.secrets.env"; set +a

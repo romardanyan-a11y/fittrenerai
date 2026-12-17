@@ -17,7 +17,7 @@ EnvironmentFile=-/home/setly/config/%i.secrets.env
 EnvironmentFile=-/home/setly/config/%i.release.env
 Environment=PATH=/home/setly/.local/node/bin:/usr/local/bin:/usr/bin:/bin
 Environment=COREPACK_ENABLE_DOWNLOAD_PROMPT=0
-ExecStart=/home/setly/.local/node/bin/pnpm --filter @fit/api start
+ExecStart=/bin/sh -c 'if [ -f apps/api/dist/server.js ]; then exec /home/setly/.local/node/bin/node apps/api/dist/server.js; else exec /home/setly/.local/node/bin/pnpm --filter @fit/api start; fi'
 Restart=always
 RestartSec=5
 # свой потолок у каждого: рабочему — больше (drop-in в setly-api@prod.service.d)
