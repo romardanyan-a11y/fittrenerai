@@ -383,3 +383,116 @@ export async function renderReportCard(report: WorkoutReport, opts: { story?: bo
   const height = Math.min(MAX_H, y - gap + PAD);
   return finishCanvas(canvas, height, opts.story);
 }
+
+/**
+ * Прозрачный стикер для сторис и Reels (PNG с альфа-каналом — как у Strava).
+ * Накладывается поверх фото или видео из зала в Instagram Stories / Telegram / CapCut.
+ */
+export async function renderStickerCard(
+  report: WorkoutReport,
+  opts: { tone?: 'light' | 'dark' } = {},
+): Promise<Blob> {
+  await loadCardFonts();
+  const light = opts.tone !== 'dark';
+  const fg = light ? '#ffffff' : '#15161a';
+  const fgSoft = light ? 'rgba(255, 255, 255, 0.78)' : 'rgba(21, 22, 26, 0.68)';
+  const fgBar = light ? 'rgba(255, 255, 255, 0.92)' : 'rgba(21, 22, 26, 0.9)';
+  const accent = '#f0b429';
+  const sw = 1080;
+  const pad = 64;
+  const inner = sw - pad * 2;
+
+  const hasPrint = !!report.print?.bars.length;
+  const hasPr = report.prs.length > 0;
+  const sh = 320 + (hasPrint ? 210 : 0) + (hasPr ? 84 : 0) + 70;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = sw;
+  canvas.height = sh;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('canvas 2d context unavailable');
+
+  // Прозрачный фон — без fillRect!
+  if (light) {
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.38)';
+    ctx.shadowBlur = 16;
+    ctx.shadowOffsetY = 3;
+  }
+
+  let y = 78;
+  // Заголовок и название тренировки
+  ctx.fillStyle = fgSoft;
+  ctx.font = f(700, 26);
+  const date = new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }).toUpperCase();
+  ctx.fillText(`${report.title.toUpperCase()} · ${date}`, pad, y);
+
+  y += 96;
+  // 3 главные цифры в ряд
+  const metrics: [string, string][] = [
+    report.tonnageKg >= 1000
+      ? [`${comma(Math.round(report.tonnageKg / 100) / 10)} т`, 'тоннаж']
+      : [`${Math.round(report.tonnageKg)} кг`, 'тоннаж'],
+    [`${report.doneSets}/${reportPlannedSets(report)}`, 'подходы'],
+    report.durationMinutes != null
+      ? [`${report.durationMinutes} мин`, 'время']
+      : [`${report.streakWeeks > 1 ? `${report.streakWeeks} нед` : 'готово'}`, report.streakWeeks > 1 ? 'серия' : 'статус'],
+  ];
+  const colW = inner / metrics.length;
+  metrics.forEach(([val, lbl], i) => {
+    const x = pad + i * colW;
+    ctx.fillStyle = fg;
+    ctx.font = f(800, 74);
+    setTracking(ctx, -2);
+    ctx.fillText(val, x, y);
+    setTracking(ctx, 0);
+    ctx.fillStyle = fgSoft;
+    ctx.font = f(600, 28);
+    ctx.fillText(lbl, x, y + 40);
+  });
+
+  y += 96;
+  // Отпечаток тренировки прямо в воздухе
+  if (hasPrint && report.print) {
+    const bars = report.print.bars;
+    const groups = bars.filter((b, i) => i > 0 && bars[i - 1]!.exercise !== b.exercise).length;
+    const dense = bars.length > 28;
+    const gap = dense ? 5 : 9;
+    const groupGap = dense ? 10 : 20;
+    const barW = Math.min(72, Math.max(5, (inner - gap * (bars.length - 1) - groupGap * groups) / bars.length));
+    const maxH = 156;
+    let cx = pad;
+    bars.forEach((b, i) => {
+      if (i > 0 && bars[i - 1]!.exercise !== b.exercise) cx += groupGap;
+      const bh = Math.max(12, b.h * maxH);
+      roundRect(ctx, cx, y + maxH - bh, barW, bh, Math.min(9, barW / 2));
+      ctx.fillStyle = b.record ? accent : fgBar;
+      ctx.fill();
+      cx += barW + gap;
+    });
+    y += maxH + 46;
+  }
+
+  // Главный рекорд
+  if (hasPr) {
+    const topPr = report.prs[0]!;
+    ctx.fillStyle = accent;
+    ctx.font = f(700, 34);
+    ctx.fillText(`★ РЕКОРД · ${topPr.exercise} — ${comma(topPr.e1rm)} кг на раз`, pad, y + 18);
+    y += 74;
+  }
+
+  // Подпись Setly
+  ctx.fillStyle = fgSoft;
+  ctx.font = f(800, 28);
+  setTracking(ctx, 3);
+  ctx.fillText('SETLY', pad, y + 24);
+  setTracking(ctx, 0);
+
+  return new Promise<Blob>((resolve, reject) => {
+    try {
+      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('sticker toBlob failed'))), 'image/png');
+    } catch (e) {
+      reject(e);
+    }
+  });
+}

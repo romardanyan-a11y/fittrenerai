@@ -5,7 +5,9 @@ import { useWorkout } from '../../store/workout.js';
 import { useApp } from '../../store/app.js';
 import { Sheet, Card, Button, Pill, Segmented, Stepper } from '../../components/ui.js';
 import { Icon } from '../../components/Icon.js';
-import { NumText } from '../../components/NumText.js';
+import { Odometer } from '../../components/Odometer.js';
+import { haptics } from '../../platform/telegram.js';
+import { playSound } from '../../lib/sound.js';
 
 const fmt = (n: number) => String(n).replace('.', ',');
 
@@ -46,15 +48,45 @@ export function PlateSheet() {
   const toast = useApp((s) => s.toast);
   const exerciseId = (ctx.exerciseId as string) ?? '';
   const exId = (ctx.exId as string) ?? '';
-  const target = Number(ctx.weight ?? 0);
+  const setId = ctx.setId ? String(ctx.setId) : '';
+  const initialTarget = Number(ctx.weight ?? 0);
   const prevWeight = ctx.prevWeight != null ? Number(ctx.prevWeight) : null;
 
   const [bar, setBar] = useState<number>(barForExercise(exerciseId));
+  const [target, setTarget] = useState<number>(initialTarget);
   const [tab, setTab] = useState<'plates' | 'orm'>('plates');
   const setup = platesFor(target, bar);
   const near = nearestAchievable(target, bar);
   const ladder = warmupLadder(target, bar);
   const prevSetup = prevWeight != null && prevWeight !== target ? platesFor(prevWeight, bar) : null;
+
+  function addPlate(p: number) {
+    const base = target < bar ? bar : target;
+    const next = Math.round((base + p * 2) * 100) / 100;
+    if (next > 500) return;
+    setTarget(next);
+    haptics.medium();
+    playSound('plate');
+  }
+  function removePlate(p: number) {
+    const next = Math.max(bar, Math.round((target - p * 2) * 100) / 100);
+    setTarget(next);
+    haptics.light();
+    playSound('plate');
+  }
+  function clearPlates() {
+    setTarget(bar);
+    haptics.light();
+    playSound('tap');
+  }
+  function applyWeight() {
+    if (!exId || !setId) return;
+    useWorkout.getState().setSetWeight(exId, setId, setup.total);
+    haptics.success();
+    playSound('set');
+    toast(`В подход поставлено ${fmt(setup.total)} кг`);
+    close();
+  }
 
   /** Что доложить/снять относительно прошлого подхода — считаем по одной стороне. */
   const delta = (() => {
@@ -113,7 +145,7 @@ export function PlateSheet() {
   return (
     <Sheet open onClose={close} title={`Штанга · ${fmt(target)} кг`}>
       {tabs}
-      {/* визуализация: гриф с блинами на одну сторону */}
+      {/* интерактивный гриф: тап по блину на грифе — снять, кнопки ниже — накинуть */}
       <Card style={{ padding: '18px 14px' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 3, minHeight: 76 }}>
           <div style={{ width: 30, height: 8, borderRadius: 3, background: 'var(--text-mute)' }} />
@@ -121,28 +153,87 @@ export function PlateSheet() {
             <span style={{ fontSize: 13, color: 'var(--text-mute)', marginLeft: 8 }}>только гриф</span>
           )}
           {setup.perSide.map((p, i) => (
-            <div
+            <button
               key={`${p}-${i}`}
-              title={`${fmt(p)} кг`}
+              type="button"
+              onClick={() => removePlate(p)}
+              title={`Снять ${fmt(p)} кг с каждой стороны`}
+              aria-label={`Снять блин ${fmt(p)} кг`}
               style={{
-                width: p >= 20 ? 15 : p >= 10 ? 12 : 9,
-                height: p >= 20 ? 72 : p >= 10 ? 56 : p >= 5 ? 42 : 30,
-                borderRadius: 3,
+                border: 'none',
+                padding: 0,
+                cursor: 'pointer',
+                width: p >= 20 ? 18 : p >= 10 ? 14 : 11,
+                height: p >= 20 ? 74 : p >= 10 ? 58 : p >= 5 ? 44 : 32,
+                borderRadius: 4,
                 background: PLATE_COLOR[p] ?? 'var(--text-mute)',
                 display: 'grid',
                 placeItems: 'center',
+                transition: 'transform 0.18s cubic-bezier(0.22, 1.2, 0.36, 1)',
               }}
             >
-              <span style={{ fontSize: 8, fontWeight: 650, color: '#0b0f06', transform: 'rotate(-90deg)' }}>{fmt(p)}</span>
-            </div>
+              <span style={{ fontSize: 8, fontWeight: 700, color: p === 5 ? '#15161a' : '#fff', transform: 'rotate(-90deg)' }}>{fmt(p)}</span>
+            </button>
           ))}
         </div>
         <div style={{ textAlign: 'center', marginTop: 12 }}>
-          {/* с запятой, как все дроби (было «62.5 кг» и «20 + 2.5 на сторону») */}
-          <div className="num" style={{ fontSize: 24, fontWeight: 650 }}><NumText value={setup.total} /> кг</div>
-          <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 4 }}>
-            гриф {fmt(bar)} кг + {setup.perSide.length ? `${setup.perSide.map(fmt).join(' + ')} на сторону` : 'без блинов'}
+          <div className="num" style={{ fontSize: 28, fontWeight: 700 }}>
+            <Odometer value={fmt(setup.total)} /> кг
           </div>
+          <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 4 }}>
+            гриф {fmt(bar)} кг + {setup.perSide.length ? `${setup.perSide.map(fmt).join(' + ')} на сторону · тап по блину снимает` : 'без блинов'}
+          </div>
+        </div>
+
+        {/* интерактивный набор блинов пальцем (добавляет пару — по блину на сторону) */}
+        <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid var(--line)' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+            <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-mute)' }}>Накинуть на сторону (+2 блина)</span>
+            {setup.perSide.length > 0 && (
+              <button
+                type="button"
+                onClick={clearPlates}
+                style={{ background: 'none', border: 'none', padding: '2px 6px', fontSize: 12, fontWeight: 600, color: 'var(--text-dim)', cursor: 'pointer' }}
+              >
+                Снять все
+              </button>
+            )}
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 5 }}>
+            {DEFAULT_PLATES.map((p) => {
+              const bg = PLATE_COLOR[p] ?? 'var(--surface-2)';
+              const darkText = p === 5 || p === 15;
+              return (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => addPlate(p)}
+                  style={{
+                    minHeight: 42,
+                    borderRadius: 11,
+                    border: 'none',
+                    background: bg,
+                    color: darkText ? '#15161a' : '#ffffff',
+                    fontWeight: 750,
+                    fontSize: p === 1.25 || p === 2.5 ? 11 : 13,
+                    cursor: 'pointer',
+                    display: 'grid',
+                    placeItems: 'center',
+                    boxShadow: 'inset 0 -2px 0 rgba(0,0,0,0.16)',
+                  }}
+                >
+                  +{fmt(p)}
+                </button>
+              );
+            })}
+          </div>
+          {exId && setId && setup.total !== initialTarget && (
+            <div style={{ marginTop: 12 }}>
+              <Button variant="primary" fullWidth onClick={applyWeight}>
+                Поставить {fmt(setup.total)} кг в подход
+              </Button>
+            </div>
+          )}
         </div>
 
         {setup.approximate && (

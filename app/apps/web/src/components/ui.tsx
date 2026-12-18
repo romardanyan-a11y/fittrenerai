@@ -622,6 +622,9 @@ export function Sheet({
   const [dragY, setDragY] = React.useState(0);
   const dragging = React.useRef(false);
   const startY = React.useRef(0);
+  const lastY = React.useRef(0);
+  const lastT = React.useRef(0);
+  const velocity = React.useRef(0);
   // шторка — окно для диктора и клавиатуры: role=dialog, заголовок, Esc, фокус внутрь и обратно
   // (разбор Impeccable 04.10: шторки не объявлялись окном и не закрывались по Esc)
   const titleId = React.useId();
@@ -649,8 +652,19 @@ export function Sheet({
     setDragY(0);
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+    const root = document.documentElement;
+    const count = Number(root.dataset.sheetDepth || '0') + 1;
+    root.dataset.sheetDepth = String(count);
+    root.classList.add('sheet-open');
     return () => {
       document.body.style.overflow = prev;
+      const next = Math.max(0, Number(root.dataset.sheetDepth || '1') - 1);
+      if (next === 0) {
+        delete root.dataset.sheetDepth;
+        root.classList.remove('sheet-open');
+      } else {
+        root.dataset.sheetDepth = String(next);
+      }
     };
   }, [open]);
 
@@ -684,21 +698,34 @@ export function Sheet({
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   }
 
-  function onDragStart(e: React.PointerEvent) {
+  function onDragStart(e: React.PointerEvent<HTMLDivElement>) {
     dragging.current = true;
     startY.current = e.clientY;
+    lastY.current = e.clientY;
+    lastT.current = performance.now();
+    velocity.current = 0;
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignore */ }
   }
-  function onDragMove(e: React.PointerEvent) {
+  function onDragMove(e: React.PointerEvent<HTMLDivElement>) {
     if (!dragging.current) return;
+    const now = performance.now();
+    const dt = Math.max(1, now - lastT.current);
+    velocity.current = (e.clientY - lastY.current) / dt;
+    lastY.current = e.clientY;
+    lastT.current = now;
     const delta = e.clientY - startY.current;
-    if (delta > 0) setDragY(delta);
+    // вниз — 1:1 за пальцем; вверх — мягкое резиновое сопротивление как в iOS
+    setDragY(delta >= 0 ? delta : -Math.min(22, Math.sqrt(-delta) * 2.4));
   }
   function onDragEnd() {
     if (!dragging.current) return;
     dragging.current = false;
-    // отпущенная ниже порога шторка уезжает с того места, где её бросили, —
-    // сброс dragY здесь дёрнул бы её обратно вверх перед уходом
-    if (dragY > 90) { onClose(); return; }
+    // отпущенная ниже порога или смахнутая быстрым флинком шторка уезжает с текущего места
+    if (dragY > 90 || (velocity.current > 0.55 && dragY > 24)) {
+      haptics.light();
+      onClose();
+      return;
+    }
     setDragY(0);
   }
 
@@ -717,6 +744,7 @@ export function Sheet({
         alignItems: 'flex-end',
         justifyContent: 'center',
         animation: closing ? 'fade-out .2s var(--ease-in) forwards' : 'fade-in .18s ease',
+        opacity: !closing && dragY > 0 ? Math.max(0.25, 1 - dragY / 360) : undefined,
         pointerEvents: closing ? 'none' : undefined,
       }}
     >
@@ -741,7 +769,7 @@ export function Sheet({
           padding: '10px 16px calc(28px + env(safe-area-inset-bottom, 0px))',
           animation: closing ? 'sheet-out .2s var(--ease-in) forwards' : 'sheet-in .34s var(--ease-out)',
           transform: dragY ? `translateY(${dragY}px)` : undefined,
-          transition: dragging.current ? 'none' : 'transform .2s ease',
+          transition: dragging.current ? 'none' : 'transform .34s cubic-bezier(0.22, 1.12, 0.36, 1)',
         }}
       >
         {/* грабер — свайп вниз закрывает шит (естественный для Telegram/iOS жест) */}

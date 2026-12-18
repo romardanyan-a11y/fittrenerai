@@ -5,7 +5,7 @@ import { api } from '../api/index.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { WorkoutExercise, WorkoutSet } from '@fit/shared';
 import { isTimedExercise, fmtSeconds } from '@fit/shared';
-import { formatClock, platesFor, nearestAchievable, recommendLoad, loadAdviceVisible, warmupLadder, pluralRu, loadStep, loadStepLabel } from '@fit/domain';
+import { formatClock, platesFor, nearestAchievable, recommendLoad, loadAdviceVisible, warmupLadder, pluralRu, loadStep, loadStepLabel, e1rmFromSet } from '@fit/domain';
 import { useRecordHint } from './RecordHint.js';
 import { MUSCLE_GROUPS } from '@fit/shared/data';
 import { useWorkout, isWarmupSet } from '../store/workout.js';
@@ -621,6 +621,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
                     rolling={active}
                     timed={isTimed}
                     perHand={perHandWeight(e.name)}
+                    prev={e.prev}
                     // касание поля делает упражнение активным: «−/+», совет и блины появляются сразу (№7)
                     onActivate={() => setActiveId(e.id)}
                     onWeight={(v) => { if (!st.id) return; touch(e.id); setSetWeight(e.id, st.id, v); }}
@@ -916,9 +917,10 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
  * клавиатуру, стереть и набрать число заново — в зале, между подходами. Вес тянет за собой
  * следующие подходы с тем же весом (как в тренировке списком); повторы — только этот подход.
  */
-function SetRow({ rowRef, index, set, warm, current, rolling, timed, perHand, onActivate, onWeight, onReps, onStepWeight, onStepReps, onToggle }: {
+function SetRow({ rowRef, index, set, warm, current, rolling, timed, perHand, prev, onActivate, onWeight, onReps, onStepWeight, onStepReps, onToggle }: {
   rowRef?: React.MutableRefObject<HTMLDivElement | null>;
   index: number; set: WorkoutSet; warm?: boolean; current: boolean; rolling?: boolean; timed?: boolean; perHand?: boolean;
+  prev?: { weight: number; reps: number };
   onActivate: () => void;
   onWeight: (v: number) => void; onReps: (v: number) => void;
   onStepWeight: (dir: 1 | -1) => void; onStepReps: (dir: 1 | -1) => void; onToggle: () => void;
@@ -943,6 +945,12 @@ function SetRow({ rowRef, index, set, warm, current, rolling, timed, perHand, on
   const swipe = useSwipeDone(!set.done, onToggle);
   const weightShown = set.weight > 0 ? fmt(set.weight) : '';
   const repsShown = String(set.reps);
+  // Живая дельта к прошлой тренировке (Live PR Delta): сразу видно, что подход обгоняет себя прошлого
+  const prevE1rm = !warm && !timed && prev && prev.weight > 0 && prev.reps > 0 ? e1rmFromSet(prev.weight, prev.reps) : 0;
+  const nowE1rm = !warm && !timed && set.weight > 0 && set.reps > 0 ? e1rmFromSet(set.weight, set.reps) : 0;
+  const prDeltaKg = prevE1rm > 0 && nowE1rm > prevE1rm + 0.4 && nowE1rm <= prevE1rm * 1.35
+    ? Math.round((nowE1rm - prevE1rm) * 2) / 2
+    : 0;
   return (
     <div ref={rowRef ? (el) => { rowRef.current = el; } : undefined} style={{
       // прокрутка к подходу учитывает липкую шапку и нижнюю полосу
@@ -1009,6 +1017,34 @@ function SetRow({ rowRef, index, set, warm, current, rolling, timed, perHand, on
         </button>
       </div>
       </div>
+      {prDeltaKg > 0 && (current || set.done) && (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 5,
+            marginTop: 5,
+            paddingLeft: 44,
+            fontSize: 12,
+            fontWeight: 650,
+            color: 'var(--plate-yellow-text)',
+            animation: 'rise-in .24s var(--ease-out) both',
+          }}
+        >
+          <span
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 4,
+              padding: '2px 8px',
+              borderRadius: 999,
+              background: 'var(--tint-yellow)',
+            }}
+          >
+            ★ +{fmt(prDeltaKg)} кг к прошлому{current && !set.done ? ` · ≈ ${Math.round(nowE1rm)} кг на раз` : ''}
+          </span>
+        </div>
+      )}
       {steppers && (
         <div style={{ display: 'grid', gridTemplateColumns: TABLE_COLS, gap: 6, padding: '6px 0 2px', animation: 'rise-in .3s var(--ease-out) both' }}>
           <span />
@@ -1497,22 +1533,98 @@ function rirPlain(rpe: number | null): string | null {
   return rir === 0 ? 'последний повтор — на пределе, но чисто' : `закончи, когда сможешь ещё ${pluralRu(rir, 'раз', 'раза', 'раз')}`;
 }
 
-/** «Завершить тренировку» — обычным нажатием. Первые 0,8 с кнопка не срабатывает: это второе касание по галочке. */
+/**
+ * «Удержи, чтобы завершить» (Hold-to-Finish): 0,75 с удержания с плавной заливкой и
+ * тремя нарастающими тактильными импульсами (light → medium → heavy → success).
+ * Случайным касанием не сработает, а закрытие тренировки ощущается физически.
+ */
 function FinishButton({ onFinish, finishing, style }: { onFinish: () => void; finishing: boolean; style: React.CSSProperties }) {
-  const [armedAt] = useState(() => Date.now() + 800);
+  const [armedAt] = useState(() => Date.now() + 500);
+  const [holding, setHolding] = useState(false);
+  const [hint, setHint] = useState(false);
+  const timers = useRef<number[]>([]);
+  const fired = useRef(false);
+
+  const clear = () => {
+    timers.current.forEach((id) => window.clearTimeout(id));
+    timers.current = [];
+  };
+  useEffect(() => () => clear(), []);
+
+  function startHold(e: React.PointerEvent<HTMLButtonElement>) {
+    if (finishing || Date.now() < armedAt) return;
+    e.preventDefault();
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    fired.current = false;
+    setHint(false);
+    setHolding(true);
+    haptics.light();
+    clear();
+    timers.current.push(
+      window.setTimeout(() => haptics.medium(), 250),
+      window.setTimeout(() => haptics.heavy(), 500),
+      window.setTimeout(() => {
+        fired.current = true;
+        setHolding(false);
+        haptics.success();
+        playSound('finish');
+        onFinish();
+      }, 750),
+    );
+  }
+
+  function cancelHold() {
+    clear();
+    if (holding && !fired.current) {
+      setHint(true);
+      timers.current.push(window.setTimeout(() => setHint(false), 1600));
+    }
+    setHolding(false);
+  }
+
   return (
     <button
       type="button"
       disabled={finishing}
-      style={style}
-      onClick={() => {
-        if (Date.now() < armedAt) return;
-        haptics.success();
-        onFinish();
+      onPointerDown={startHold}
+      onPointerUp={cancelHold}
+      onPointerCancel={cancelHold}
+      onPointerLeave={cancelHold}
+      onKeyDown={(e) => {
+        if ((e.key === 'Enter' || e.key === ' ') && !finishing && Date.now() >= armedAt) {
+          e.preventDefault();
+          haptics.success();
+          playSound('finish');
+          onFinish();
+        }
+      }}
+      style={{
+        ...style,
+        position: 'relative',
+        overflow: 'hidden',
+        userSelect: 'none',
+        WebkitUserSelect: 'none',
+        touchAction: 'none',
+        transform: holding ? 'scale(0.985)' : undefined,
+        transition: 'transform 0.16s ease',
       }}
     >
+      <span
+        aria-hidden
+        style={{
+          position: 'absolute',
+          inset: 0,
+          background: 'rgba(255, 255, 255, 0.22)',
+          transformOrigin: 'left center',
+          transform: holding ? 'scaleX(1)' : 'scaleX(0)',
+          transition: holding ? 'transform 0.75s linear' : 'transform 0.18s ease-out',
+          pointerEvents: 'none',
+        }}
+      />
       <Icon name="check" size={20} strokeWidth={2.6} />
-      {finishing ? 'Сохраняем…' : 'Завершить тренировку'}
+      <span style={{ position: 'relative', zIndex: 1 }}>
+        {finishing ? 'Сохраняем…' : holding ? 'Держи ещё чуть-чуть…' : hint ? 'Удерживай, чтобы завершить' : 'Удержи — завершить'}
+      </span>
     </button>
   );
 }

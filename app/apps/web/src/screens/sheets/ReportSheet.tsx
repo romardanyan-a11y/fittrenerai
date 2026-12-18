@@ -9,7 +9,7 @@ import { Icon, type IconName } from '../../components/Icon.js';
 import { MuscleMap, ReadinessLegend } from '../../components/MuscleMap.js';
 import { useApp } from '../../store/app.js';
 import { api } from '../../api/index.js';
-import { renderReportCard } from '../../lib/reportCard.js';
+import { renderReportCard, renderStickerCard } from '../../lib/reportCard.js';
 import { useCountUp } from '../../lib/motion.js';
 import { APP_NAME } from '@fit/shared';
 import { pluralRu, tonnageComparison, averageReadiness, reportSetsLine, reportPlannedSets, reportTimeBox, type Momentum, type DuelScore } from '@fit/domain';
@@ -61,6 +61,59 @@ export function ReportSheet() {
   // «В историю» Telegram — как карточки-итоги Hevy: открытка 9:16 → склад медиа → редактор историй
   const [storyBusy, setStoryBusy] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
+  const [stickerOpen, setStickerOpen] = useState(false);
+  const [stickerTone, setStickerTone] = useState<'light' | 'dark'>('light');
+  const [stickerUrl, setStickerUrl] = useState<string | null>(null);
+  const [stickerBlob, setStickerBlob] = useState<Blob | null>(null);
+
+  useEffect(() => {
+    if (!stickerOpen) return;
+    let alive = true;
+    let prevUrl: string | null = null;
+    void renderStickerCard(rep, { tone: stickerTone }).then((blob) => {
+      if (!alive) return;
+      prevUrl = URL.createObjectURL(blob);
+      setStickerBlob(blob);
+      setStickerUrl(prevUrl);
+    }).catch(() => undefined);
+    return () => {
+      alive = false;
+      if (prevUrl) URL.revokeObjectURL(prevUrl);
+    };
+  }, [stickerOpen, stickerTone, rep]);
+
+  async function copySticker() {
+    if (!stickerBlob) return;
+    try {
+      const CI = (window as unknown as { ClipboardItem?: new (items: Record<string, Blob>) => ClipboardItem }).ClipboardItem;
+      if (CI && navigator.clipboard?.write) {
+        await navigator.clipboard.write([new CI({ 'image/png': stickerBlob })]);
+        haptics.success();
+        toast('Стикер скопирован — вставь поверх фото в сторис ✓');
+        return;
+      }
+    } catch { /* fallback ниже */ }
+    await downloadSticker();
+  }
+
+  async function downloadSticker() {
+    if (!stickerBlob) return;
+    const file = new File([stickerBlob], `setly-sticker.png`, { type: 'image/png' });
+    if (navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: `${APP_NAME} — стикер` });
+        return;
+      } catch { /* пользователь отменил или браузер отказал */ }
+    }
+    const url = URL.createObjectURL(stickerBlob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'setly-sticker.png';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    haptics.success();
+    toast('Стикер PNG сохранён ✓');
+  }
   async function toStory() {
     setStoryBusy(true);
     try {
@@ -248,7 +301,59 @@ export function ReportSheet() {
             hint={forClient ? 'придёт тебе в Telegram — перешли кому хочешь' : 'придёт вам в Telegram — перешлите клиенту'}
             onClick={() => { if (sendingCard) return; setShareOpen(false); void sendCard(); }}
           />
+          <ShareRow
+            icon="camera"
+            title="Стикер поверх фото (PNG)"
+            hint="прозрачный фон — вставь в сторис или Reels"
+            onClick={() => { haptics.selection(); setShareOpen(false); setStickerOpen(true); }}
+          />
         </ListCard>
+      </Sheet>
+
+      <Sheet local open={stickerOpen} onClose={() => setStickerOpen(false)} title="Стикер для сторис">
+        <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
+          {(['light', 'dark'] as const).map((t) => {
+            const on = stickerTone === t;
+            return (
+              <button
+                key={t}
+                type="button"
+                onClick={() => { haptics.selection(); setStickerTone(t); }}
+                style={{
+                  flex: 1, minHeight: 38, borderRadius: 12, fontSize: 13, fontWeight: 650,
+                  border: '1px solid var(--line)',
+                  background: on ? 'var(--volt)' : 'var(--surface-2)',
+                  color: on ? 'var(--volt-ink)' : 'var(--text-dim)',
+                }}
+              >
+                {t === 'light' ? 'Белый (на тёмное фото)' : 'Тёмный (на светлое)'}
+              </button>
+            );
+          })}
+        </div>
+        <div
+          style={{
+            borderRadius: 18,
+            padding: 16,
+            marginBottom: 14,
+            minHeight: 160,
+            display: 'grid',
+            placeItems: 'center',
+            background: stickerTone === 'light'
+              ? 'repeating-conic-gradient(#26282c 0% 25%, #1c1e22 0% 50%) 50% / 18px 18px'
+              : 'repeating-conic-gradient(#e7e7e5 0% 25%, #f5f5f3 0% 50%) 50% / 18px 18px',
+          }}
+        >
+          {stickerUrl ? (
+            <img src={stickerUrl} alt="Превью стикера" style={{ width: '100%', height: 'auto', display: 'block' }} />
+          ) : (
+            <span style={{ fontSize: 13, color: stickerTone === 'light' ? '#9da1a5' : '#626466' }}>Рисую стикер…</span>
+          )}
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+          <Button variant="primary" disabled={!stickerBlob} onClick={() => void copySticker()}>Скопировать</Button>
+          <Button variant="ghost" disabled={!stickerBlob} onClick={() => void downloadSticker()}>Скачать PNG</Button>
+        </div>
       </Sheet>
     </Panel>
   );
