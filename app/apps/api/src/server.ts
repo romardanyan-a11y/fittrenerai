@@ -972,8 +972,8 @@ const exerciseSearchDto = (e: CachedExercise) => ({
 app.get('/exercises/search', async (req) => {
   const { q, category } = req.query as { q?: string; category?: string };
   const catalog = await exerciseSearchCatalog();
-  // С анимациями ExerciseDB (GIFS_ON) каталог — только упражнения с картинкой, и все разом.
-  const base = GIFS_ON ? catalog.filter((e) => e.mediaId != null) : catalog;
+  // С анимациями ExerciseDB (GIFS_ON) каталог — упражнения с картинкой + созданные пользователем.
+  const base = GIFS_ON ? catalog.filter((e) => e.mediaId != null || e.slug.startsWith('custom_')) : catalog;
   const byCategory = category && category !== 'Все' ? base.filter((e) => e.category === category) : base;
 
   if (q?.trim()) {
@@ -987,6 +987,45 @@ app.get('/exercises/search', async (req) => {
   const withMedia = byCategory.filter((e) => e.mediaId != null).slice(0, 200);
   const rest = withMedia.length >= 200 ? [] : byCategory.filter((e) => e.mediaId == null).slice(0, 200 - withMedia.length);
   return ok([...withMedia, ...rest].map(exerciseSearchDto));
+});
+
+/** Создать своё упражнение (редкий тренажёр, вариация), чтобы не портить историю другого упражнения. */
+app.post('/exercises', async (req) => {
+  const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+  const body = parseBody(z.object({
+    nameRu: z.string().trim().min(2).max(120),
+    category: z.enum(['Грудь', 'Спина', 'Ноги', 'Плечи', 'Руки', 'Кор']),
+    equipment: z.enum(['machine', 'barbell', 'dumbbell', 'cable', 'bodyweight', 'kettlebell']).optional(),
+  }), req.body);
+  if (!body) return BAD();
+  const primarySlug = CATEGORY_SLUGS[body.category]?.[0] ?? 'chest';
+  const mg = await prisma.muscleGroup.findFirst({ where: { slug: primarySlug }, select: { id: true, slug: true } });
+  const equip = body.equipment ?? 'machine';
+  const slug = `custom_${c.tenantId.slice(0, 8)}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+  const created = await prisma.exercise.create({
+    data: {
+      slug,
+      nameRu: body.nameRu,
+      nameEn: body.nameRu,
+      movementType: 'compound',
+      equipment: [equip],
+      isBodyweight: equip === 'bodyweight',
+      ...(mg ? { muscles: { create: [{ muscleGroupId: mg.id, involvement: 'primary', contribution: 1 }] } } : {}),
+    },
+  });
+  searchCache = null;
+  return ok({
+    id: created.id,
+    slug: created.slug,
+    nameRu: created.nameRu,
+    nameEn: created.nameEn,
+    movementType: created.movementType,
+    equipment: created.equipment,
+    primaryMuscles: mg ? [mg.slug] : [primarySlug],
+    secondaryMuscles: [],
+    category: body.category,
+    mediaId: null,
+  });
 });
 
 // избранные упражнения тренера (общий список на тенант — коллеги в студии видят одно и то же)

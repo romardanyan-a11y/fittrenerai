@@ -25,6 +25,16 @@ import { errorText } from '../lib/errors.js';
 const fmt = (n: number) => String(Math.round(n * 10) / 10).replace('.', ',');
 const dayLabel = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }).replace('.', '');
 
+function noteContextLabel(weightKg: number | null | undefined, reps: number | null | undefined, setsCount: number | undefined, timed: boolean): string {
+  const parts: string[] = [];
+  if (timed && reps) parts.push(fmtSeconds(reps));
+  else if (weightKg && weightKg > 0 && reps) parts.push(`${fmt(weightKg)} кг × ${reps}`);
+  else if (weightKg && weightKg > 0) parts.push(`${fmt(weightKg)} кг`);
+  else if (reps) parts.push(`${reps} повт.`);
+  if (setsCount && setsCount > 0) parts.push(`${setsCount} подх.`);
+  return parts.join(' · ');
+}
+
 /**
  * Заметки по упражнению — значком у названия, а не текстом на экране (владелец 09.10.2026:
  * «заметки лучше иконку поставить, чем прям текстом писать»). На значке — сколько заметок
@@ -55,6 +65,10 @@ export function ExerciseNotesButton({ clientId, workoutId, exerciseIds, ex, onAd
   const list = data?.notes[ex.exerciseId] ?? [];
   const own = ex.note?.trim() || null;
   const count = list.length + (own ? 1 : 0);
+  const timed = isTimedExercise(ex.name);
+  const todayWork = ex.sets.filter((s) => s.done && s.setType !== 'warmup');
+  const todayBest = todayWork.reduce<{ w: number; r: number }>((b, s) => (s.weight > b.w || (s.weight === b.w && s.reps > b.r) ? { w: s.weight, r: s.reps } : b), { w: 0, r: 0 });
+  const todayMeta = noteContextLabel(todayBest.w || null, todayBest.r || null, todayWork.length || undefined, timed);
 
   async function remove(n: ExerciseNote) {
     const ok = await confirm({ title: 'Стереть заметку?', message: `«${n.text}»`, confirmLabel: 'Стереть', danger: true });
@@ -85,20 +99,23 @@ export function ExerciseNotesButton({ clientId, workoutId, exerciseIds, ex, onAd
           <ul className="wx-note-list">
             {own && (
               <li>
-                <span className="wx-note-text">{own}<small>сегодня</small></span>
+                <span className="wx-note-text">{own}<small>{todayMeta ? `сегодня · ${todayMeta}` : 'сегодня'}</small></span>
                 <button type="button" className="wx-note-act" onClick={() => { setOpen(false); onAdd(); }} aria-label="Изменить сегодняшнюю заметку">
                   <Icon name="edit" size={15} />
                 </button>
               </li>
             )}
-            {list.map((n) => (
-              <li key={n.id}>
-                <span className="wx-note-text">{n.text}<small>{dayLabel(n.date)}</small></span>
-                <button type="button" className="wx-note-act" onClick={() => void remove(n)} aria-label={`Стереть заметку от ${dayLabel(n.date)}`}>
-                  <Icon name="trash" size={15} />
-                </button>
-              </li>
-            ))}
+            {list.map((n) => {
+              const ctx = noteContextLabel(n.weightKg, n.reps, n.setsCount, timed);
+              return (
+                <li key={n.id}>
+                  <span className="wx-note-text">{n.text}<small>{ctx ? `${dayLabel(n.date)} · ${ctx}` : dayLabel(n.date)}</small></span>
+                  <button type="button" className="wx-note-act" onClick={() => void remove(n)} aria-label={`Стереть заметку от ${dayLabel(n.date)}`}>
+                    <Icon name="trash" size={15} />
+                  </button>
+                </li>
+              );
+            })}
           </ul>
           {!own && (
             <button type="button" className="wx-note-new" onClick={() => { setOpen(false); onAdd(); }}>

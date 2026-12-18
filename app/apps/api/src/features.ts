@@ -861,16 +861,43 @@ export function registerFeatures(app: FastifyInstance) {
         tenantId: c.tenantId, exerciseId: { in: ids }, notes: { not: null },
         workout: { clientId: id, status: 'completed', ...(q.exclude ? { id: { not: q.exclude } } : {}) },
       },
-      select: { id: true, exerciseId: true, notes: true, workoutId: true, workout: { select: { completedAt: true } } },
+      select: {
+        id: true, exerciseId: true, notes: true, workoutId: true,
+        workout: { select: { completedAt: true } },
+        sets: {
+          where: { completed: true, setType: { not: 'warmup' } },
+          select: { actualWeightKg: true, actualReps: true },
+        },
+      },
       orderBy: { workout: { completedAt: 'desc' } },
       take: 400,
     });
-    const notes: Record<string, Array<{ id: string; workoutId: string; date: string; text: string }>> = {};
+    const notes: Record<string, Array<{ id: string; workoutId: string; date: string; text: string; weightKg?: number | null; reps?: number | null; setsCount?: number }>> = {};
     for (const r of rows) {
       const text = r.notes?.trim();
       if (!text) continue;
       const list = (notes[r.exerciseId] ??= []);
-      if (list.length < 10) list.push({ id: r.id, workoutId: r.workoutId, date: localDate(r.workout.completedAt ?? new Date()), text });
+      if (list.length < 10) {
+        let bestW: number | null = null;
+        let bestR: number | null = null;
+        for (const s of r.sets) {
+          const w = s.actualWeightKg != null ? Number(s.actualWeightKg) : 0;
+          const rp = s.actualReps ?? 0;
+          if (bestW == null || w > bestW || (w === bestW && rp > (bestR ?? 0))) {
+            bestW = w > 0 ? w : null;
+            bestR = rp > 0 ? rp : null;
+          }
+        }
+        list.push({
+          id: r.id,
+          workoutId: r.workoutId,
+          date: localDate(r.workout.completedAt ?? new Date()),
+          text,
+          ...(bestW != null ? { weightKg: bestW } : {}),
+          ...(bestR != null ? { reps: bestR } : {}),
+          ...(r.sets.length > 0 ? { setsCount: r.sets.length } : {}),
+        });
+      }
     }
     return ok({ notes });
   });

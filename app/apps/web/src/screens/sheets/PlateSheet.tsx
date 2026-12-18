@@ -32,8 +32,28 @@ function saveBar(exerciseId: string, bar: number) {
 
 const PLATE_COLOR: Record<number, string> = {
   // 25 кг — тот самый красный блина, от которого взят акцент мира
-  25: '#d92827', 20: '#3d7bef', 15: '#f0b429', 10: '#3fa96a', 5: '#d8dbe2', 2.5: '#9aa1ae', 1.25: '#6b7180',
+  25: '#d92827', 20: '#3d7bef', 15: '#f0b429', 10: '#3fa96a', 5: '#d8dbe2', 2.5: '#9aa1ae', 1.25: '#6b7180', 0.5: '#4b505c',
 };
+const PICKER_PLATES = [...DEFAULT_PLATES, 0.5];
+
+/** Запоминаем любимую сборку блинов для конкретного веса (например 20:100 → [20, 20]). */
+const PLATES_PREF_KEY = 'fit.plates.byWeight';
+function loadSavedPlates(bar: number, weight: number): number[] | null {
+  try {
+    const map = JSON.parse(localStorage.getItem(PLATES_PREF_KEY) ?? '{}') as Record<string, number[]>;
+    const list = map[`${bar}:${weight}`];
+    return Array.isArray(list) && list.every((x) => typeof x === 'number' && x > 0) ? list : null;
+  } catch {
+    return null;
+  }
+}
+function savePlatesPref(bar: number, weight: number, list: number[]) {
+  try {
+    const map = JSON.parse(localStorage.getItem(PLATES_PREF_KEY) ?? '{}') as Record<string, number[]>;
+    map[`${bar}:${weight}`] = list;
+    localStorage.setItem(PLATES_PREF_KEY, JSON.stringify(map));
+  } catch { /* ignore */ }
+}
 
 /**
  * Калькулятор блинов и разминки.
@@ -53,8 +73,10 @@ export function PlateSheet() {
   const prevWeight = ctx.prevWeight != null ? Number(ctx.prevWeight) : null;
 
   const [bar, setBar] = useState<number>(barForExercise(exerciseId));
-  // null = авто-раскладка под исходный вес подхода; массив = конкретные блины, повешенные пользователем
-  const [customPlates, setCustomPlates] = useState<number[] | null>(null);
+  // null = авто-раскладка под исходный вес подхода; массив = конкретные блины (своя сборка или сохранённая)
+  const [customPlates, setCustomPlates] = useState<number[] | null>(() => loadSavedPlates(barForExercise(exerciseId), initialTarget));
+  const [customOpen, setCustomOpen] = useState(false);
+  const [customVal, setCustomVal] = useState('');
   const [tab, setTab] = useState<'plates' | 'orm'>('plates');
   const autoSetup = platesFor(initialTarget, bar);
   const perSide = customPlates ?? autoSetup.perSide;
@@ -68,16 +90,20 @@ export function PlateSheet() {
   const prevSetup = prevWeight != null && prevWeight !== total ? platesFor(prevWeight, bar) : null;
 
   function addPlate(p: number) {
-    const next = [...perSide, p].sort((a, b) => b - a);
+    if (!Number.isFinite(p) || p <= 0 || p > 100) return;
+    const next = [...perSide, Math.round(p * 100) / 100].sort((a, b) => b - a);
     const nextTotal = Math.round((bar + next.reduce((s, x) => s + x * 2, 0)) * 100) / 100;
     if (nextTotal > 500) return;
     setCustomPlates(next);
+    savePlatesPref(bar, nextTotal, next);
     haptics.medium();
     playSound('plate');
   }
   function removePlateAt(idx: number) {
     const next = perSide.filter((_, i) => i !== idx);
+    const nextTotal = Math.round((bar + next.reduce((s, x) => s + x * 2, 0)) * 100) / 100;
     setCustomPlates(next);
+    if (next.length) savePlatesPref(bar, nextTotal, next);
     haptics.light();
     playSound('plate');
   }
@@ -86,8 +112,16 @@ export function PlateSheet() {
     haptics.light();
     playSound('tap');
   }
+  function addCustomPlate() {
+    const v = Number(customVal.trim().replace(',', '.'));
+    if (!Number.isFinite(v) || v <= 0 || v > 100) { toast('Укажите вес блина от 0,25 до 100 кг'); return; }
+    addPlate(v);
+    setCustomVal('');
+    setCustomOpen(false);
+  }
   function applyWeight() {
     if (!exId || !setId) return;
+    if (customPlates) savePlatesPref(bar, total, customPlates);
     useWorkout.getState().setSetWeight(exId, setId, total);
     haptics.success();
     playSound('set');
@@ -187,27 +221,38 @@ export function PlateSheet() {
           <div className="num" style={{ fontSize: 28, fontWeight: 700 }}>
             <Odometer value={fmt(total)} /> кг
           </div>
-          <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 4 }}>
-            гриф {fmt(bar)} кг + {perSide.length ? `${perSide.map(fmt).join(' + ')} на сторону · тап по блину снимает` : 'без блинов'}
+          <div className="mono" style={{ fontSize: 12, color: 'var(--text-mute)', marginTop: 4 }}>
+            {perSide.length
+              ? `${bar > 0 ? `${fmt(bar)} + ` : ''}(${perSide.map(fmt).join(' + ')}) × 2 = ${fmt(total)} кг`
+              : bar > 0 ? `только гриф ${fmt(bar)} кг` : 'без блинов'}
           </div>
         </div>
 
-        {/* интерактивный набор блинов пальцем (добавляет пару — по блину на сторону) */}
+        {/* интерактивный набор блинов пальцем: компактная сетка 2×4 + скрытый ввод своего блина */}
         <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid var(--line)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-            <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-mute)' }}>Накинуть на сторону (+2 блина)</span>
-            {perSide.length > 0 && (
+            <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-mute)' }}>Накинуть на сторону · тап по грифу снимает</span>
+            <div style={{ display: 'flex', gap: 10 }}>
               <button
                 type="button"
-                onClick={clearPlates}
-                style={{ background: 'none', border: 'none', padding: '2px 6px', fontSize: 12, fontWeight: 600, color: 'var(--text-dim)', cursor: 'pointer' }}
+                onClick={() => { haptics.selection(); setCustomOpen((o) => !o); }}
+                style={{ background: 'none', border: 'none', padding: '2px 4px', fontSize: 12, fontWeight: 600, color: 'var(--text-dim)', cursor: 'pointer' }}
               >
-                Снять все
+                {customOpen ? 'Скрыть' : '+ Свой'}
               </button>
-            )}
+              {perSide.length > 0 && (
+                <button
+                  type="button"
+                  onClick={clearPlates}
+                  style={{ background: 'none', border: 'none', padding: '2px 4px', fontSize: 12, fontWeight: 600, color: 'var(--text-dim)', cursor: 'pointer' }}
+                >
+                  Снять все
+                </button>
+              )}
+            </div>
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 5 }}>
-            {DEFAULT_PLATES.map((p) => {
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 6 }}>
+            {PICKER_PLATES.map((p) => {
               const bg = PLATE_COLOR[p] ?? 'var(--surface-2)';
               const darkText = p === 5 || p === 15;
               return (
@@ -216,13 +261,13 @@ export function PlateSheet() {
                   type="button"
                   onClick={() => addPlate(p)}
                   style={{
-                    minHeight: 42,
+                    minHeight: 40,
                     borderRadius: 11,
                     border: 'none',
                     background: bg,
                     color: darkText ? '#15161a' : '#ffffff',
                     fontWeight: 750,
-                    fontSize: p === 1.25 || p === 2.5 ? 11 : 13,
+                    fontSize: 13,
                     cursor: 'pointer',
                     display: 'grid',
                     placeItems: 'center',
@@ -234,6 +279,23 @@ export function PlateSheet() {
               );
             })}
           </div>
+          {customOpen && (
+            <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+              <input
+                type="text"
+                inputMode="decimal"
+                placeholder="Вес блина, кг (напр. 3 или 7,5)"
+                value={customVal}
+                onChange={(e) => setCustomVal(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') addCustomPlate(); }}
+                style={{
+                  flex: 1, minHeight: 40, padding: '0 12px', borderRadius: 11,
+                  border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14,
+                }}
+              />
+              <Button variant="primary" onClick={addCustomPlate}>Накинуть</Button>
+            </div>
+          )}
           {exId && setId && total !== initialTarget && (
             <div style={{ marginTop: 12 }}>
               <Button variant="primary" fullWidth onClick={applyWeight}>

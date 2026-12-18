@@ -1265,15 +1265,13 @@ function FocusRestBar({ done, total, finishing, onFinish, onRestSheet }: { done:
           danger={rest.active}
           onClick={() => { haptics.selection(); if (rest.active) skipRest(); else dismissRestDone(); }}
         />
-        {/* на отдыхе тоже видно, сколько сделано, и можно закончить: раньше «Завершить» прятался, пока не нажмёшь «Выкл» */}
-        {done > 0 && (
-          <div style={{ flexBasis: '100%', display: 'flex', alignItems: 'center', gap: 8, borderTop: '1px solid var(--line)', marginTop: 2, paddingLeft: 8 }}>
-            <span className="num" style={{ flex: 1, minWidth: 0, fontSize: 14, color: 'var(--text-mute)' }}>{done} из {total}</span>
-            <button onClick={onFinish} disabled={finishing} style={{ flexShrink: 0, minHeight: 44, padding: '0 14px', border: 0, background: 'none', color: 'var(--text)', fontSize: 14, fontWeight: 650 }}>
-              {finishing ? 'Сохраняем…' : 'Завершить'}
-            </button>
-          </div>
-        )}
+        {/* на отдыхе всегда видно прогресс и кнопку «Завершить» — можно резко уйти в любой момент */}
+        <div style={{ flexBasis: '100%', display: 'flex', alignItems: 'center', gap: 8, borderTop: '1px solid var(--line)', marginTop: 2, paddingLeft: 8 }}>
+          <span className="num" style={{ flex: 1, minWidth: 0, fontSize: 14, color: 'var(--text-mute)' }}>{done} из {total}</span>
+          <button onClick={onFinish} disabled={finishing} style={{ flexShrink: 0, minHeight: 44, padding: '0 14px', border: 0, background: 'none', color: 'var(--text)', fontSize: 14, fontWeight: 650 }}>
+            {finishing ? 'Сохраняем…' : 'Завершить'}
+          </button>
+        </div>
       </div>
     );
   }
@@ -1290,11 +1288,20 @@ function FocusRestBar({ done, total, finishing, onFinish, onRestSheet }: { done:
         {done > 0 && (
           <RestBtn icon="timer" label="Отдых" aria="Запустить таймер отдыха" onClick={onRestSheet} />
         )}
-        {done > 0 && (
-          <button onClick={onFinish} disabled={finishing} style={{ flexShrink: 0, minHeight: 48, padding: '0 20px', borderRadius: 999, border: 0, background: 'var(--volt)', color: 'var(--volt-ink)', fontSize: 15, fontWeight: 650 }}>
-            {finishing ? 'Сохраняем…' : 'Завершить'}
-          </button>
-        )}
+        {/* «Завершить» всегда под рукой с самого старта — на случай, если нужно резко уйти */}
+        <button
+          onClick={onFinish}
+          disabled={finishing}
+          style={{
+            flexShrink: 0, minHeight: 48, padding: '0 20px', borderRadius: 999,
+            border: done > 0 ? 0 : '1px solid var(--line)',
+            background: done > 0 ? 'var(--volt)' : 'var(--surface-2)',
+            color: done > 0 ? 'var(--volt-ink)' : 'var(--text)',
+            fontSize: 15, fontWeight: 650,
+          }}
+        >
+          {finishing ? 'Сохраняем…' : 'Завершить'}
+        </button>
       </div>
   );
 }

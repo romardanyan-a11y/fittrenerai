@@ -1468,6 +1468,22 @@ export const mockApi: Api = {
     }).map(withTechnique), isCoreExercise, popularRank);
     return q?.trim() ? searchExercisesFuzzy(list, q) : list;
   },
+  async createExercise(input: { nameRu: string; category: string; equipment?: string }) {
+    await delay(100);
+    const id = `custom_${Date.now()}`;
+    return {
+      id,
+      slug: id,
+      nameRu: input.nameRu,
+      nameEn: input.nameRu,
+      movementType: 'compound',
+      equipment: [input.equipment ?? 'machine'],
+      primaryMuscles: ['chest'],
+      secondaryMuscles: [],
+      category: input.category,
+      mediaId: null,
+    } as Exercise;
+  },
   async getFavoriteExerciseIds() {
     await delay(60);
     return [...favoriteExerciseIds];

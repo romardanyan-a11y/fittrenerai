@@ -11,7 +11,7 @@ import { useOverlay } from '../../store/ui.js';
 import { useWorkout } from '../../store/workout.js';
 import { useBuilder } from '../../store/builder.js';
 import { useGroup } from '../../store/group.js';
-import { Panel, Card, Chip, Pill, Skeleton, SearchField, ScrollRow, Button } from '../../components/ui.js';
+import { Panel, Card, Chip, Pill, Skeleton, SearchField, ScrollRow, Button, Sheet } from '../../components/ui.js';
 import { Icon } from '../../components/Icon.js';
 import { swappedSets, topSet } from '../../lib/swapSets.js';
 import { TechniqueThumb } from '../../components/TechniqueThumb.js';
@@ -75,6 +75,36 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
   const PAGE = 30;
   const [limit, setLimit] = useState(PAGE);
   useEffect(() => { setLimit(PAGE); }, [debouncedQ, category]);
+
+  // создание своего упражнения прямо из поиска (редкий тренажёр / вариация)
+  const [createOpen, setCreateOpen] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [newCat, setNewCat] = useState<'Грудь' | 'Спина' | 'Ноги' | 'Плечи' | 'Руки' | 'Кор'>('Грудь');
+  const [newEquip, setNewEquip] = useState<'machine' | 'barbell' | 'dumbbell' | 'cable' | 'bodyweight' | 'kettlebell'>('machine');
+  const [creating, setCreating] = useState(false);
+  function openCreate() {
+    setNewName(q.trim());
+    if (category && ['Грудь', 'Спина', 'Ноги', 'Плечи', 'Руки', 'Кор'].includes(category)) {
+      setNewCat(category as typeof newCat);
+    }
+    setCreateOpen(true);
+  }
+  async function submitCreate() {
+    const trimmed = newName.trim();
+    if (trimmed.length < 2 || creating) return;
+    setCreating(true);
+    try {
+      const created = await api.createExercise({ nameRu: trimmed, category: newCat, equipment: newEquip });
+      await qc.invalidateQueries({ queryKey: ['exercises'] });
+      setCreateOpen(false);
+      toast(`«${created.nameRu}» создано ✓`);
+      if (mode !== 'view') onTap(created);
+    } catch {
+      toast('Не удалось создать упражнение');
+    } finally {
+      setCreating(false);
+    }
+  }
 
   // сколько добавлено за этот заход — на кнопке «Готово» внизу, под большим пальцем
   const [addedAtOpen] = useState(addedIds.size);
@@ -358,6 +388,63 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
           sections={(key) => { setQ(''); setCategory(key); }}
         />
       ))}
+
+      {!isLoading && (q.trim().length >= 2 || exercises.length === 0) && (
+        <button
+          type="button"
+          onClick={openCreate}
+          style={{
+            width: '100%', minHeight: 48, marginTop: 12, padding: '10px 14px', borderRadius: 14,
+            border: '1px dashed var(--line)', background: 'var(--surface-2)',
+            color: 'var(--text)', fontWeight: 650, fontSize: 14,
+            display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, cursor: 'pointer',
+          }}
+        >
+          <Icon name="plus" size={16} strokeWidth={2.4} />
+          {q.trim().length >= 2 ? `Создать своё: «${q.trim()}»` : 'Создать своё упражнение'}
+        </button>
+      )}
+
+      <Sheet local open={createOpen} onClose={() => setCreateOpen(false)} title="Своё упражнение">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <input
+            type="text"
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            placeholder="Например: Жим в Хаммере сидя"
+            maxLength={120}
+            style={{
+              width: '100%', minHeight: 44, padding: '0 12px', borderRadius: 12,
+              border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text)', fontSize: 15,
+            }}
+          />
+          <div>
+            <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-mute)', marginBottom: 6 }}>Группа мышц</div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              {(['Грудь', 'Спина', 'Ноги', 'Плечи', 'Руки', 'Кор'] as const).map((cat) => (
+                <Chip key={cat} label={cat} active={newCat === cat} onClick={() => setNewCat(cat)} />
+              ))}
+            </div>
+          </div>
+          <div>
+            <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-mute)', marginBottom: 6 }}>Снаряд</div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              {([
+                ['machine', 'Тренажёр'],
+                ['barbell', 'Штанга'],
+                ['dumbbell', 'Гантели'],
+                ['cable', 'Блок'],
+                ['bodyweight', 'Свой вес'],
+              ] as const).map(([eq, label]) => (
+                <Chip key={eq} label={label} active={newEquip === eq} onClick={() => setNewEquip(eq)} />
+              ))}
+            </div>
+          </div>
+          <Button variant="primary" fullWidth disabled={newName.trim().length < 2 || creating} onClick={() => void submitCreate()}>
+            {creating ? 'Создаём…' : mode === 'view' ? 'Создать упражнение' : 'Создать и добавить'}
+          </Button>
+        </div>
+      </Sheet>
       {/* откуда анимации — там, где их видно (раньше строка жила внизу «Я») */}
       <div style={{ fontSize: 12, color: 'var(--text-mute)', lineHeight: 1.5, textAlign: 'center', margin: '18px 8px 0' }}>
         Анимации упражнений — ExerciseDB / Gym Visual, с разрешения правообладателя

@@ -256,7 +256,15 @@ export interface PackageInvoice {
 
 /** Single contract for the data layer. `mock` (in-browser) and `live` (Fastify) both implement it. */
 /** заметка к упражнению прошлой тренировки: id — упражнение в той тренировке */
-export interface ExerciseNote { id: string; workoutId: string; date: string; text: string }
+export interface ExerciseNote {
+  id: string;
+  workoutId: string;
+  date: string;
+  text: string;
+  weightKg?: number | null;
+  reps?: number | null;
+  setsCount?: number;
+}
 
 /** «Итоги недели» (GET /clients/:id/week-review) */
 export interface WeekReviewData {
@@ -301,6 +309,7 @@ export interface Api {
 
   /* exercises */
   searchExercises(q?: string, category?: string): Promise<Exercise[]>;
+  createExercise(input: { nameRu: string; category: string; equipment?: string }): Promise<Exercise>;
   getFavoriteExerciseIds(): Promise<string[]>;
   setFavoriteExercise(exerciseId: string, favorite: boolean): Promise<void>;
   getExercise(exerciseId: string): Promise<Exercise>;

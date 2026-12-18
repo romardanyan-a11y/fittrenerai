@@ -344,6 +344,7 @@ export const liveApi: Api = {
     if (category) p.set('category', category);
     return req(`/exercises/search?${p.toString()}`);
   },
+  createExercise: (input) => req('/exercises', { method: 'POST', body: JSON.stringify(input) }),
   getExercise: (id) => req(`/exercises/${id}`),
   analyzeWorkout: (clientId, snapshot) =>
     req(`/clients/${clientId}/workout-analysis`, { method: 'POST', body: JSON.stringify(snapshot) }),
