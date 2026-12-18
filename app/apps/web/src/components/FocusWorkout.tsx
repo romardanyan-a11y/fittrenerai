@@ -112,6 +112,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
   const [orderOpen, setOrderOpen] = useState(false);
   const [trayUsed, setTrayUsed] = useState(() => { try { return localStorage.getItem('fit.hint.plateTray') === '1'; } catch { return false; } });
   const moveExercise = useWorkout((s) => s.moveExercise);
+  const toggleSupersetWithPrev = useWorkout((s) => s.toggleSupersetWithPrev);
   // о тяжести спрашиваем один раз на упражнение — после первого подхода; ответ переживает перезагрузку
   const askedFirst = useWorkout((s) => s.askedFirst);
   const markAskedFirst = useWorkout((s) => s.markAskedFirst);
@@ -233,6 +234,19 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
     if (st.done) dismissFb();
     setActiveId(e.id);
     toggleSetDone(e.id, st.id);
+    // суперсет: после подхода в первом упражнении сразу прыгаем на пару (без отдыха),
+    // после подхода в последнем — возвращаем фокус на первое для следующего круга
+    if (!st.done && !isWarm(st) && e.supersetGroup != null) {
+      const group = exs.filter((x) => x.supersetGroup === e.supersetGroup);
+      const myPos = group.findIndex((x) => x.id === e.id);
+      const nextPartner = group.slice(myPos + 1).find((x) => x.sets.some((s) => !s.done && !isWarm(s)));
+      if (nextPartner) {
+        setActiveId(nextPartner.id);
+      } else {
+        const firstPartner = group.find((x) => x.id !== e.id && x.sets.some((s) => !s.done && !isWarm(s)));
+        if (firstPartner) setActiveId(firstPartner.id);
+      }
+    }
   }
 
   const workSets = ex ? ex.sets.filter((st) => !isWarm(st)) : [];
@@ -291,6 +305,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
       return;
     }
     haptics.impact('light');
+    playSound('plate');
     touch(ex.id);
     setSetWeight(ex.id, curWork.id, next);
     try { localStorage.setItem('fit.hint.plateTray', '1'); } catch { /* без хранилища подсказка просто останется */ }
@@ -304,6 +319,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
     // пустой гриф: снимать нечего — палец чувствует упор, а не тишину
     if (!outer) { haptics.impact('rigid'); return; }
     haptics.impact('light');
+    playSound('plate');
     touch(ex.id);
     setSetWeight(ex.id, curWork.id, Math.max(20, Math.round((base - outer * 2) * 100) / 100));
   }
@@ -843,6 +859,24 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
               // заметки): здесь только то, чего на экране нет (разбор 12.10.2026)
               { icon: 'refresh', label: 'Заменить', sub: 'другое упражнение, вес пересчитаем', tone: 'ink', onClick: () => onReplace(exMenuEx) },
               { icon: 'timer', label: 'Отдых', sub: `между подходами · ${restTxt(exMenuEx.restSeconds ?? REST_DEFAULT)}`, tone: 'blue', onClick: () => { setRestFor(exMenuEx.id); setRestSheet(true); } },
+              ...(() => {
+                const idx = exs.findIndex((x) => x.id === exMenuEx.id);
+                const prevEx = idx > 0 ? exs[idx - 1] : null;
+                if (!prevEx) return [];
+                const linked = exMenuEx.supersetGroup != null && prevEx.supersetGroup === exMenuEx.supersetGroup;
+                return [{
+                  icon: 'link' as IconName,
+                  label: linked ? 'Разорвать суперсет' : 'Суперсет с предыдущим',
+                  sub: linked ? `отделить от «${prevEx.name}»` : `связать с «${prevEx.name}» · отдых после пары`,
+                  tone: 'yellow' as const,
+                  wide: true,
+                  onClick: () => {
+                    haptics.selection();
+                    toggleSupersetWithPrev(exMenuEx.id);
+                    useApp.getState().toast(linked ? 'Суперсет разделён' : `Суперсет: ${prevEx.name} + ${exMenuEx.name}`);
+                  },
+                }];
+              })(),
               { icon: 'note', label: 'Заметка к подходу', sub: 'к этому подходу: «последний в раскачку»', tone: 'yellow', onClick: () => onComment(exMenuEx.id, (exMenuEx.sets.find((st) => !st.done) ?? exMenuEx.sets[exMenuEx.sets.length - 1])?.id ?? null), wide: true },
               { icon: 'video', label: 'Техника целиком', sub: 'видео тренера, мышцы и прошлые подходы', tone: 'red', onClick: () => onTech(exMenuEx), wide: true },
               // перепутал или тренажёр занят надолго: убрать упражнение вместе с подходами (спросим, если есть отметки)

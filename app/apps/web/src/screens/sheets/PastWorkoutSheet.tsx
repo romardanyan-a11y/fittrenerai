@@ -64,6 +64,16 @@ export function PastWorkoutSheet() {
     nav(`/clients/${clientId}/workout?edit=${workout.id}`);
   }
 
+  /** повторить эту тренировку сегодня в 1 тап — с теми же упражнениями и весами */
+  function startRepeat() {
+    if (!workout || !clientId) return;
+    const active = useWorkout.getState().workout;
+    if (active) { toast('Сначала завершите текущую тренировку'); return; }
+    haptics.medium();
+    close();
+    nav(`/clients/${clientId}/workout?repeat=${workout.id}`);
+  }
+
   /** удалить прошлую тренировку (владелец 09.10.2026); рекорды и прогресс пересчитаются сами */
   async function remove() {
     if (!workout || !clientId) return;
@@ -194,8 +204,12 @@ export function PastWorkoutSheet() {
         </>
       ) : clientId && (
         <>
+          <Button full variant="volt" style={{ marginTop: 14 }} onClick={startRepeat} disabled={deleting}>
+            <Icon name="play" size={15} />
+            Повторить тренировку
+          </Button>
           {/* править и удалить — рядом: правка — шире (её делают чаще), удаление — тоном «устал» */}
-          <div style={{ display: 'flex', gap: 8, marginTop: 14 }}>
+          <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
             <Button full variant="surface" onClick={startEdit} disabled={deleting} style={{ minWidth: 0 }}>
               <Icon name="edit" size={15} />
               Редактировать
