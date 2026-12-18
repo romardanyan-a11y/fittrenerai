@@ -53,38 +53,45 @@ export function PlateSheet() {
   const prevWeight = ctx.prevWeight != null ? Number(ctx.prevWeight) : null;
 
   const [bar, setBar] = useState<number>(barForExercise(exerciseId));
-  const [target, setTarget] = useState<number>(initialTarget);
+  // null = авто-раскладка под исходный вес подхода; массив = конкретные блины, повешенные пользователем
+  const [customPlates, setCustomPlates] = useState<number[] | null>(null);
   const [tab, setTab] = useState<'plates' | 'orm'>('plates');
-  const setup = platesFor(target, bar);
+  const autoSetup = platesFor(initialTarget, bar);
+  const perSide = customPlates ?? autoSetup.perSide;
+  const total = customPlates != null
+    ? Math.round((bar + customPlates.reduce((s, p) => s + p * 2, 0)) * 100) / 100
+    : autoSetup.total;
+  const approximate = customPlates == null && autoSetup.approximate;
+  const target = customPlates != null ? total : initialTarget;
   const near = nearestAchievable(target, bar);
   const ladder = warmupLadder(target, bar);
-  const prevSetup = prevWeight != null && prevWeight !== target ? platesFor(prevWeight, bar) : null;
+  const prevSetup = prevWeight != null && prevWeight !== total ? platesFor(prevWeight, bar) : null;
 
   function addPlate(p: number) {
-    const base = target < bar ? bar : target;
-    const next = Math.round((base + p * 2) * 100) / 100;
-    if (next > 500) return;
-    setTarget(next);
+    const next = [...perSide, p].sort((a, b) => b - a);
+    const nextTotal = Math.round((bar + next.reduce((s, x) => s + x * 2, 0)) * 100) / 100;
+    if (nextTotal > 500) return;
+    setCustomPlates(next);
     haptics.medium();
     playSound('plate');
   }
-  function removePlate(p: number) {
-    const next = Math.max(bar, Math.round((target - p * 2) * 100) / 100);
-    setTarget(next);
+  function removePlateAt(idx: number) {
+    const next = perSide.filter((_, i) => i !== idx);
+    setCustomPlates(next);
     haptics.light();
     playSound('plate');
   }
   function clearPlates() {
-    setTarget(bar);
+    setCustomPlates([]);
     haptics.light();
     playSound('tap');
   }
   function applyWeight() {
     if (!exId || !setId) return;
-    useWorkout.getState().setSetWeight(exId, setId, setup.total);
+    useWorkout.getState().setSetWeight(exId, setId, total);
     haptics.success();
     playSound('set');
-    toast(`В подход поставлено ${fmt(setup.total)} кг`);
+    toast(`В подход поставлено ${fmt(total)} кг`);
     close();
   }
 
@@ -96,7 +103,7 @@ export function PlateSheet() {
       for (const p of list) m.set(p, (m.get(p) ?? 0) + 1);
       return m;
     };
-    const now = count(setup.perSide);
+    const now = count(perSide);
     const was = count(prevSetup.perSide);
     const add: number[] = [];
     const remove: number[] = [];
@@ -149,14 +156,14 @@ export function PlateSheet() {
       <Card style={{ padding: '18px 14px' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 3, minHeight: 76 }}>
           <div style={{ width: 30, height: 8, borderRadius: 3, background: 'var(--text-mute)' }} />
-          {setup.perSide.length === 0 && (
+          {perSide.length === 0 && (
             <span style={{ fontSize: 13, color: 'var(--text-mute)', marginLeft: 8 }}>только гриф</span>
           )}
-          {setup.perSide.map((p, i) => (
+          {perSide.map((p, i) => (
             <button
               key={`${p}-${i}`}
               type="button"
-              onClick={() => removePlate(p)}
+              onClick={() => removePlateAt(i)}
               title={`Снять ${fmt(p)} кг с каждой стороны`}
               aria-label={`Снять блин ${fmt(p)} кг`}
               style={{
@@ -178,10 +185,10 @@ export function PlateSheet() {
         </div>
         <div style={{ textAlign: 'center', marginTop: 12 }}>
           <div className="num" style={{ fontSize: 28, fontWeight: 700 }}>
-            <Odometer value={fmt(setup.total)} /> кг
+            <Odometer value={fmt(total)} /> кг
           </div>
           <div style={{ fontSize: 13, color: 'var(--text-mute)', marginTop: 4 }}>
-            гриф {fmt(bar)} кг + {setup.perSide.length ? `${setup.perSide.map(fmt).join(' + ')} на сторону · тап по блину снимает` : 'без блинов'}
+            гриф {fmt(bar)} кг + {perSide.length ? `${perSide.map(fmt).join(' + ')} на сторону · тап по блину снимает` : 'без блинов'}
           </div>
         </div>
 
@@ -189,7 +196,7 @@ export function PlateSheet() {
         <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid var(--line)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
             <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-mute)' }}>Накинуть на сторону (+2 блина)</span>
-            {setup.perSide.length > 0 && (
+            {perSide.length > 0 && (
               <button
                 type="button"
                 onClick={clearPlates}
@@ -227,16 +234,16 @@ export function PlateSheet() {
               );
             })}
           </div>
-          {exId && setId && setup.total !== initialTarget && (
+          {exId && setId && total !== initialTarget && (
             <div style={{ marginTop: 12 }}>
               <Button variant="primary" fullWidth onClick={applyWeight}>
-                Поставить {fmt(setup.total)} кг в подход
+                Поставить {fmt(total)} кг в подход
               </Button>
             </div>
           )}
         </div>
 
-        {setup.approximate && (
+        {approximate && (
           <Card style={{ marginTop: 12, padding: 12 }}>
             <div style={{ fontSize: 14, fontWeight: 600 }}>{fmt(target)} кг блинами не набирается</div>
             <div style={{ fontSize: 13, color: 'var(--text-dim)', marginTop: 4 }}>
