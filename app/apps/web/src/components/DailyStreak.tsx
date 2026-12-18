@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { Gamification } from '@fit/shared';
 import { STREAK_MILESTONES, daysWord, MAX_FREEZES, FREEZE_EVERY } from '@fit/domain';
 import { Sheet, Button } from './ui.js';
@@ -18,6 +18,54 @@ import { useApp } from '../store/app.js';
  */
 export type Daily = NonNullable<Gamification['daily']>;
 
+/**
+ * Живой огонёк серии: когда день засчитан — сочный градиентный огонь с тёплым ядром
+ * и лёгким дыханием (в духе Duolingo / Apple Fitness); когда нет — чистый контур.
+ */
+function StreakFlame({ lit, size = 22 }: { lit: boolean; size?: number }) {
+  const uid = useId().replace(/:/g, '');
+  const gradId = `fl-${uid}`;
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden
+      className={lit ? 'streak-flame-svg lit' : 'streak-flame-svg'}
+      style={{ display: 'block', flexShrink: 0, overflow: 'visible' }}
+    >
+      {lit ? (
+        <>
+          <defs>
+            <linearGradient id={gradId} x1="12" y1="22" x2="12" y2="2" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#FF4D1A" />
+              <stop offset="52%" stopColor="#FF8A00" />
+              <stop offset="100%" stopColor="#FFD43B" />
+            </linearGradient>
+          </defs>
+          <path
+            d="M12.3 2.2c.4 2.7 2.2 4.8 4.1 6.5 1.8 1.6 3.1 3.5 3.1 6a7.5 7.5 0 1 1-15 0c0-1.9.7-3.6 1.8-4.9.3 1.4 1.1 2.4 2.2 2.6-.4-2.4.7-5.6 3.8-10.2z"
+            fill={`url(#${gradId})`}
+          />
+          <path
+            d="M12.1 12.2c1.4 1.5 2.7 3 2.7 4.9a2.8 2.8 0 1 1-5.6 0c0-1.2.6-2.3 1.4-3.1.2.8.6 1.3 1.1 1.4-.1-1 .1-2.1.4-3.2z"
+            fill="#FFF3B0"
+          />
+        </>
+      ) : (
+        <path
+          d="M12.3 2.6c.4 2.6 2.1 4.6 3.9 6.2 1.7 1.5 3 3.4 3 5.8a7.2 7.2 0 1 1-14.4 0c0-1.8.7-3.4 1.7-4.6.3 1.3 1.1 2.2 2.1 2.4-.4-2.3.7-5.3 3.7-9.8z"
+          stroke="currentColor"
+          strokeWidth="1.9"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      )}
+    </svg>
+  );
+}
+
 export function StreakChip({ daily, onOpen }: { daily: Daily; onOpen: () => void }) {
   return (
     <button
@@ -26,7 +74,7 @@ export function StreakChip({ daily, onOpen }: { daily: Daily; onOpen: () => void
       onClick={() => { haptics.selection(); onOpen(); }}
       aria-label={`Серия: ${daily.current} ${daysWord(daily.current)} подряд${daily.todayDone ? ', сегодня засчитано' : ', сегодня ещё не отмечено'}`}
     >
-      <Icon name="flame" size={20} strokeWidth={2.2} />
+      <StreakFlame lit={daily.todayDone} size={22} />
       <b>{daily.current}</b>
     </button>
   );
@@ -48,7 +96,7 @@ export function StreakSheet({ open, onClose, daily, onCheckIn, onWorkout, onHabi
   return (
     <Sheet local open={open} onClose={onClose} title="Серия">
       <div className={daily.todayDone ? 'streak-hero on' : 'streak-hero'}>
-        <span className="streak-hero-flame" aria-hidden><Icon name="flame" size={46} strokeWidth={2} /></span>
+        <span className="streak-hero-flame" aria-hidden><StreakFlame lit={daily.todayDone} size={46} /></span>
         <div>
           <b>{daily.current}</b>
           <span>{daysWord(daily.current)} подряд</span>

@@ -250,6 +250,18 @@ html.sheet-open .screen {
   100% { transform: translateX(100%); }
 }
 
+/* ── Живое колыхание огонька серии ── */
+.streak-flame-svg.lit {
+  filter: drop-shadow(0 2px 6px rgba(255, 122, 0, 0.42));
+  transform-origin: 50% 85%;
+  animation: flame-flicker 2.6s ease-in-out infinite;
+}
+@keyframes flame-flicker {
+  0%, 100% { transform: scale(1) rotate(0deg); }
+  35% { transform: scale(1.04, 1.07) rotate(-1.5deg); }
+  70% { transform: scale(0.98, 1.03) rotate(1.5deg); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .lb-plate,
   .day-tabs-line,
@@ -267,7 +279,8 @@ html.sheet-open .screen {
   .air-rings-home .air-ring-arc,
   .odo-in,
   .rest-bar.warn,
-  .skel::after {
+  .skel::after,
+  .streak-flame-svg.lit {
     animation: none !important;
   }
 }
