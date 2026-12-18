@@ -412,8 +412,14 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
         background: 'var(--bg)', paddingBottom: 'calc(var(--bottom-stack, 120px) + 16px)',
       }}
     >
-      {/* шапка: выход, что за тренировка, добавить упражнение, меню */}
-      <div style={{ position: 'sticky', top: 0, zIndex: 5, background: 'var(--bg)', paddingTop: 'env(safe-area-inset-top, 0px)' }}>
+      {/* шапка: полупрозрачное матовое стекло + выход, название, добавить, порядок, меню и 3px полоса прогресса */}
+      <div style={{
+        position: 'sticky', top: 0, zIndex: 5,
+        background: 'color-mix(in srgb, var(--bg) 86%, transparent)',
+        WebkitBackdropFilter: 'blur(18px) saturate(160%)',
+        backdropFilter: 'blur(18px) saturate(160%)',
+        paddingTop: 'env(safe-area-inset-top, 0px)',
+      }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '6px 4px' }}>
           {/* пока ни одного подхода — крестик «закрыть»: открыл случайно — одно касание, и ты на главной */}
           <button onClick={onExit} aria-label={anyDone ? 'Выйти из тренировки' : 'Закрыть тренировку'} style={iconBtn}>

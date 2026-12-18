@@ -221,19 +221,53 @@ html.sheet-open .screen {
   opacity: 0.88;
 }
 
+/* ── Мягкое дыхание полосы отдыха на последних секундах («пора к штанге») ── */
+.rest-bar.warn {
+  animation: rest-pulse 1.15s ease-in-out infinite;
+}
+@keyframes rest-pulse {
+  0%, 100% { box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14), 0 0 0 1px var(--line); }
+  50% { box-shadow: 0 10px 28px rgba(217, 40, 39, 0.22), 0 0 0 1.5px rgba(217, 40, 39, 0.45); }
+}
+
+/* ── Деликатный shimmer для скелетонов загрузки ── */
+.skel {
+  position: relative;
+  overflow: hidden;
+}
+.skel::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.14), transparent);
+  animation: skel-shimmer 1.5s ease-in-out infinite;
+}
+:root[data-theme='light'] .skel::after {
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+}
+@keyframes skel-shimmer {
+  100% { transform: translateX(100%); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .lb-plate,
   .day-tabs-line,
   .rest-fill-warn,
   .air-ring-arc,
-  .screen {
+  .screen,
+  .dock-pill,
+  .dock-tab,
+  .dock-action {
     transition: none !important;
   }
   html.sheet-open .screen {
     transform: none;
   }
   .air-rings-home .air-ring-arc,
-  .odo-in {
-    animation: none;
+  .odo-in,
+  .rest-bar.warn,
+  .skel::after {
+    animation: none !important;
   }
 }

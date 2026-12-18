@@ -957,11 +957,10 @@ export function ProgressBar({ value, max, color = 'var(--text)' }: { value: numb
 export function Skeleton({ width = '100%', height = 14, radius = 6, style }: { width?: number | string; height?: number; radius?: number; style?: React.CSSProperties }) {
   return (
     <div
+      className="skel"
       style={{
         width, height, borderRadius: radius,
-        background: 'linear-gradient(90deg, var(--surface-2) 25%, var(--raised) 37%, var(--surface-2) 63%)',
-        backgroundSize: '400% 100%',
-        animation: 'shimmer 1.4s ease infinite',
+        background: 'var(--surface-2)',
         ...style,
       }}
     />

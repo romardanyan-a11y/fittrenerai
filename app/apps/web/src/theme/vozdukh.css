@@ -127,28 +127,74 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* ── Нижняя панель: белая таблетка, активная вкладка — тушью на светлой подложке ── */
+/* ── Нижняя панель: матовое стекло iOS + скользящая пилюля под активной вкладкой ── */
 .dock-tabs {
+  position: relative;
   background: var(--dock-bg);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
-  box-shadow: 0 10px 30px rgba(18, 20, 23, 0.12), inset 0 0 0 1px var(--line);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(22px) saturate(180%);
+  box-shadow: 0 12px 32px rgba(18, 20, 23, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 0 0 1px var(--line);
+}
+:root:not([data-theme='light']) .dock-tabs {
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.1), inset 0 0 0 1px var(--line);
+}
+.dock-pill {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 5px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  transition: transform 0.36s cubic-bezier(0.22, 1.12, 0.36, 1);
+  z-index: 0;
+  pointer-events: none;
 }
 .dock-tab {
+  position: relative;
+  z-index: 1;
   color: var(--text-mute);
   font-weight: 500;
+  transition: color 0.18s ease, transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.dock-tab:active {
+  transform: scale(0.94);
 }
 .dock-tab.on {
   color: var(--dock-on);
   font-weight: 600;
-  background: var(--surface-2);
+  background: transparent;
 }
 .dock-tab.on::after {
   content: none;
 }
 .dock-action,
 :root:not([data-theme='light']) .dock-action {
-  box-shadow: 0 12px 26px -10px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 12px 26px -10px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  transition: transform 0.18s cubic-bezier(0.22, 1.15, 0.36, 1), box-shadow 0.2s ease;
+}
+.dock-action:active {
+  transform: scale(0.93);
+}
+
+/* ── Глубина карточек в тёмной теме (тонкий верхний световой кант матового стекла) ── */
+:root:not([data-theme='light']) .card,
+:root:not([data-theme='light']) .air-card {
+  box-shadow: var(--card-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.065);
+}
+
+/* ── Единая пружинная физика нажатия на карточках, кнопках и чипах ── */
+.card[role='button'],
+button.card,
+.chip,
+.btn {
+  transition: transform 0.18s cubic-bezier(0.22, 1.12, 0.36, 1), background-color 0.18s ease, box-shadow 0.2s ease, opacity 0.18s ease;
+}
+.card[role='button']:active,
+button.card:active,
+.chip:active,
+.btn:active:not(:disabled) {
+  transform: scale(0.975);
 }
 
 /* ── Шапка главной: приветствие крупно и легко, без даты ── */

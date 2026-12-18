@@ -167,6 +167,19 @@ export function TabBar({ forClient = false }: { forClient?: boolean } = {}) {
         )}
         <div className="dock-in">
           <div className="dock-tabs">
+            {(() => {
+              const activeIdx = tabs.findIndex((t) => pathname === t.path);
+              return activeIdx >= 0 ? (
+                <span
+                  aria-hidden
+                  className="dock-pill"
+                  style={{
+                    width: `calc((100% - 10px) / ${tabs.length})`,
+                    transform: `translateX(${activeIdx * 100}%)`,
+                  }}
+                />
+              ) : null;
+            })()}
             {tabs.map((t) => {
               const on = pathname === t.path;
               return (
