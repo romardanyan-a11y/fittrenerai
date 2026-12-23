@@ -1,11 +1,13 @@
 /**
- * Образцы персональной «Системы жима»: PDF и проверка, что всё помещается на страницы.
- *   CHROMIUM_PATH=… pnpm --filter @fit/api exec tsx scripts/baza-plan-sample.ts [папка]
+ * Образцы файлов «БАЗА», «Система жима» и «План РОСТ»: PDF и проверка, что всё помещается на страницы.
+ *   CHROMIUM_PATH=… pnpm --filter @fit/api exec tsx scripts/baza-plan-sample.ts [папка] [начало имени]
  */
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 import { buildBenchPlan, type BenchPlanInput } from '@fit/domain';
 import { planHtml } from '../src/baza-plan-pdf.js';
+import { bazaFreeHtml } from '../src/baza-free.js';
+import { programHtml, type RostProgramInput } from '../src/baza-program-pdf.js';
 
 const out = process.argv[2] ?? 'baza-samples';
 mkdirSync(out, { recursive: true });
@@ -17,25 +19,42 @@ const cases: Array<[string, BenchPlanInput]> = [
   ['high-4-bottom-shoulder', { bw: 100, weight: 160, reps: 2, days: 4, weak: 'bottom', pain: 'shoulder', exp: 'gt3', weeks: 14, tier: 'high' }],
   ['high-2-top', { bw: 75, weight: 120, reps: 1, days: 2, weak: 'top', pain: 'none', exp: 'gt3', weeks: null, tier: 'high' }],
 ];
+const programs: Array<[string, RostProgramInput]> = [
+  ['mass-b1', { name: 'Константин', goal: 'mass', key: 'rost_b1', bw: 72, max: 60 }],
+  ['mass-b3-fresh', { name: 'Константин', goal: 'mass', key: 'rost_b3', bw: 72, max: 60, fresh: true }],
+  ['mass-b1-2d', { name: '', goal: 'mass', key: 'rost_b1_2d', bw: 58, female: true, max: null }],
+  ['mass-b2', { name: 'Артём', goal: 'mass', key: 'rost_b2', bw: 80, max: 114.5 }],
+  ['fat-b3', { name: 'Артём', goal: 'fat', key: 'rost_b3', bw: 95, max: 100 }],
+  ['fat-min', { name: 'Алина', goal: 'fat', key: 'rost_min', bw: 64, female: true, max: 40 }],
+  ['mass-ul', { name: 'Артём', goal: 'mass', key: 'rost_ul', bw: 90, max: 140 }],
+  ['mass-5d', { name: 'Артём', goal: 'mass', key: 'rost_5d', bw: 85, max: 150 }],
+];
+const only = process.argv[3];
+const docs: Array<[string, () => string]> = [
+  ['baza', () => bazaFreeHtml()],
+  ...cases.map(([id, inp]): [string, () => string] => [id, () => planHtml(buildBenchPlan(inp), 'Константин')]),
+  ...programs.map(([id, inp]): [string, () => string] => [id, () => programHtml(inp)]),
+].filter(([id]) => !only || id.startsWith(only));
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ['--no-sandbox'] });
-let bad = 0;
-for (const [id, inp] of cases) {
-  const plan = buildBenchPlan(inp);
+const results = await Promise.all(docs.map(async ([id, html]) => {
   const page = await browser.newPage({ viewport: { width: 540, height: 960 } });
-  await page.setContent(planHtml(plan, 'Константин'), { waitUntil: 'load' });
+  await page.setContent(html(), { waitUntil: 'load' });
   await page.evaluate(() => (document as unknown as { fonts: { ready: Promise<unknown> } }).fonts.ready);
   const over = await page.evaluate(() => [...document.querySelectorAll('.pg')].map((p, i) => {
-    const inn = p.querySelector('.in'); if (!inn) return null;
-    const t0 = p.getBoundingClientRect().top; let lim = inn.getBoundingClientRect().bottom - t0; let max = 0;
-    for (const e of [...inn.children] as HTMLElement[]) { const b = e.getBoundingClientRect(); if (getComputedStyle(e).position === 'absolute') { if (!e.classList.contains('wn')) lim = Math.min(lim, b.top - t0); } else max = Math.max(max, b.bottom - t0); }
-    const wide = [...inn.querySelectorAll('*')].some((e) => (e as HTMLElement).scrollWidth > (e as HTMLElement).clientWidth + 2 && !e.closest('svg') && e.tagName !== 'svg');
-    return max > lim - 4 ? `стр. ${i + 1}: низ ${Math.round(max)}, предел ${Math.round(lim)}` : wide ? `стр. ${i + 1}: текст шире блока` : null;
+    const r = p.getBoundingClientRect();
+    const inn = p.querySelector('.in, .cov')!;
+    const end = inn.getBoundingClientRect().bottom - (inn.classList.contains('cov') ? 28 : 0);
+    const low = Math.max(...[...inn.children].filter((e) => getComputedStyle(e).position !== 'absolute').map((e) => e.getBoundingClientRect().bottom));
+    // строка дополнительных упражнений не должна сжиматься меньше своего содержимого
+    const tight = [...inn.querySelectorAll('.ac, .ac>div, .xr, .xr>div, .dc')].some((e) => e.scrollHeight > e.clientHeight + 1);
+    const wide = [...inn.querySelectorAll('*')].find((e) => !e.closest('svg') && e.tagName !== 'IMG' && !e.closest('.stage') && !e.closest('.top') && (e.getBoundingClientRect().right > r.right - 20 || e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).display !== 'inline') && !e.classList.contains('ph') && !e.classList.contains('stage') && !e.querySelector('.stage, .ph, .o img') && !e.closest('.ph, .o'));
+    return low > end + 1 ? `стр. ${i + 1}: ниже края на ${Math.round(low - end)}` : tight ? `стр. ${i + 1}: строкам тесно` : wide ? `стр. ${i + 1}: шире блока: ${wide.className || wide.tagName} «${(wide.textContent ?? '').trim().slice(0, 30)}»` : null;
   }).filter(Boolean));
-  if (over.length) bad++;
   const pdf = await page.pdf({ width: '540px', height: '960px', printBackground: true });
   writeFileSync(`${out}/${id}.pdf`, pdf);
-  console.log(id, `${plan.weeks.length} нед.`, `${Math.round(pdf.length / 1024)} КБ`, over.length ? over.join('; ') : 'всё помещается');
+  console.log(id, `${(await page.locator('.pg').count())} стр.`, `${Math.round(pdf.length / 1024)} КБ`, over.length ? over.join('; ') : 'всё помещается');
   await page.close();
-}
+  return over.length;
+}));
 await browser.close();
-process.exit(bad ? 1 : 0);
+process.exit(results.some(Boolean) ? 1 : 0);

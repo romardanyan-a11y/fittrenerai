@@ -3,19 +3,23 @@ import { buildBenchPlan, cycleGain, planLength, planSummary, type BenchPlanInput
 import { botUsername, TG_API, TG_TIMEOUT_MS } from './telegram-bot.js';
 import { benchPercentile, benchTier, benchVerdict, levelName, levelReaction, oneRepMax, parseBench, type BenchInput } from './baza-level.js';
 import { planHtml, renderLevelCard, renderPlanPdf, renderPlanPreviews } from './baza-plan-pdf.js';
+import { programFacts, programKeyFor, renderProgramPdf, renderProgramPreviews, type RostProgramInput } from './baza-program-pdf.js';
+import { plural } from './rost-doc.js';
 import { parseLevelData, parseWidgetData, type WidgetAnswers } from './baza-widget.js';
-import { bazaCall as call, bazaOwner, bazaSay as say, bazaTellRoma as tellRoma, bazaToken, restTime } from './baza-bot.js';
+import { bazaCall as call, bazaOwner, bazaSay as say, bazaSendFree, bazaTellRoma as tellRoma, bazaToken, restTime } from './baza-bot.js';
 
 /**
- * Персональная «Система жима» в @roma_baza_bot (12.11.2026, решения Ромы):
- *   человек узнал уровень → получил бесплатный файл → через 2 дня (или сразу кнопкой) анкета
- *   → цена лесенкой по уровню жима 690 / 990 / 1 490 ₽ → оплата ЮKassa ссылкой → PDF под него.
- * Анкета — HTML-виджетом в чате (baza-widget.ts); старый Telegram или ошибка виджета — те же
- * вопросы кнопками. Оплата подтверждается тремя путями: вебхук ЮKassa (billing.ts отдаёт сюда
- * платежи с metadata.kind = baza_plan), кнопка «Проверить оплату», час в /cron/tick.
+ * Личный план в @roma_baza_bot. С 23.12.2026 целей три, путь один:
+ *   «БАЗА» → «что хочешь больше всего?» → 3–5 вопросов кнопками → первая неделя картинками бесплатно
+ *   → цена лесенкой 690 / 990 / 1 490 ₽ → оплата → PDF под человека → письма через 1, 3, 5 и 8 дней.
+ *   bench — «Система жима» (buildBenchPlan), mass и fat — программа «РОСТ» на 12 недель (baza-program-pdf.ts).
+ * Полные бесплатные программы по уровню жима перед предложением больше не шлём: бесплатная программа одна, в «БАЗЕ».
+ * Оплата подтверждается тремя путями: вебхук ЮKassa (billing.ts отдаёт сюда платежи с metadata.kind = baza_plan),
+ * кнопка «Проверить оплату», час в /cron/tick.
  *
  * Ключи ЮKassa: YOOKASSA_SHOP_ID / YOOKASSA_SECRET_KEY в .env, иначе команда Ромы в чате с ботом
- * «/kassa <shopId> <секретный ключ>» (сообщение с ключом бот удаляет). Tribute в приоритете для стандартных цен; ЮKassa — резерв.
+ * «/kassa <shopId> <секретный ключ>» (сообщение с ключом бот удаляет). У «Системы жима» Tribute в приоритете для
+ * стандартных цен, ЮKassa — резерв. У планов на мышцы и жир наоборот: товары Tribute названы «Система жима».
  */
 
 export const PLAN_PRICE: Record<BenchTier, number> = { low: 690, mid: 990, high: 1490 };
@@ -37,6 +41,14 @@ export const setPlanClockForCheck = (f: () => Date) => { clock = f; };
 
 type Markup = { inline_keyboard: Array<Array<Record<string, unknown>>> };
 type PlanRow = Awaited<ReturnType<typeof prisma.bazaPlan.findFirstOrThrow>>;
+
+export type PlanGoal = 'bench' | 'mass' | 'fat';
+const isGoal = (v: string): v is PlanGoal => v === 'bench' || v === 'mass' || v === 'fat';
+/** Заказы до 23.12.2026 цели не знали: это всегда жим. */
+const goalOf = (o: { goal: string | null }): PlanGoal => (o.goal === 'mass' || o.goal === 'fat' ? o.goal : 'bench');
+const PRODUCT: Record<PlanGoal, string> = { bench: '«Система жима»', mass: 'План «Больше мышц»', fat: 'План «Меньше жира»' };
+/** Лид хранит цель словами старой анкеты: muscle | bench | fat. */
+const leadGoal = (g: PlanGoal) => (g === 'mass' ? 'muscle' : g);
 
 async function prices(): Promise<Record<BenchTier, number>> {
   const s = await prisma.bazaSetting.findUnique({ where: { key: 'plan_prices' } }).catch(() => null);
@@ -117,7 +129,7 @@ async function createPayment(order: PlanRow): Promise<{ id: string; url: string 
       amount: { value: order.priceRub.toFixed(2), currency: 'RUB' },
       capture: true,
       confirmation: { type: 'redirect', return_url: `https://t.me/${await botUser()}` },
-      description: `Система жима: персональная программа (${TIER_NAME[order.tier as BenchTier] ?? ''})`.slice(0, 128),
+      description: `${PRODUCT[goalOf(order)]}: личная программа`.slice(0, 128),
       metadata: { kind: 'baza_plan', orderId: order.id, tgId: order.tgId },
     }),
     signal: AbortSignal.timeout(12_000),
@@ -153,7 +165,7 @@ export async function checkPlanPayment(paymentId: string): Promise<boolean> {
   if (order.priceRub && p.amount != null && p.amount + 0.001 < order.priceRub) return false;
   const moved = await prisma.bazaPlan.updateMany({ where: { id: order.id, status: { in: ['pending', 'draft', 'wait'] } }, data: { status: 'paid', paidAt: new Date() } });
   if (moved.count) {
-    void tellRoma(`💳 оплата «Система жима»: ${order.firstName ?? 'без имени'} (id ${order.tgId}) · ${rub(order.priceRub)} ₽ · ${TIER_NAME[order.tier as BenchTier] ?? ''}`);
+    void tellRoma(`💳 оплата, ${PRODUCT[goalOf(order)]}: ${order.firstName ?? 'без имени'} (id ${order.tgId}) · ${rub(order.priceRub)} ₽ · ${TIER_NAME[order.tier as BenchTier] ?? ''}`);
     if (sabbath()) await say(order.tgId, 'оплата прошла ✅\nсегодня у меня день отдыха, файл пришлю в воскресенье утром 🙏');
     else await deliver(order.id);
   }
@@ -182,7 +194,7 @@ function watch(paymentId: string) {
 
 /* ------------------------------ выдача файла ------------------------------ */
 
-function planInput(o: PlanRow): BenchPlanInput | null {
+function benchInputOf(o: PlanRow): BenchPlanInput | null {
   if (!o.bw || !o.weight || !o.reps || !o.days || !o.exp || !o.weak || !o.pain || !o.tier) return null;
   return {
     bw: o.bw, weight: o.weight, reps: o.reps, days: o.days as 2 | 3 | 4,
@@ -190,6 +202,106 @@ function planInput(o: PlanRow): BenchPlanInput | null {
     weeks: o.weeks || null, tier: o.tier as BenchTier,
     percentile: benchPercentile(o.bw, oneRepMax(o.weight, o.reps), o.female),
     female: o.female,
+  };
+}
+
+function programInputOf(o: PlanRow): RostProgramInput | null {
+  const goal = goalOf(o);
+  if (goal === 'bench' || !o.bw || !o.days || !o.exp) return null;
+  const exp = o.exp as BenchPlanInput['exp'];
+  return {
+    name: o.firstName ?? '', goal, key: programKeyFor(exp, o.days), bw: o.bw, female: o.female, fresh: exp === 'lt1',
+    max: o.weight ? oneRepMax(o.weight, o.reps ?? 1) : null,
+  };
+}
+
+/** Ступень цены: в жиме по уровню, в остальных целях по стажу. */
+const tierOf = (o: PlanRow): BenchTier => goalOf(o) === 'bench'
+  ? benchTier({ bw: o.bw!, weight: o.weight!, reps: o.reps!, female: o.female })
+  : o.exp === 'gt3' ? 'high' : o.exp === 'y1_3' ? 'mid' : 'low';
+
+/** План человека: числа для сообщений, картинки и файл. null — анкета не заполнена. */
+interface PlanDoc {
+  weeks: number;
+  /** вступление, итог и «что внутри» для предложения */
+  intro: string;
+  inside: string[];
+  pages: number | null;
+  first: string;
+  promise: string;
+  /** подпись к файлу после оплаты */
+  caption: string;
+  /** первая тренировка второй недели, по строкам */
+  second: string[];
+  previews(): Promise<Buffer[]>;
+  pdf(): Promise<Buffer>;
+}
+
+function planDoc(o: PlanRow): PlanDoc | null {
+  return goalOf(o) === 'bench' ? benchDoc(o) : programDoc(o);
+}
+
+function benchDoc(o: PlanRow): PlanDoc | null {
+  const inp = benchInputOf(o);
+  if (!inp) return null;
+  const plan = buildBenchPlan(inp);
+  const name = o.firstName ?? '';
+  const max = oneRepMax(inp.weight, inp.reps);
+  const pct = benchPercentile(inp.bw, max, inp.female);
+  const goalPct = benchPercentile(inp.bw, plan.goal[1], inp.female);
+  const first = plan.weeks[0]!.days[0]!.items[0]!;
+  const start = `${first.name.toLowerCase()} ${first.sets}×${first.reps} с ${kg(first.kg ?? 0)} кг`;
+  const weak: Record<string, string> = {
+    bottom: 'упражнение под твою слабую точку у груди: жим с паузой',
+    middle: 'упражнение под твою слабую точку в середине: Spoto-жим',
+    top: 'упражнение под твою слабую точку вверху: жим узким хватом',
+    unknown: 'тест, который покажет твою слабую точку',
+  };
+  const pain: Record<string, string> = { shoulder: 'поправки под плечо: без тяжёлых одиночек и брусьев', elbow: 'поправки под локоть: без французского жима', wrist: 'поправки под кисть: бинты и нейтральный хват', none: '' };
+  return {
+    weeks: plan.weeks.length,
+    intro: `${levelReaction(pct, max)}\n\nтвоя «Система жима» 📘\nуровень: ${TIER_NAME[inp.tier]} · ${planSummary(plan)}\nкаждый подход и вес посчитаны под твой жим`,
+    inside: [
+      `${plan.weeks.length} недель по дням: упражнения, подходы и вес в кг`,
+      weak[inp.weak]!, pain[inp.pain]!,
+      `день проверки: разминка и три попытки ${plan.attempts.map((a) => kg(a.kg)).join(' / ')} кг`,
+      'техника жима в схемах',
+      `белок под твой вес: ${Math.round(inp.bw * 1.6)}–${Math.round(inp.bw * 2.2)} г в день`,
+    ].filter(Boolean),
+    pages: planHtml(plan, name).split('<section').length - 1,
+    first: start,
+    promise: `ориентир к концу цикла: ${kg(plan.goal[0])}–${kg(plan.goal[1])} кг${goalPct > pct ? ` (выход с ${pct}% на ${goalPct}% зала)` : ''}`,
+    caption: `держи свою систему жима 📘\n${planSummary(plan)}\nпервая тренировка: ${start}`,
+    second: plan.weeks[1]!.days[0]!.items.map((x) => `${x.name} ${x.sets}×${x.reps}${x.kg == null ? '' : ` с ${kg(x.kg)} кг`}`),
+    previews: () => renderPlanPreviews(plan, name),
+    pdf: () => renderPlanPdf(plan, name),
+  };
+}
+
+function programDoc(o: PlanRow): PlanDoc | null {
+  const inp = programInputOf(o);
+  if (!inp) return null;
+  const f = programFacts(inp);
+  const fat = inp.goal === 'fat';
+  const days = `${f.weeks} недель, ${f.workouts} ${plural(f.workouts, 'тренировка', 'тренировки', 'тренировок')}, ${f.perWeek} в неделю`;
+  return {
+    weeks: f.weeks,
+    intro: `твой план «${fat ? 'Меньше жира' : 'Больше мышц'}» 📘\n${days}`,
+    inside: [
+      'каждая тренировка на своём экране: упражнения, подходы, повторы и отдых',
+      `нагрузка растёт по неделям: от ${f.setsFrom} до ${f.setsTo} подходов`,
+      `белок под твой вес: ${f.protein} г в день, и сколько калорий ${fat ? 'убрать' : 'добавить'}`,
+      fat ? `вес уходит на ${f.pace} кг в неделю, мышцы остаются` : `вес растёт на ${f.pace} кг в неделю, без лишнего жира`,
+      'чем заменить упражнение, если тренажёр занят',
+      'когда добавлять вес и что делать, если встал',
+    ],
+    pages: null,
+    first: f.first,
+    promise: fat ? `ориентир: минус ${f.pace} кг в неделю` : `ориентир: плюс ${f.pace} кг в неделю`,
+    caption: `держи свой план «${fat ? 'Меньше жира' : 'Больше мышц'}» 📘\n${days}\nпервая тренировка: ${f.first}`,
+    second: f.second,
+    previews: () => renderProgramPreviews(inp),
+    pdf: () => renderProgramPdf(inp),
   };
 }
 
@@ -226,9 +338,8 @@ async function sendPhotos(chatId: string | number, pics: Buffer[], caption?: str
 /* ------------------------------ уровень ------------------------------ */
 
 /**
- * Вход из ролика (Рома 12.11.2026: «зашёл, нажал — и сразу результат, потом файл, потом платное»):
- * /start → БАЗА и виджет «где ты по жиму?» → карточка результата (её можно переслать другу) →
- * бесплатный файл уровня → сразу мягкое предложение посмотреть свою программу. Через 2 дня — напоминание.
+ * Вход из роликов про уровень (?start=lvl_…) и из цели «поднять жим»: вес и жим текстом → карточка результата
+ * (её можно переслать другу) → пример первой тренировки и одна кнопка: собрать план под себя.
  */
 /** Выбранный кнопкой пол для следующего сообщения с «вес и жим» (живёт 2 часа). */
 const pendingSex = new Map<string, { female: boolean; at: number }>();
@@ -243,19 +354,22 @@ export async function sendLevelWidget(chatId: number | string, caption?: string)
   const head = caption ? `${caption}\n\n` : '';
   await say(
     chatId,
-    `${head}Узнай, где ты по жиму 💪\nПришлю твою карточку (% зала), бесплатный файл под уровень и покажу, сколько реально прибавить за ближайшие 8 недель.\n\nНапиши вес тела и лучший жим за месяц:\n• 80 100 — если жал на раз\n• 80 90 на 5 — если на несколько раз\n\nЕсли ты девушка, сначала нажми кнопку ниже (считаю по женской таблице):`,
+    `${head}Узнай, где ты по жиму 💪\nПришлю карточку, где видно, скольких людей ты сильнее, и покажу, сколько реально прибавить за ближайшие 8 недель.\n\nНапиши вес тела и лучший жим за месяц:\n• 80 100, если жал на раз\n• 80 90 на 5, если на несколько раз\n\nЕсли ты девушка, сначала нажми кнопку ниже (считаю по женской таблице):`,
     { inline_keyboard: [[{ text: '👨 Парень', callback_data: 'p:sex:m' }, { text: '👩 Девушка', callback_data: 'p:sex:f' }]] },
   );
 }
 
-const LEVEL_FILE_TEXT: Record<BenchTier, string> = {
-  low: 'держи файл под твой уровень 📘\nпрограмма на 6 недель: как собрать вес в жиме, техника, еда',
-  mid: 'держи файл под твой уровень 📘\nпочему жим встал и программа на 8 недель, чтобы его сдвинуть',
-  high: 'держи файл под твой уровень 📘\n10 недель блоками: накопление, усиление, пик и проверка максимума',
-};
+/** Ориентир по жиму за один цикл, шагами по 2,5 кг. */
+function benchGoal(input: BenchInput): { lo: number; hi: number; weeks: number } {
+  const max = oneRepMax(input.weight, input.reps);
+  const weeks = planLength(benchTier(input), null);
+  const [gLo, gHi] = cycleGain(benchPercentile(input.bw, max, Boolean(input.female)), weeks);
+  const lo = Math.max(Math.ceil((max + 2.5) / 2.5 - 1e-9) * 2.5, Math.floor((max * (1 + gLo)) / 2.5 + 1e-9) * 2.5);
+  return { lo, hi: Math.max(lo, Math.floor((max * (1 + gHi)) / 2.5 + 1e-9) * 2.5), weeks };
+}
 
-/** Результат уровня: карточка, бесплатный файл, предложение. 'file' — файл ушёл, 'level' — только результат. */
-export async function showLevelResult(chatId: number | string, input: BenchInput): Promise<'file' | 'level'> {
+/** Результат уровня: карточка и предложение собрать план. */
+export async function showLevelResult(chatId: number | string, input: BenchInput): Promise<void> {
   const max = oneRepMax(input.weight, input.reps);
   const female = Boolean(input.female);
   const pct = benchPercentile(input.bw, max, female);
@@ -268,29 +382,20 @@ export async function showLevelResult(chatId: number | string, input: BenchInput
     console.warn('baza level card failed', error);
     await say(chatId, verdict);
   }
-  const fileId = (await prisma.bazaSetting.findUnique({ where: { key: `pdf_level_${tier}` } }).catch(() => null))?.value;
-  const fileRes = fileId ? await call('sendDocument', { chat_id: chatId, document: fileId, caption: LEVEL_FILE_TEXT[tier] }).catch(() => null) : null;
-  const sent = Boolean(fileRes?.ok);
-  if (!sent) {
-    await say(chatId, 'PDF для твоего уровня сейчас недоступен. Пока можешь открыть общий файл «БАЗА».', {
-      inline_keyboard: [[{ text: 'Открыть «БАЗУ»', callback_data: 'b:pdf' }]],
-    });
-  }
   const lead = await prisma.bazaLead.findUnique({ where: { tgId: String(chatId) } });
-  if (lead) await prisma.bazaLead.update({ where: { id: lead.id }, data: {
-    benchInput: `${input.bw}:${input.weight}:${Math.min(10, input.reps)}${female ? ':f' : ''}`, benchTier: tier,
-    ...(sent ? { levelFileAt: new Date() } : {}), ...(lead.goal ? {} : { goal: 'bench' }),
-  } });
-  // сразу — с его реальным прогнозом прибавки и бесплатным превью 3 страниц; в субботу не продаём, купившим не предлагаем
+  if (lead) {
+    // пришёл из ролика про уровень и «БАЗУ» ещё не получал: бесплатная программа ему обещана
+    if (/^lvl_/.test(lead.source) && !lead.levelFileAt) await bazaSendFree(chatId);
+    await prisma.bazaLead.update({ where: { id: lead.id }, data: {
+      benchInput: `${input.bw}:${input.weight}:${Math.min(10, input.reps)}${female ? ':f' : ''}`, benchTier: tier,
+      levelFileAt: new Date(), ...(lead.goal ? {} : { goal: 'bench' }),
+    } });
+  }
+  // сразу — с его реальным прогнозом прибавки и примером тренировки; в субботу не продаём, купившим не предлагаем
   const bought = await prisma.bazaPlan.count({ where: { tgId: String(chatId), status: { in: ['paid', 'sent'] } } });
   if (!sabbath() && !bought) {
     const price = (await prices())[tier];
-    const weeksN = planLength(tier, null);
-    const [gLo, gHi] = cycleGain(pct, weeksN);
-    const up25 = (x: number) => Math.ceil(x / 2.5 - 1e-9) * 2.5;
-    const r25 = (x: number) => Math.max(20, Math.floor(x / 2.5 + 1e-9) * 2.5);
-    const goalLo = Math.max(up25(max + 2.5), r25(max * (1 + gLo)));
-    const goalHi = Math.max(goalLo, r25(max * (1 + gHi)));
+    const { lo: goalLo, hi: goalHi, weeks: weeksN } = benchGoal(input);
     const nextPct = benchPercentile(input.bw, goalHi, female);
     const pctJump = nextPct > pct ? ` (это уже сильнее ${nextPct}% зала)` : '';
     const sample = buildBenchPlan({
@@ -302,11 +407,10 @@ export async function showLevelResult(chatId: number | string, input: BenchInput
     ).join('\n');
     await say(
       chatId,
-      `${workout ? `Вот пример твоей первой тренировки по текущим цифрам (вариант на 3 дня в неделю):\n${workout}\n\n` : ''}В «Системе жима» подстрою нагрузку под твой график, слабую точку и то, что беспокоит в суставах. Ориентир за ${weeksN} недель: ${kg(goalLo)}–${kg(goalHi)} кг${pctJump}.\n\nОтветь на 5 вопросов. Покажу 3 страницы с твоими весами бесплатно. Полный PDF стоит ${rub(price)} ₽.`,
-      { inline_keyboard: [[{ text: '👀 Подстроить тренировку под меня', callback_data: 'p:start' }]] },
+      `${workout ? `Вот пример твоей первой тренировки по этим цифрам:\n${workout}\n\n` : ''}За ${weeksN} недель реально выйти на ${kg(goalLo)}–${kg(goalHi)} кг${pctJump}, если веса идут по плану, а не на глаз.\n\nОтветь на 5 вопросов, и соберу план под твой график, слабую точку и суставы. Первая неделя бесплатно, весь план ${rub(price)} ₽.`,
+      { inline_keyboard: [[{ text: '👀 Собрать мой план', callback_data: 'p:start' }]] },
     );
   }
-  return sent ? 'file' : 'level';
 }
 
 const delivering = new Set<string>();
@@ -319,14 +423,13 @@ export async function deliver(orderId: string): Promise<boolean> {
     const o = await prisma.bazaPlan.findUnique({ where: { id: orderId } });
     if (!o || o.status !== 'paid') return false;
     if (sabbath() && !o.gift) return false; // в субботу не выдаём — дособерёт час в воскресенье
-    const inp = planInput(o);
-    if (!inp) { void tellRoma(`⚠️ «Система жима»: оплачено, но анкета неполная (заказ ${o.id}, id ${o.tgId}). Напиши человеку.`); return false; }
-    const plan = buildBenchPlan(inp);
+    const doc = planDoc(o);
+    if (!doc) { void tellRoma(`⚠️ ${PRODUCT[goalOf(o)]}: оплачено, но анкета неполная (заказ ${o.id}, id ${o.tgId}). Напиши человеку.`); return false; }
     try {
-      const pdf = await renderPlanPdf(plan, o.firstName ?? '');
-      const first = plan.weeks[0]!.days[0]!.items[0]!;
-      await sendPdf(o.tgId, pdf, `Система жима — ${(o.firstName ?? 'для тебя').replace(/[\\/:*?"<>|]/g, '').slice(0, 30)}.pdf`,
-        `держи свою систему жима 📘\n${planSummary(plan)}\nпервая тренировка: ${first.name.toLowerCase()} ${first.sets}×${first.reps} с ${kg(first.kg ?? 0)} кг\n\nвопросы по программе пиши сюда, отвечу сам 🤝`);
+      const pdf = await doc.pdf();
+      const title = PRODUCT[goalOf(o)].replace(/^План |[«»]/g, '');
+      await sendPdf(o.tgId, pdf, `${title} — ${(o.firstName ?? 'для тебя').replace(/[\\/:*?"<>|]/g, '').slice(0, 30)}.pdf`,
+        `${doc.caption}\n\nвопросы по программе пиши сюда, отвечу сам 🤝`);
       await prisma.bazaPlan.update({ where: { id: o.id }, data: { status: 'sent', sentAt: new Date() } });
       await say(
         o.tgId,
@@ -345,7 +448,7 @@ export async function deliver(orderId: string): Promise<boolean> {
       await prisma.bazaPlan.update({ where: { id: o.id }, data: { tries } });
       console.error('baza plan delivery failed', { orderId, tries, error: e });
       if (tries === 1) await say(o.tgId, o.gift ? 'PDF пока не собрался. Бот попробует ещё раз.' : 'Оплата подтверждена ✅ Файл пока не собрался. Бот попробует ещё раз.').catch(() => undefined);
-      if (tries === 1 || tries === 5) void tellRoma(`⚠️ «Система жима» не собралась (попытка ${tries}): ${String(e).slice(0, 300)}\nзаказ ${o.id}, id ${o.tgId}`);
+      if (tries === 1 || tries === 5) void tellRoma(`⚠️ ${PRODUCT[goalOf(o)]}: файл не собрался (попытка ${tries}): ${String(e).slice(0, 300)}\nзаказ ${o.id}, id ${o.tgId}`);
       return false;
     }
   } finally {
@@ -365,18 +468,38 @@ const row = (prefix: string, a: Array<[string, string]>, per = 3) => {
   return out;
 };
 
-const QUESTIONS: Record<string, (female?: boolean) => [string, Markup?]> = {
-  sex: () => ['кто ты?', { inline_keyboard: [[{ text: '👨 Парень', callback_data: 'p:psex:m' }, { text: '👩 Девушка', callback_data: 'p:psex:f' }]] }],
-  bench: (female) => [female
-    ? 'напиши вес тела и лучший жим за последний месяц:\nнапример: 58 40 или 58 35 на 5'
-    : 'напиши вес тела и лучший жим за последний месяц:\nнапример: 80 100 или 80 90 на 5'],
-  days: () => ['1/5 · сколько раз в неделю можешь жать?', { inline_keyboard: [[2, 3, 4].map((d) => ({ text: `${d} дня`, callback_data: `p:days:${d}` }))] }],
-  exp: () => ['2/5 · сколько занимаешься?', { inline_keyboard: row('exp', EXP_BTN) }],
-  weak: () => ['3/5 · где штанга встаёт на тяжёлом подходе?', { inline_keyboard: row('weak', WEAK_BTN, 2) }],
-  pain: () => ['4/5 · что-нибудь болит при жиме?', { inline_keyboard: row('pain', PAIN_BTN, 4) }],
-  date: () => ['5/5 · последний вопрос! есть дата, к которой нужен максимум? (соревнования, спор, отпуск)', { inline_keyboard: row('date', DATE_BTN, 3) }],
-};
-const NEXT: Record<string, string> = { sex: 'bench', bench: 'days', days: 'exp', exp: 'weak', weak: 'pain', pain: 'date', date: 'done' };
+const BENCH_FLOW = ['sex', 'bench', 'days', 'exp', 'weak', 'pain', 'date', 'done'];
+const BODY_FLOW = ['sex', 'exp', 'days', 'bench', 'done'];
+const flowOf = (o: { goal: string | null }) => (goalOf(o) === 'bench' ? BENCH_FLOW : BODY_FLOW);
+const nextStep = (o: { goal: string | null }, step: string) => flowOf(o)[flowOf(o).indexOf(step) + 1] ?? 'done';
+/** С какого вопроса начинать: что уже знаем из уровня жима, не спрашиваем. */
+const firstStep = (o: Pick<PlanRow, 'goal' | 'bw' | 'weight'>) => (goalOf(o) === 'bench' ? (o.bw && o.weight ? 'bench' : 'sex') : o.bw ? 'exp' : 'sex');
+
+/** Вопрос анкеты: в жиме их пять после веса и жима, в плане на тело три. */
+function question(o: { goal: string | null; female: boolean }, step: string): [string, Markup?] {
+  const body = goalOf(o) !== 'bench';
+  const n = (bench: number, own: number) => (body ? `${own}/3` : `${bench}/5`);
+  switch (step) {
+    case 'sex': return ['кто ты?', { inline_keyboard: [[{ text: '👨 Парень', callback_data: 'p:psex:m' }, { text: '👩 Девушка', callback_data: 'p:psex:f' }]] }];
+    case 'bench': return [body
+      ? `3/3 · последний вопрос! напиши свой вес и лучший жим лёжа, посчитаю белок и стартовый вес:\nнапример: ${o.female ? '58 35' : '80 60'}\n\nне жмёшь, напиши просто свой вес: ${o.female ? '58' : '80'}`
+      : `напиши вес тела и лучший жим за последний месяц:\nнапример: ${o.female ? '58 40 или 58 35 на 5' : '80 100 или 80 90 на 5'}`];
+    case 'days': return [`${n(1, 2)} · сколько раз в неделю ${body ? 'готов ходить в зал' : 'можешь жать'}?`, { inline_keyboard: [[2, 3, 4].map((d) => ({ text: `${d} ${body ? 'раза' : 'дня'}`, callback_data: `p:days:${d}` }))] }];
+    case 'exp': return [`${n(2, 1)} · сколько занимаешься?`, { inline_keyboard: row('exp', EXP_BTN) }];
+    case 'weak': return ['3/5 · где штанга встаёт на тяжёлом подходе?', { inline_keyboard: row('weak', WEAK_BTN, 2) }];
+    case 'pain': return ['4/5 · что-нибудь болит при жиме?', { inline_keyboard: row('pain', PAIN_BTN, 4) }];
+    default: return ['5/5 · последний вопрос! есть дата, к которой нужен максимум? (соревнования, спор, отпуск)', { inline_keyboard: row('date', DATE_BTN, 3) }];
+  }
+}
+
+/** Развилка сразу после «БАЗЫ» и у каждого входа в план. */
+export const GOAL_BUTTONS: Markup = { inline_keyboard: [
+  [{ text: '💪 Набрать мышцы', callback_data: 'p:goal:mass' }],
+  [{ text: '🏋️ Поднять жим', callback_data: 'p:goal:bench' }],
+  [{ text: '🔥 Скинуть жир', callback_data: 'p:goal:fat' }],
+] };
+export const askGoal = (chatId: number | string, intro = '') =>
+  say(chatId, `${intro}что хочешь сейчас больше всего? ${sabbath() ? 'запомню и в воскресенье соберу план под тебя' : 'соберу план под тебя, первую неделю сразу отдам бесплатно'} 👇`, GOAL_BUTTONS);
 
 async function draftFor(tgId: string, firstName: string | null, benchInput?: string | null): Promise<PlanRow> {
   const fresh = await prisma.bazaPlan.findFirst({
@@ -395,36 +518,45 @@ async function draftFor(tgId: string, firstName: string | null, benchInput?: str
   return prisma.bazaPlan.create({ data: { tgId, firstName, step: bw && weight ? 'bench' : 'sex', ...pre } });
 }
 
-/** Старт анкеты: сразу кнопками прямо в чате, без Mini App и без ожидания виджета. */
-export async function startPlan(chatId: number, from: { id: number; first_name?: string }, benchInput?: string | null) {
+/** Старт анкеты: сразу кнопками прямо в чате, без Mini App и без ожидания виджета. Без цели сначала спрашиваем её. */
+export async function startPlan(chatId: number, from: { id: number; first_name?: string }, benchInput?: string | null, goal?: PlanGoal) {
   const startedAt = performance.now();
-  const o = await draftFor(String(from.id), from.first_name ?? null, benchInput);
+  let o = await draftFor(String(from.id), from.first_name ?? null, benchInput);
   const elapsedMs = Math.round(performance.now() - startedAt);
   if (elapsedMs >= 2_000) console.warn('slow baza plan database lookup', { elapsedMs });
   if (o.tributePaidAt) { await say(chatId, TRIBUTE_CONFIRMATION); return; }
+  const chosen = goal ?? (o.goal || o.days ? goalOf(o) : null);
+  if (!chosen) { await askGoal(chatId); return; }
+  if (goal) await prisma.bazaLead.updateMany({ where: { tgId: o.tgId }, data: { goal: leadGoal(goal) } });
+  if (chosen !== o.goal) {
+    // другая цель: другие вопросы и другой файл, старая ссылка на оплату больше не подходит
+    const same = !o.goal && chosen === 'bench';
+    o = await prisma.bazaPlan.update({ where: { id: o.id }, data: same ? { goal: chosen } : {
+      goal: chosen, step: firstStep({ ...o, goal: chosen }), status: 'draft', paymentId: null, payUrl: null, checkoutOpenedAt: null, remindedAt: null,
+    } });
+  }
   if (sabbath()) {
     await prisma.bazaPlan.update({ where: { id: o.id }, data: { step: 'later' } });
-    await say(chatId, 'с вечера пятницы до конца субботы я не продаю, у меня день отдыха 🙏\nв воскресенье пришлю тебе анкету сам');
+    await say(chatId, 'записал 🤝 с вечера пятницы до конца субботы я не продаю, у меня день отдыха\nв воскресенье напишу сам и соберём план. а пока начни с тренировки А из БАЗЫ');
     return;
   }
   if (o.step === 'done' && o.payUrl && (o.paymentId || isTributeUrl(o.payUrl))) {
     await showOffer(chatId, o, false, o.paymentId ? undefined : o.payUrl);
     return;
   }
-  await askButtons(chatId, o, 'Соберу тебе программу на жим под твои цифры 📘\n\n');
+  await askButtons(chatId, o, goalOf(o) === 'bench' ? 'соберу программу на жим под твои цифры 📘\n\n' : 'соберу план под тебя 📘 три коротких вопроса\n\n');
 }
 
 async function askButtons(chatId: number | string, o: PlanRow, intro = '') {
-  let step = o.step && QUESTIONS[o.step] ? o.step : (o.bw && o.weight ? 'bench' : 'sex');
-  if (step === 'bench' && o.bw && o.weight && o.reps) {
-    if (o.step !== 'bench') await prisma.bazaPlan.update({ where: { id: o.id }, data: { step: 'bench' } });
-    await say(chatId, `${intro}у меня записано: ${o.female ? 'девушка' : 'парень'}, вес ${kg(o.bw)}, жим ${kg(o.weight)} на ${o.reps}. всё так?`, { inline_keyboard: [[{ text: 'да, дальше', callback_data: 'p:bench:ok' }, { text: 'изменить', callback_data: 'p:bench:edit' }]] });
+  if (o.step === 'done') { await finish(chatId, o); return; }
+  const step = o.step && flowOf(o).includes(o.step) ? o.step : firstStep(o);
+  if (o.step !== step) await prisma.bazaPlan.update({ where: { id: o.id }, data: { step } });
+  if (step === 'bench' && o.bw && (goalOf(o) !== 'bench' || (o.weight && o.reps))) {
+    const lift = o.weight ? `, жим ${kg(o.weight)} на ${o.reps ?? 1}` : '';
+    await say(chatId, `${intro}у меня записано: ${o.female ? 'девушка' : 'парень'}, вес ${kg(o.bw)}${lift}. всё так?`, { inline_keyboard: [[{ text: 'да, дальше', callback_data: 'p:bench:ok' }, { text: 'изменить', callback_data: 'p:bench:edit' }]] });
     return;
   }
-  if (o.step === 'done') step = 'done';
-  if (step === 'done') { await finish(chatId, o); return; }
-  if (o.step !== step) await prisma.bazaPlan.update({ where: { id: o.id }, data: { step } });
-  const [text, markup] = QUESTIONS[step]!(o.female);
+  const [text, markup] = question(o, step);
   await say(chatId, intro + text, markup);
 }
 
@@ -440,7 +572,7 @@ export async function submitPlanAnswers(
   const updated = await prisma.bazaPlan.update({
     where: { id: o.id },
     data: {
-      bw: a.bw, weight: a.weight, reps: a.reps, days: a.days, exp: a.exp, weak: a.weak, pain: a.pain, weeks: a.weeks, female: a.female,
+      bw: a.bw, weight: a.weight, reps: a.reps, days: a.days, exp: a.exp, weak: a.weak, pain: a.pain, weeks: a.weeks, female: a.female, goal: 'bench',
       step: rest ? 'later' : 'done',
     },
   });
@@ -458,7 +590,8 @@ export async function onPlanCallback(q: { id: string; from: { id: number; first_
   const [, kind, value = ''] = (q.data ?? '').split(':');
   const answer = (text?: string) => call('answerCallbackQuery', { callback_query_id: q.id, ...(text ? { text } : {}) }).catch(() => undefined);
   const drop = () => q.message && kind !== 'buttons' && kind !== 'edit' && call('editMessageReplyMarkup', { chat_id: chatId, message_id: q.message.message_id, reply_markup: { inline_keyboard: [] } }).catch(() => undefined);
-  if (kind === 'start') { void answer(); await startPlan(chatId, q.from); return; }
+  if (kind === 'start') { void answer(); await startPlan(chatId, q.from, undefined, value === 'any' ? undefined : 'bench'); return; }
+  if (kind === 'goal' && isGoal(value)) { void answer(); void drop(); await startPlan(chatId, q.from, undefined, value); return; }
   if (kind === 'checkout') {
     void answer();
     if (sabbath()) { await say(chatId, SABBATH_TEXT); return; }
@@ -466,7 +599,7 @@ export async function onPlanCallback(q: { id: string; from: { id: number; first_
       where: { id: value, tgId: String(q.from.id), step: 'done', status: { in: ['draft', 'pending', 'wait'] }, tributePaidAt: null },
     });
     if (!order?.payUrl) { await say(chatId, 'Эта ссылка уже недоступна. Открой /plan, чтобы вернуться к программе.'); return; }
-    const result = await say(chatId, `Вот ссылка на оплату «Системы жима» за ${rub(order.priceRub)} ₽.`, checkoutButtons(order, order.payUrl));
+    const result = await say(chatId, `Вот ссылка на оплату, ${rub(order.priceRub)} ₽. ${order.paymentId ? 'Файл придёт сюда сразу после оплаты.' : ''}`, checkoutButtons(order, order.payUrl));
     if (result.ok) {
       await prisma.bazaPlan.updateMany({
         where: { id: order.id, payUrl: order.payUrl, checkoutOpenedAt: null, tributePaidAt: null },
@@ -504,7 +637,7 @@ export async function onPlanCallback(q: { id: string; from: { id: number; first_
       data: { status: 'wait', tributePaidAt: new Date() },
     });
     if (moved.count) {
-      void tellRoma(`💳 Заявка об оплате Tribute, «Система жима»: ${order.firstName ?? 'без имени'} (id ${order.tgId}) · ${TIER_NAME[order.tier as BenchTier] ?? ''} · ${rub(order.priceRub)} ₽\nПосле проверки оплаты: /give ${order.tgId}`);
+      void tellRoma(`💳 Заявка об оплате Tribute, ${PRODUCT[goalOf(order)]}: ${order.firstName ?? 'без имени'} (id ${order.tgId}) · ${TIER_NAME[order.tier as BenchTier] ?? ''} · ${rub(order.priceRub)} ₽\nПосле проверки оплаты: /give ${order.tgId}`);
     }
     void drop();
     if (moved.count || order.tributePaidAt) await say(chatId, TRIBUTE_CONFIRMATION);
@@ -529,7 +662,7 @@ export async function onPlanCallback(q: { id: string; from: { id: number; first_
     void answer();
     const reset = await prisma.bazaPlan.update({
       where: { id: o.id },
-      data: { step: 'bench', paymentId: null, payUrl: null, checkoutOpenedAt: null, remindedAt: null, status: 'draft' },
+      data: { step: goalOf(o) === 'bench' ? 'bench' : 'exp', paymentId: null, payUrl: null, checkoutOpenedAt: null, remindedAt: null, status: 'draft' },
     });
     await askButtons(chatId, reset);
     return;
@@ -548,7 +681,7 @@ export async function onPlanCallback(q: { id: string; from: { id: number; first_
     });
     if (!waiting.count) { await finish(chatId, o); return; }
     await say(chatId, 'Записал твою заявку 🤝 Если оплата сейчас недоступна, можешь вернуться к программе через /plan.');
-    void tellRoma(`📘 хочет «Систему жима»: ${o.firstName ?? 'без имени'} (id ${o.tgId}) · ${TIER_NAME[o.tier as BenchTier] ?? ''} · ${rub(o.priceRub)} ₽\nвыдать без оплаты: /give ${o.tgId}`);
+    void tellRoma(`📘 хочет купить, ${PRODUCT[goalOf(o)]}: ${o.firstName ?? 'без имени'} (id ${o.tgId}) · ${TIER_NAME[o.tier as BenchTier] ?? ''} · ${rub(o.priceRub)} ₽\nвыдать без оплаты: /give ${o.tgId}`);
     return;
   }
   if (kind === 'free' && bazaOwner(q.from.id)) {
@@ -560,45 +693,50 @@ export async function onPlanCallback(q: { id: string; from: { id: number; first_
   const data: Record<string, unknown> = {};
   if (kind === 'psex' && (value === 'm' || value === 'f')) {
     void answer(); void drop();
-    const next = await prisma.bazaPlan.update({ where: { id: o.id }, data: { female: value === 'f', step: 'bench' } });
-    await say(chatId, ...QUESTIONS.bench!(next.female));
+    const next = await prisma.bazaPlan.update({ where: { id: o.id }, data: { female: value === 'f', step: nextStep(o, 'sex') } });
+    await say(chatId, ...question(next, next.step!));
     return;
   }
   if (kind === 'bench') {
     void answer(); void drop();
-    if (value === 'edit') { await prisma.bazaPlan.update({ where: { id: o.id }, data: { bw: null, weight: null, reps: null, step: 'sex' } }); await say(chatId, ...QUESTIONS.sex!()); return; }
-    data.step = 'days';
+    if (value === 'edit') { await prisma.bazaPlan.update({ where: { id: o.id }, data: { bw: null, weight: null, reps: null, step: 'sex' } }); await say(chatId, ...question(o, 'sex')); return; }
+    data.step = nextStep(o, 'bench');
   } else if (kind === 'days' && ['2', '3', '4'].includes(value)) data.days = Number(value);
   else if (kind === 'exp' && EXP_BTN.some(([v]) => v === value)) data.exp = value;
   else if (kind === 'weak' && WEAK_BTN.some(([v]) => v === value)) data.weak = value;
   else if (kind === 'pain' && PAIN_BTN.some(([v]) => v === value)) data.pain = value;
   else if (kind === 'date' && DATE_BTN.some(([v]) => v === value)) data.weeks = Number(value);
   else { await answer('кнопка устарела'); return; }
-  if (kind !== 'bench') { void answer(); void drop(); data.step = NEXT[kind]; }
+  if (kind !== 'bench') { void answer(); void drop(); data.step = nextStep(o, kind); }
   const next = await prisma.bazaPlan.update({ where: { id: o.id }, data });
   if (next.step === 'done') await finish(chatId, next);
-  else await say(chatId, ...QUESTIONS[next.step!]!(next.female));
+  else await askButtons(chatId, next);
 }
 
 /** Текст во время анкеты: ждём «вес и жим». true — сообщение наше. */
 export async function onPlanText(chatId: number, tgId: string, text: string): Promise<boolean> {
   const o = await prisma.bazaPlan.findFirst({ where: { tgId, status: 'draft', step: { in: ['sex', 'bench'] }, updatedAt: { gte: new Date(Date.now() - 86400_000) } }, orderBy: { updatedAt: 'desc' } });
   if (!o) return false;
-  const b = parseBench(text);
+  const body = goalOf(o) !== 'bench';
+  const only = body ? /^\D{0,12}(\d{2,3}(?:[.,]\d)?)\s*(?:кг|kg)?\D{0,3}$/i.exec(text.trim()) : null; // «80»: вес есть, жима нет
+  const bw = only ? Number(only[1]!.replace(',', '.')) : NaN;
+  const b = bw >= 35 && bw <= 200 ? { bw, weight: null, reps: null, female: false } : parseBench(text);
   if (!b) {
     if (o.step === 'sex') return false;
-    await say(chatId, 'не понял цифры 🙈 напиши просто два-три числа, например: 80 100 или 80 90 на 5');
+    await say(chatId, body ? 'не понял цифры 🙈 напиши свой вес и жим, например: 80 60. или просто вес: 80' : 'не понял цифры 🙈 напиши просто два-три числа, например: 80 100 или 80 90 на 5');
     return true;
   }
-  const next = await prisma.bazaPlan.update({ where: { id: o.id }, data: { bw: b.bw, weight: b.weight, reps: Math.min(10, b.reps), female: Boolean(b.female || o.female), step: 'days' } });
-  await say(chatId, ...QUESTIONS[next.step!]!(next.female));
+  const next = await prisma.bazaPlan.update({ where: { id: o.id }, data: {
+    bw: b.bw, weight: b.weight, reps: b.reps ? Math.min(10, b.reps) : null, female: Boolean(b.female || o.female), step: body && o.step === 'sex' ? 'exp' : nextStep(o, 'bench'),
+  } });
+  await askButtons(chatId, next);
   return true;
 }
 
 /** Все ответы есть: уровень, цена, ссылка на оплату. */
 async function finish(chatId: number | string, o: PlanRow, paymentOnly = false): Promise<{ tier: BenchTier; price: number; weeks: number; paymentLinkSent: boolean } | null> {
   if (o.tributePaidAt) return null;
-  if (!o.bw || !o.weight || !o.reps) {
+  if (!o.bw || (goalOf(o) === 'bench' && (!o.weight || !o.reps))) {
     if (!paymentOnly) await askButtons(chatId, { ...o, step: 'bench' });
     return null;
   }
@@ -607,12 +745,12 @@ async function finish(chatId: number | string, o: PlanRow, paymentOnly = false):
     await say(chatId, SABBATH_TEXT);
     return null;
   }
-  const tier = benchTier({ bw: o.bw, weight: o.weight, reps: o.reps, female: o.female });
+  const tier = tierOf(o);
   const price = (await prices())[tier];
   let order = await prisma.bazaPlan.update({ where: { id: o.id }, data: { tier, priceRub: price, step: 'done' } });
-  const inp = planInput(order);
-  if (!inp) {
-    if (!paymentOnly) await askButtons(chatId, order);
+  const doc = planDoc(order);
+  if (!doc) {
+    if (!paymentOnly) await askButtons(chatId, { ...order, step: firstStep(order) });
     return null;
   }
   // ответы поменялись после ссылки (уровень и цена другие) — старую ссылку не показываем
@@ -621,8 +759,10 @@ async function finish(chatId: number | string, o: PlanRow, paymentOnly = false):
   }
   let tributeUrl: string | undefined;
   if (!order.paymentId || !order.payUrl) {
-    tributeUrl = price === PLAN_PRICE[tier] ? (await tributeLinks())?.[tier] : undefined;
-    const pay = tributeUrl ? null : await createPayment(order).catch((e: unknown) => { void tellRoma(`⚠️ ЮKassa не создала платёж по «Системе жима» (Telegram ID ${order.tgId}): ${String(e).slice(0, 240)}`); return null; });
+    const tribute = price === PLAN_PRICE[tier] ? (await tributeLinks())?.[tier] : undefined;
+    if (goalOf(order) === 'bench') tributeUrl = tribute;
+    const pay = tributeUrl ? null : await createPayment(order).catch((e: unknown) => { void tellRoma(`⚠️ ЮKassa не создала платёж, ${PRODUCT[goalOf(order)]} (Telegram ID ${order.tgId}): ${String(e).slice(0, 240)}`); return null; });
+    if (!pay) tributeUrl = tribute;
     if (pay || tributeUrl) {
       const moved = await prisma.bazaPlan.updateMany({
         where: { id: order.id, status: { in: ['draft', 'pending', 'wait'] }, paymentId: order.paymentId, tributePaidAt: null },
@@ -645,7 +785,8 @@ async function finish(chatId: number | string, o: PlanRow, paymentOnly = false):
       data: { payUrl: null },
     });
   }
-  return { tier, price, weeks: buildBenchPlan(inp).weeks.length, paymentLinkSent: sent && Boolean(paymentLink) };
+  if (sent) await prisma.bazaLead.updateMany({ where: { tgId: order.tgId, levelFileAt: null }, data: { levelFileAt: clock() } });
+  return { tier, price, weeks: doc.weeks, paymentLinkSent: sent && Boolean(paymentLink) };
 }
 
 function checkoutButtons(order: PlanRow, payUrl: string): Markup {
@@ -659,59 +800,35 @@ function checkoutButtons(order: PlanRow, payUrl: string): Markup {
 }
 
 /**
- * Предложение (Рома 12.11.2026: «красивее, презентабельнее, чтобы раскрывалось, что будет в файле»):
- * сначала три страницы его же программы картинками, потом что внутри по пунктам с его цифрами.
+ * Предложение: сначала вся его первая неделя картинками (она бесплатная), потом что в остальных, с его цифрами,
+ * цена и одна кнопка.
  */
 async function showOffer(chatId: number | string, o: PlanRow, previews = false, tributeUrl?: string, directCheckout = false): Promise<boolean> {
-  const inp = planInput(o);
-  if (!inp) return false;
-  const plan = buildBenchPlan(inp);
-  const name = o.firstName ?? '';
+  const doc = planDoc(o);
+  if (!doc) return false;
   const proof = await planProof();
   if (previews) {
+    await say(chatId, 'собираю твой план, это до минуты ⏳').catch(() => undefined);
     void call('sendChatAction', { chat_id: chatId, action: 'upload_photo' }).catch(() => undefined);
     try {
-      const pics = await renderPlanPreviews(plan, name);
-      await sendPhotos(chatId, pics, 'так будет выглядеть твой файл 👀\nобложка, твои цифры и первая неделя');
+      await sendPhotos(chatId, await doc.previews(), 'вот твоя первая неделя 👆\nона бесплатная, можешь идти в зал уже завтра');
     } catch (error) {
       console.warn('baza plan previews failed', { orderId: o.id, error });
     }
   }
-  const max = oneRepMax(inp.weight, inp.reps);
-  const first = plan.weeks[0]!.days[0]!.items[0]!;
-  const pages = planHtml(plan, name).split('<section').length - 1;
-  const weakLine: Record<string, string> = {
-    bottom: 'вариация под твою слабую точку у груди: жим с паузой',
-    middle: 'вариация под твою слабую точку в середине: Spoto-жим',
-    top: 'вариация под твою слабую точку вверху: жим узким хватом',
-    unknown: 'тест, который покажет твою слабую точку, и пауза, которая полезна всем',
-  };
-  const painLine: Record<string, string> = { shoulder: 'поправки под плечо: без тяжёлых одиночек и брусьев', elbow: 'поправки под локоть: без французского жима', wrist: 'поправки под кисть: бинты и нейтральный хват', none: '' };
-  const lines = [
-    `${plan.weeks.length} недель по дням: упражнения, подходы и вес в кг`,
-    weakLine[inp.weak]!,
-    painLine[inp.pain]!,
-    `день проверки: разминка и три попытки ${plan.attempts.map((a) => kg(a.kg)).join(' / ')} кг`,
-    'техника жима в схемах и сетап из 6 шагов',
-    `белок под твой вес: ${Math.round(inp.bw * 1.6)}–${Math.round(inp.bw * 2.2)} г в день`,
-    'журнал «до и после», чтобы видеть рост',
-  ].filter(Boolean);
-  const curPct = benchPercentile(inp.bw, max, inp.female);
-  const goalPct = benchPercentile(inp.bw, plan.goal[1], inp.female);
-  const pctLine = goalPct > curPct ? ` (выход с ${curPct}% на ${goalPct}% зала)` : '';
   const payUrl = o.paymentId ? o.payUrl : tributeUrl;
   if (previews && payUrl && proof.video) {
     await call('sendVideoNote', { chat_id: chatId, video_note: proof.video }).catch(() => undefined);
   }
   const payHint = o.paymentId && payUrl
-    ? 'файл придёт в этот чат сразу после оплаты. если потом придёшь в личное ведение — цену программы засчитаю в первый месяц'
+    ? 'файл придёт в этот чат сразу после оплаты'
     : payUrl ? 'после оплаты нажми «Я оплатил в Tribute». Проверю платёж и пришлю файл сюда'
       : 'ссылка на оплату сейчас недоступна, можешь оставить заявку';
-  const text = `${levelReaction(curPct, max)}\n\nтвоя «Система жима» 📘\nуровень: ${TIER_NAME[inp.tier]} · ${planSummary(plan)}\nкаждый подход и вес посчитаны под твой жим\n\nчто внутри, ${pages} страниц:\n${lines.map((l) => `▪️ ${l}`).join('\n')}\n▪️ вопросы по ходу цикла можно задавать прямо сюда — отвечаю сам\n\nпервая тренировка: жим ${first.sets}×${first.reps} с ${kg(first.kg ?? 0)} кг\nориентир к концу цикла: ${kg(plan.goal[0])}–${kg(plan.goal[1])} кг${pctLine}${reviewText(proof.reviews)}\n\n${rub(o.priceRub)} ₽. ${payHint}`;
+  const text = `${doc.intro}\n\nчто внутри${doc.pages ? `, ${doc.pages} ${plural(doc.pages, 'страница', 'страницы', 'страниц')}` : ''}:\n${doc.inside.map((l) => `▪️ ${l}`).join('\n')}\n▪️ вопросы по ходу пиши прямо сюда, отвечаю сам\n\nпервая тренировка: ${doc.first}\n${doc.promise}${reviewText(proof.reviews)}\n\nвесь план ${rub(o.priceRub)} ₽. ${payHint}. если потом придёшь ко мне в ведение, эту цену засчитаю`;
   const rows: Markup['inline_keyboard'] = payUrl
     ? directCheckout
       ? checkoutButtons(o, payUrl).inline_keyboard.slice(0, 2)
-      : [[{ text: `💳 К оплате · ${rub(o.priceRub)} ₽`, callback_data: `p:checkout:${o.id}` }]]
+      : [[{ text: `💳 Забрать весь план · ${rub(o.priceRub)} ₽`, callback_data: `p:checkout:${o.id}` }]]
     : [[{ text: 'Хочу эту программу', callback_data: 'p:want' }]];
   rows.push([{ text: '❓ Задать вопрос', callback_data: 'p:ask' }, { text: '✏️ Изменить ответы', callback_data: 'p:edit' }]);
   if (bazaOwner(o.tgId)) rows.push([{ text: 'тест: собрать без оплаты', callback_data: 'p:free' }]);
@@ -737,7 +854,7 @@ export async function onWidgetQuery(q: { id: string; from: { id: number; first_n
   if (o.tributePaidAt) { await reply({ e: TRIBUTE_CONFIRMATION }); return; }
   const rest = sabbath();
   const updated = await prisma.bazaPlan.update({ where: { id: o.id }, data: {
-    bw: a.bw, weight: a.weight, reps: a.reps, days: a.days, exp: a.exp, weak: a.weak, pain: a.pain, weeks: a.weeks, female: a.female,
+    bw: a.bw, weight: a.weight, reps: a.reps, days: a.days, exp: a.exp, weak: a.weak, pain: a.pain, weeks: a.weeks, female: a.female, goal: 'bench',
     step: rest ? 'later' : 'done', ...(q.message_id ? { widgetMsg: q.message_id } : {}),
   } });
   if (rest) {
@@ -747,8 +864,7 @@ export async function onWidgetQuery(q: { id: string; from: { id: number; first_n
   // ответ виджету — сразу (уровень и цена известны без ЮKassa), ссылка — следующим сообщением
   const tier = benchTier({ bw: a.bw, weight: a.weight, reps: a.reps, female: a.female });
   const price = (await prices())[tier];
-  const inp = planInput({ ...updated, tier });
-  await reply({ l: TIER_NAME[tier], w: inp ? buildBenchPlan(inp).weeks.length : 8, p: price });
+  await reply({ l: TIER_NAME[tier], w: planDoc({ ...updated, tier })?.weeks ?? 8, p: price });
   await finish(q.chat?.id ?? q.from.id, updated);
 }
 
@@ -849,8 +965,8 @@ export async function onPlanOwner(chatId: number, text: string, messageId?: numb
       where: { tgId: g[1], status: { in: ['draft', 'pending', 'wait', 'paid'] } },
       orderBy: [{ tributePaidAt: { sort: 'desc', nulls: 'last' } }, { updatedAt: 'desc' }],
     });
-    if (!o || !planInput({ ...o, tier: o.tier ?? 'mid' })) { await say(chatId, 'у этого человека нет заполненной анкеты'); return true; }
-    const tier = o.tier ?? benchTier({ bw: o.bw!, weight: o.weight!, reps: o.reps!, female: o.female });
+    if (!o || !planDoc({ ...o, tier: o.tier ?? 'mid' })) { await say(chatId, 'у этого человека нет заполненной анкеты'); return true; }
+    const tier = o.tier ?? tierOf(o);
     const moved = await prisma.bazaPlan.updateMany({
       where: { id: o.id, status: { in: ['draft', 'pending', 'wait'] } },
       data: { tier, status: 'paid', paidAt: new Date(), gift: !o.tributePaidAt },
@@ -865,7 +981,7 @@ export async function onPlanOwner(chatId: number, text: string, messageId?: numb
   if (pr) {
     await prisma.bazaSetting.upsert({ where: { key: 'plan_prices' }, create: { key: 'plan_prices', value: `${pr[1]} ${pr[2]} ${pr[3]}` }, update: { value: `${pr[1]} ${pr[2]} ${pr[3]}` } });
     const p = await prices();
-    await say(chatId, `цены «Системы жима»: новичок ${rub(p.low)} ₽, средний ${rub(p.mid)} ₽, сильный ${rub(p.high)} ₽`);
+    await say(chatId, `цены плана: новичок ${rub(p.low)} ₽, средний ${rub(p.mid)} ₽, сильный ${rub(p.high)} ₽`);
     return true;
   }
   return false;
@@ -873,7 +989,7 @@ export async function onPlanOwner(chatId: number, text: string, messageId?: numb
 
 /** Строки для /stats. */
 export async function planStats(): Promise<string> {
-  const [started, done, pending, wait, paid, sent, sum, paymentConfig, failedDeliveries, completedWithoutLink, recentPayments, giftSent, tribute, tributeWait] = await Promise.all([
+  const [started, done, pending, wait, paid, sent, sum, paymentConfig, failedDeliveries, completedWithoutLink, recentPayments, giftSent, tribute, tributeWait, goals, reasons] = await Promise.all([
     prisma.bazaPlan.count(),
     prisma.bazaPlan.count({ where: { step: 'done' } }),
     prisma.bazaPlan.count({ where: { status: 'pending', AND: [{ payUrl: { not: null } }, { payUrl: { not: '' } }] } }),
@@ -897,10 +1013,13 @@ export async function planStats(): Promise<string> {
     prisma.bazaPlan.count({ where: { status: 'sent', gift: true } }),
     tributeLinks(),
     prisma.bazaPlan.count({ where: { status: 'wait', tributePaidAt: { not: null } } }),
+    prisma.bazaPlan.groupBy({ by: ['goal'], where: { step: 'done' }, _count: { _all: true } }),
+    prisma.bazaLead.groupBy({ by: ['stopReason'], where: { stopReason: { not: null } }, _count: { _all: true } }),
   ]);
+  const byGoal = (g: PlanGoal) => goals.filter((r) => goalOf(r) === g).reduce((n, r) => n + r._count._all, 0);
   const completion = started ? (100 * done / started).toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + '%' : '—';
   return [
-    '📋 Персональная программа жима',
+    '📋 Личный план',
     'Оплатили, PDF ещё не отправлен: ' + paid,
     ...(failedDeliveries.length ? [
       '⚠️ После 5 ошибок бот перестаёт повторять выдачу автоматически. Последние заказы с ошибкой (Telegram ID): ' +
@@ -912,6 +1031,8 @@ export async function planStats(): Promise<string> {
     ...(wait && (paymentConfig || tribute) ? ['Чтобы попробовать отправить ссылки этим людям, используй /plan_notify.'] : []),
     'Ссылка на оплату создана, оплата пока не подтверждена: ' + pending,
     'За всё время: открыли анкету ' + started + ', заполнили ' + done + ' (' + completion + ' от открытых анкет).',
+    'Собрали план: мышцы ' + byGoal('mass') + ', жим ' + byGoal('bench') + ', жир ' + byGoal('fat') + '.',
+    'Что остановило: ' + (reasons.map((r) => (STOP_REASONS[r.stopReason!]?.button ?? r.stopReason) + ' ' + r._count._all).join(', ') || 'пока не отвечали') + '.',
     'Подтверждённые оплаты: ' + (paid + sent) + ' на ' + rub(sum._sum.priceRub) + ' ₽. Из них бот отправил PDF по ' + sent + ' заказам.',
     'За последние 7 дней: ' + recentPayments._count._all + ' подтверждённых оплат на ' + rub(recentPayments._sum.priceRub) + ' ₽.',
     'Выдано PDF без оплаты: ' + giftSent,
@@ -923,24 +1044,37 @@ export async function planStats(): Promise<string> {
 
 /* ------------------------------ час ------------------------------ */
 
-/* ------------------------------ дожим ------------------------------ */
+/* ------------------------------ письма после результата ------------------------------ */
 
 /**
- * Дожим после бесплатного файла (Рома 13.11.2026: «чтобы ещё сообщения потом отправлялись, дожимали»).
- * Каждое письмо сначала даёт пользу, потом одна кнопка. Без выдуманных скидок и «осталось 2 места».
- *   1 — через 2 дня: совет под его уровень + предложение;
- *   2 — через 4 дня: картинка его первой недели, веса уже из его жима;
- *   3 — через 7 дней: частые вопросы и «больше не пишу про программу».
- * Запросил ссылку в чате — одно напоминание на первом часовом тике после часа ожидания.
+ * Четыре письма вместо девяти (23.12.2026: 41% людей заблокировали бота). Каждое сначала помогает, под каждым
+ * кнопка «не писать про программы». Без выдуманных скидок и «осталось 2 места».
+ *   1 — через день: как прошла первая тренировка (кто план не собирал — совет под его уровень);
+ *   2 — через 3 дня: что будет в плане дальше;
+ *   3 — через 5 дней: «что остановило?», ответы видны в /stats;
+ *   4 — через 8 дней: первая тренировка второй недели и «больше не пишу».
+ * Открыл ссылку на оплату — одно напоминание на первом часовом тике после часа ожидания.
  * Купившим, отписавшимся и заблокировавшим — ничего. Днём (11–20 по Москве) и не в субботу.
  */
-const NUDGE_DAYS = [2, 4, 7];
+const NUDGE_DAYS = [1, 3, 5, 8];
+/** Опоздавшее письмо не шлём: человек пришёл давно, «как прошла первая тренировка?» ему уже странно. */
+const NUDGE_LATE_MS = 4 * 86_400_000;
 const TIP: Record<BenchTier, string> = {
-  low: 'прибавляй 2,5 кг, только когда все подходы сделаны чисто. не дожал — остаёшься на том же весе, это нормально, так сила и растёт',
+  low: 'прибавляй 2,5 кг, только когда все подходы сделаны чисто. не дожал, остаёшься на том же весе, это нормально, так сила и растёт',
   mid: 'если жим стоит месяц, не добавляй вес. сделай неделю полегче, а потом поменяй повторы: были пятёрки, сделай тройки',
   high: 'на твоём уровне сила растёт волнами: 3 недели набираешь объём, неделю разгружаешься, и только потом тяжёлые одиночки',
 };
-const startBtn = { inline_keyboard: [[{ text: 'Собрать мою систему', callback_data: 'p:start' }]] };
+export const STOP_ROW = [{ text: 'не писать про программы', callback_data: 'b:stop' }];
+const withStop = (...rows: Markup['inline_keyboard']): Markup => ({ inline_keyboard: [...rows, STOP_ROW] });
+const openPlan = (text: string) => [{ text, callback_data: 'p:start:any' }];
+
+/** Что остановило перед оплатой: ответ человеку и строка для Ромы в /stats. */
+export const STOP_REASONS: Record<string, { button: string; reply: string; next?: string }> = {
+  price: { button: 'дорого', reply: 'понимаю 🤝 первая неделя у тебя остаётся. повтори её ещё раз и прибавь по 2,5 кг там, где все повторы были чистые. захочешь дальше, план здесь', next: 'открыть мой план' },
+  unclear: { button: 'не понял, что внутри', reply: 'тогда покажу ещё раз 👇 там вся первая неделя и что будет дальше. останется вопрос, напиши прямо сюда', next: 'показать мой план' },
+  have: { button: 'уже есть программа', reply: 'круто, тогда держись её 💪 если вес встанет, приходи, посмотрим, что не так' },
+  later: { button: 'не сейчас', reply: 'ок, без проблем 🤝 план никуда не денется, он всегда здесь: /plan' },
+};
 
 async function runNudges(now: Date): Promise<number> {
   let sent = 0;
@@ -973,59 +1107,63 @@ async function runNudges(now: Date): Promise<number> {
     if (lead) await prisma.bazaLead.update({ where: { id: lead.id }, data: { planOfferAt: now } });
     sent++;
   }
-  // 2) дожим после бесплатного файла
+  // 2) письма после результата
   const leads = await prisma.bazaLead.findMany({
     where: { levelFileAt: { not: null }, planNudge: { lt: NUDGE_DAYS.length }, blockedAt: null, stoppedAt: null },
     take: 200,
   });
-  const reviews = leads.length ? reviewText((await planProof()).reviews) : '';
   for (const l of leads) {
-    const due = new Date(l.levelFileAt!.getTime() + NUDGE_DAYS[l.planNudge]! * 86400_000);
-    if (due > now) continue;
-    // не чаще раза в сутки, даже если человек пришёл давно и пропустил письма
+    const due = l.levelFileAt!.getTime() + NUDGE_DAYS[l.planNudge]! * 86400_000;
+    if (due > now.getTime()) continue;
+    // не чаще раза в сутки
     if (l.planOfferAt && now.getTime() - l.planOfferAt.getTime() < 20 * 3600_000) continue;
-    const busy = await prisma.bazaPlan.count({ where: { tgId: l.tgId, status: { in: ['paid', 'sent', 'pending', 'wait'] } } });
-    await prisma.bazaLead.update({ where: { id: l.id }, data: { planNudge: busy ? NUDGE_DAYS.length : l.planNudge + 1, planOfferAt: now } });
+    const late = now.getTime() - due > NUDGE_LATE_MS;
+    const busy = late || await prisma.bazaPlan.count({ where: { tgId: l.tgId, OR: [{ status: { in: ['paid', 'sent', 'wait'] } }, { tributePaidAt: { not: null } }] } });
+    await prisma.bazaLead.update({ where: { id: l.id }, data: { planNudge: busy ? NUDGE_DAYS.length : l.planNudge + 1, ...(late ? {} : { planOfferAt: now }) } });
     if (busy) continue;
-    const tier = (l.benchTier ?? 'mid') as BenchTier;
-    const price = rub((await prices())[tier]);
-    const [bw, weight, reps] = (l.benchInput ?? '').split(':').map(Number);
-    const female = (l.benchInput ?? '').endsWith(':f');
-    try {
-      if (l.planNudge === 0) {
-        let goalText = '';
-        if (bw && weight) {
-          const m = oneRepMax(weight, reps || 1);
-          const wN = planLength(tier, null);
-          const [gLo, gHi] = cycleGain(benchPercentile(bw, m, female), wN);
-          const up25 = (x: number) => Math.ceil(x / 2.5 - 1e-9) * 2.5;
-          const r25 = (x: number) => Math.max(20, Math.floor(x / 2.5 + 1e-9) * 2.5);
-          const lo = Math.max(up25(m + 2.5), r25(m * (1 + gLo)));
-          const hi = Math.max(lo, r25(m * (1 + gHi)));
-          goalText = `\n\nпо твоим цифрам реально выйти на ${kg(lo)}–${kg(hi)} кг за ${wN} недель, если веса идут по плану, а не на глаз.`;
-        }
-        await say(l.tgId, `как тебе файл? 🙂\n\nодин совет под твой уровень: ${TIP[tier]}${goalText}${reviews}\n\nВ «Системе жима» посчитаю рабочие веса под твой график и слабую точку. Первые 3 страницы бесплатно. Полный PDF за ${price} ₽.`, startBtn);
-      } else if (l.planNudge === 1 && bw && weight) {
-        const inp: BenchPlanInput = { bw, weight, reps: Math.min(10, reps || 1), days: 3, weak: 'unknown', pain: 'none', exp: 'y1_3', weeks: null, tier, female,
-          percentile: benchPercentile(bw, oneRepMax(weight, reps || 1), female) };
-        const plan = buildBenchPlan(inp);
-        const pics = await renderPlanPreviews(plan, l.firstName ?? '');
-        await sendPhotos(l.tgId, [pics[2]!], `вот так выглядела бы твоя первая неделя 👀\nвеса уже посчитаны из твоего жима ${kg(weight)}${(reps ?? 1) > 1 ? `×${reps}` : ''}, ориентир к концу цикла: ${kg(plan.goal[0])}–${kg(plan.goal[1])} кг.\n\nответь на 5 вопросов в чате — бесплатно покажу 3 страницы программы, оплата ${price} ₽ только если зайдёт`, startBtn);
-      } else if (l.planNudge === 1) {
-        await say(l.tgId, `короче, в программе под тебя каждая неделя расписана с весами в кг, а в конце день проверки с тремя попытками 📘\nчтобы посчитать, нужен твой вес и жим, это минута. ${price} ₽`, startBtn);
-      } else {
-        await say(l.tgId, `последнее про программу, больше не буду 🙂\n\nчасто спрашивают:\n▪️ чем лучше бесплатной из интернета? там веса не твои. здесь каждый подход посчитан от твоего максимума, а нагрузка идёт по неделям\n▪️ а если что-то болит? в анкете есть вопрос про плечо, локоть и кисть, программа подстроится\n▪️ а если вопросы по ходу? пиши сюда, отвечаю сам\n▪️ а если потом захочу в личное ведение? цену программы засчитаю в первый месяц\n\nесли решишь, кнопка ниже. ${price} ₽`, {
-          inline_keyboard: [
-            [{ text: '👀 Показать мою программу', callback_data: 'p:start' }],
-            [{ text: '📖 «РОСТ» · тренировки на всё тело', callback_data: 'b:openbook' }],
-            [{ text: '🤝 Ведение · тренировки под моим контролем', callback_data: 'b:coach' }],
-          ],
-        });
-      }
-      sent++;
-    } catch { /* заблокировал бота или не собралась картинка — следующее письмо по расписанию */ }
+    const plan = await prisma.bazaPlan.findFirst({ where: { tgId: l.tgId, step: 'done', status: { in: ['draft', 'pending'] } }, orderBy: { updatedAt: 'desc' } });
+    const [text, markup] = await nudge(l.planNudge, l, plan);
+    const r = await say(l.tgId, text, markup).catch(() => null);
+    if (r?.ok) sent++;
+    else if (r?.error_code === 403) await prisma.bazaLead.update({ where: { id: l.id }, data: { blockedAt: now } });
   }
   return sent;
+}
+
+type LeadRow = Awaited<ReturnType<typeof prisma.bazaLead.findFirstOrThrow>>;
+
+/** Письмо номер n: одно для тех, кто собрал план, другое для тех, кто узнал только уровень. */
+async function nudge(n: number, l: LeadRow, plan: PlanRow | null): Promise<[string, Markup]> {
+  const doc = plan && planDoc(plan);
+  const price = rub(plan?.priceRub ?? (await prices())[(l.benchTier ?? 'mid') as BenchTier]);
+  if (n === 0) {
+    if (doc) return ['как прошла первая тренировка? 💪\nесли какой-то вес не пошёл, напиши сюда, подскажу', withStop([{ text: 'сделал', callback_data: 'b:did:yes' }, { text: 'ещё не был', callback_data: 'b:did:no' }])];
+    return [`один совет под твой уровень: ${TIP[(l.benchTier ?? 'mid') as BenchTier]}${goalText(l.benchInput)}\n\nсобрать тебе план под эти цифры? первая неделя бесплатно`, withStop(openPlan('Собрать мой план'))];
+  }
+  if (n === 1) {
+    const reviews = reviewText((await planProof()).reviews);
+    if (doc) return [`вот что будет дальше в твоём плане 👀\n\n${doc.inside.map((x) => `▪️ ${x}`).join('\n')}\n${doc.promise}${reviews}\n\nне надо, ничего страшного, первая неделя остаётся у тебя 🤝 весь план ${price} ₽`, withStop(openPlan('Открыть мой план'))];
+    return [`программы из интернета хороши всем, кроме одного: веса там не твои 🙂\nя считаю каждый подход от твоего максимума, а нагрузка идёт по неделям${reviews}\n\nпервую неделю покажу бесплатно, это 5 вопросов`, withStop(openPlan('Показать мою первую неделю'))];
+  }
+  if (n === 2) {
+    const rows = Object.entries(STOP_REASONS).map(([k, v]) => [{ text: v.button, callback_data: `b:why:${k}` }]);
+    return ['честно, что остановило? мне реально важно понять 🙏', withStop(...rows)];
+  }
+  const more: Markup['inline_keyboard'] = [
+    [{ text: '📖 Книга «РОСТ»', callback_data: 'b:openbook' }],
+    [{ text: '🤝 Личное ведение', callback_data: 'b:coach' }],
+  ];
+  if (doc) return [`первая неделя позади. вот первая тренировка второй:\n\n${doc.second.map((x) => `▪️ ${x}`).join('\n')}\n\nостальные уже ждут тебя, весь план ${price} ₽. больше про это не пишу 🤝`, { inline_keyboard: [openPlan('Продолжить программу'), ...more] }];
+  return ['последнее про программу, больше не пишу 🤝\n\nесли захочешь план под свои цифры, он всегда здесь. вопросы пиши прямо сюда, отвечаю сам', { inline_keyboard: [openPlan('Собрать мой план'), ...more] }];
+}
+
+/** «Реально выйти на 105–107,5 кг за 8 недель» — по весу и жиму из уровня. */
+function goalText(benchInput: string | null): string {
+  const [bw, weight, reps] = (benchInput ?? '').split(':').map(Number);
+  if (!bw || !weight) return '';
+  const female = (benchInput ?? '').endsWith(':f');
+  const { lo, hi, weeks } = benchGoal({ bw, weight, reps: reps || 1, female });
+  return `\n\nпо твоим цифрам реально выйти на ${kg(lo)}–${kg(hi)} кг за ${weeks} недель, если веса идут по плану, а не на глаз`;
 }
 
 /** Из runBazaChain раз в час: проверить висящие платежи, дособрать файлы, предложить программу. */
@@ -1037,7 +1175,7 @@ export async function runPlanJobs(now = new Date()): Promise<{ offers: number; d
   const paid = await prisma.bazaPlan.findMany({ where: { status: 'paid', tries: { lt: 5 } }, take: 20 });
   for (const o of paid) if (await deliver(o.id)) delivered++;
 
-  // предложение через 2 дня после бесплатного файла по уровню; днём и не в субботу
+  // письма после результата; днём и не в субботу
   let offers = 0;
   const hour = new Date(now.getTime() + 3 * 3600_000).getUTCHours();
   if (hour >= 11 && hour < 20) {
@@ -1045,12 +1183,12 @@ export async function runPlanJobs(now = new Date()): Promise<{ offers: number; d
     const later = await prisma.bazaPlan.findMany({ where: { step: 'later', status: { in: ['draft', 'pending'] } }, take: 100 });
     for (const o of later) {
       const reset = await prisma.bazaPlan.update({ where: { id: o.id }, data: { step: 'done' } });
-      if (planInput({ ...reset, tier: reset.tier ?? 'mid' })) {
+      if (planDoc({ ...reset, tier: reset.tier ?? 'mid' })) {
         await say(o.tgId, 'обещал в воскресенье 🙂 вот твоя программа');
         if (await finish(o.tgId, reset).catch(() => null)) offers++;
       } else {
-        await prisma.bazaPlan.update({ where: { id: o.id }, data: { step: 'bench' } });
-        const r = await say(o.tgId, 'обещал в воскресенье 🙂 собираем твою систему жима?', { inline_keyboard: [[planButton()]] }).catch(() => ({ ok: false }));
+        await prisma.bazaPlan.update({ where: { id: o.id }, data: { step: firstStep(o) } });
+        const r = await say(o.tgId, 'обещал в воскресенье 🙂 собираем твой план?', { inline_keyboard: [[planButton()]] }).catch(() => ({ ok: false }));
         if (r.ok) offers++;
       }
     }
@@ -1059,5 +1197,4 @@ export async function runPlanJobs(now = new Date()): Promise<{ offers: number; d
   return { offers, delivered };
 }
 
-/** Кнопка под бесплатным файлом. */
-export const planButton = () => ({ text: 'Программа под мои цифры', callback_data: 'p:start' });
+const planButton = () => openPlan('Собрать мой план')[0]!;

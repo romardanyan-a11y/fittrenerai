@@ -1,0 +1,2 @@
+ALTER TABLE "BazaPlan" ADD COLUMN "goal" TEXT;
+ALTER TABLE "BazaLead" ADD COLUMN "stopReason" TEXT;

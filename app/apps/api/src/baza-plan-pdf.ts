@@ -1,489 +1,404 @@
-import { accessSync, constants, readFileSync, existsSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
-import type { BenchPlan, BenchItem, BenchWeek } from '@fit/domain';
-import { benchStandards, levelName } from './baza-level.js';
+import type { BenchDay, BenchItem, BenchPlan, BenchWeek } from '@fit/domain';
+import { benchPercentile, benchStandards, levelName } from './baza-level.js';
+import {
+  ARROW, CREAM, H, INK, M, OR, W,
+  barImg, barStage, chips, docHtml, esc, fitNum, kg, logCells, note, photo, platesSvg, platesText, plural, setDots, steps,
+  css as docCss,
+  type DocPage,
+} from './rost-doc.js';
+import { PLAN_CSS, foodPage, nextPage, signalsPage } from './rost-pages.js';
+import { load, renderDocPdf, withPage, renderPreviews } from './rost-print.js';
 
 /**
- * PDF «Система жима» под одного человека (12.11.2026). Облик — как бесплатные файлы уровня
- * («Жим встал», «Сильный жим», вариант 3 по выбору Ромы 11.11.2026): швейцарский плакат + инфографика,
- * Inter Tight, синий #1f3dff, тушь, бумага. Формат телефона 540×960.
- * HTML собирается здесь, печатает его Chromium (renderPlanPdf). Шрифты и фото — из assets/.
- * Фото — только настоящие кадры Ромы (r1, r2) и предметные (grip, food); лицо Ромы не генерируем.
+ * PDF «Система жима» под одного человека. С 23.12.2026 в стиле «РОСТ» (Рома: «файлы переработать,
+ * сделать просто абалденные»): одна тренировка — один экран, в начале каждой недели 3D-штанга
+ * с весом этой недели, на каждой тренировке видно, какие блины надеть.
+ * Числа считает buildBenchPlan, здесь только облик. Печатает Chromium (renderPlanPdf).
  */
 
-const here = dirname(fileURLToPath(import.meta.url));
-const ASSETS = join(here, '..', 'assets');
-const b64 = (p: string) => readFileSync(p).toString('base64');
-
-const B = '#1f3dff', INK = '#0c0c0c', P = '#f4f3ef', G = '#c9c8c2';
-const W = 540, H = 960, M = 30;
-
-let fontCss: string | null = null;
-function fonts(): string {
-  if (fontCss) return fontCss;
-  fontCss = [400, 500, 600, 700, 800, 900].flatMap((w) => ['cyrillic', 'latin'].map((s) => {
-    const f = join(ASSETS, 'fonts', `inter-tight-${s}-${w}-normal.woff2`);
-    return `@font-face{font-family:T;font-weight:${w};src:url(data:font/woff2;base64,${b64(f)}) format('woff2');${s === 'cyrillic' ? 'unicode-range:U+0400-04FF,U+2116;' : ''}}`;
-  })).join('');
-  return fontCss;
-}
-
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
-const kg = (x: number) => String(Math.round(x * 10) / 10).replace('.', ',');
-const pct = (x: number) => `${kg(Math.round(x * 1000) / 10)} %`;
 const r25 = (x: number) => Math.max(20, Math.floor(x / 2.5 + 1e-9) * 2.5);
-const T = (x: number, y: number, s: number, t: string | number, o = '') => `<text x="${x}" y="${y}" font-family="T" font-size="${s}" ${o}>${t}</text>`;
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-function img(name: string, h: number, st = ''): string {
-  const f = join(ASSETS, 'baza', `${name}.jpg`);
-  if (!existsSync(f)) return '';
-  return `<div class="ph" style="height:${h}px;${st}"><img src="data:image/jpeg;base64,${b64(f)}"></div>`;
+const WEAK_NAME = { bottom: 'у груди', middle: 'в середине', top: 'вверху', unknown: 'пока не ясно' } as const;
+const PAIN_NAME = { none: 'ничего', shoulder: 'плечо', elbow: 'локоть', wrist: 'кисть' } as const;
+const EXP_NAME = { lt1: 'меньше года', y1_3: '1–3 года', gt3: 'больше 3 лет' } as const;
+
+const dayId = (w: number, d: number) => `w${w}d${d}`;
+const dayName = (d: BenchDay) => d.title.split(' · ')[1] ?? d.title;
+const isBar = (it: BenchItem) => it.kg != null;
+const isPre = (it: BenchItem) => Boolean(it.note?.startsWith('перед жимом'));
+/** Самый тяжёлый вес недели на штанге. */
+const weekTop = (p: BenchPlan, wk: BenchWeek) => (wk.kind === 'test'
+  ? p.goal[0]
+  : Math.max(...wk.days.flatMap((d) => d.items.map((it) => it.kg ?? 0))));
+/** Сколько килограммов пройдёт через штангу: вес × подходы × повторы. */
+const tonnage = (days: BenchDay[]) => days.reduce((s, d) => s + d.items.reduce((q, it) => q + (it.kg ? it.kg * it.sets * Number(it.reps) : 0), 0), 0);
+const tons = (x: number) => (x >= 10_000 ? String(Math.round(x / 1000)) : kg(Math.round(x / 100) / 10));
+
+/** Разминка перед первым рабочим подходом: гриф, половина, три четверти; на тяжёлых ещё 90 %. */
+function warmup(work: number): Array<[number, number]> {
+  const all: Array<[number, number]> = [[20, 10], [r25(work * 0.5), 5], [r25(work * 0.75), 3], ...(work >= 100 ? [[r25(work * 0.9), 1] as [number, number]] : [])];
+  return all.filter(([w], i) => w < work && (i === 0 || w > all[i - 1]![0]));
 }
+
+/** На что смотреть сегодня: по одной подсказке на тренировку, по кругу. */
+const CUES: Array<[string, string]> = [
+  ['лопатки', 'свёл и опустил, будто убираешь в задние карманы. Держишь до конца подхода.'],
+  ['стопы', 'вся стопа давит в пол от первого повтора до последнего.'],
+  ['хват', 'мизинцы на одних и тех же отметках. Кисть ровно над локтем.'],
+  ['вдох', 'набрал воздух в живот до того, как снял гриф со стоек.'],
+  ['касание', 'гриф приходит в одно и то же место: низ груди.'],
+  ['дуга', 'грудь тянется к грифу, таз остаётся на скамье.'],
+  ['кисть', 'гриф лежит на основании ладони, над предплечьем.'],
+];
+const WEAK_CUE: Record<string, [string, string]> = {
+  bottom: ['пауза', 'гриф лёг и замер, раз-два. Лопатки и ноги держат напряжение.'],
+  middle: ['стоп', 'остановился в 3 см над грудью, секунда, и вверх.'],
+  top: ['трицепс', 'локти ближе к телу, гриф касается чуть ниже обычного.'],
+  unknown: ['пауза', 'гриф лёг и замер, раз-два. Лопатки и ноги держат напряжение.'],
+};
 
 /* ------------------------------ графика ------------------------------ */
-
-const lb = (x: number, y: number, t: string, o = '') => T(x, y, 13, t, `font-weight="700" ${o}`);
-const SIDE = `<svg viewBox="0 0 480 360" class="dia">
-  <rect x="20" y="268" width="290" height="14" fill="${INK}"/><path d="M40 282V350M290 282V350" stroke="${INK}" stroke-width="5"/><path d="M0 350H480" stroke="${INK}" stroke-opacity=".25"/>
-  <path d="M150 266C190 249 250 248 290 262Z" fill="${B}" fill-opacity=".25"/>
-  <circle cx="56" cy="244" r="22" fill="${G}"/>
-  <path d="M80 236C120 212 170 199 212 203C252 207 282 234 306 248L306 266C272 256 250 246 212 246C162 248 130 266 80 266Z" fill="${G}"/>
-  <path d="M302 254 392 224" stroke="${G}" stroke-width="17" stroke-linecap="round"/><path d="M392 224 374 338" stroke="${G}" stroke-width="13" stroke-linecap="round"/><path d="M362 346H414" stroke="${G}" stroke-width="9" stroke-linecap="round"/>
-  <path d="M392 236V350" stroke="${B}" stroke-width="2" stroke-dasharray="4 4"/>
-  <path d="M100 226 104 78" stroke="${INK}" stroke-opacity=".22" stroke-width="12" stroke-linecap="round"/>
-  <circle cx="104" cy="64" r="13" fill="${P}" stroke="${INK}" stroke-width="4"/>
-  <path d="M222 178C222 120 160 84 124 70" fill="none" stroke="${B}" stroke-width="5"/><path d="M138 61 120 69 133 82" fill="none" stroke="${B}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
-  <path d="M222 196V258L102 228" fill="none" stroke="${INK}" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M222 110V176" stroke="${INK}" stroke-width="1.5" stroke-dasharray="3 4"/>
-  <circle cx="222" cy="190" r="13" fill="${B}"/>
-  ${lb(126, 50, 'A · вверху: гриф над плечами')}${lb(242, 174, 'B · внизу: гриф касается')}${lb(242, 190, 'низа груди')}
-  ${lb(476, 194, 'стопы чуть позади', 'text-anchor="end"')}${lb(476, 210, 'коленей, давят в пол', 'text-anchor="end"')}
-  ${([[118, 236, 1], [252, 257, 2], [240, 226, 3]] as const).map(([x, y, n]) => `<circle cx="${x}" cy="${y}" r="12" fill="${B}"/>${T(x, y + 5, 13, n, `text-anchor="middle" fill="#fff" font-weight="800"`)}`).join('')}
-</svg>
-<div class="sl3">${[['1', 'Лопатки сведены и опущены', 'грудь смотрит вверх'], ['2', 'Дуга в пояснице', 'таз остаётся на скамье'], ['3', 'Предплечье вертикально', 'локоть под грифом']].map(([n, a, b]) => `<div><i>${n}</i><b>${a}</b><span>${b}</span></div>`).join('')}</div>`;
-
-const GRIP = (() => {
-  const one = (ox: number, hand: number, elb: number, ok: boolean, t: string, sub: string) => {
-    const c = ox + 75;
-    return `<g><ellipse cx="${c}" cy="86" rx="32" ry="24" fill="${G}"/><path d="M${ox} 34H${ox + 150}" stroke="${INK}" stroke-width="6"/>
-    ${[-1, 1].map((k) => `<path d="M${c + k * 30} 78L${c + k * elb} 100" stroke="${G}" stroke-width="9" stroke-linecap="round"/><path d="M${c + k * hand} 34L${c + k * elb} 100" stroke="${ok ? B : INK}" stroke-width="8" stroke-linecap="round"/>`).join('')}
-    ${ok ? `<path d="M${c - hand} 40V112M${c + hand} 40V112" stroke="${B}" stroke-width="1.5" stroke-dasharray="3 4"/>` : ''}
-    ${T(ox, 136, 15, t, `font-weight="900" ${ok ? `fill="${B}"` : ''}`)}${T(ox, 153, 11.5, sub, `font-weight="600" opacity=".7"`)}</g>`;
-  };
-  return `<svg viewBox="0 0 480 160" class="dia">${one(0, 56, 56, true, 'так', 'локти прямо под кистями')}${one(165, 72, 50, false, 'широко', 'локти ближе кистей')}${one(330, 36, 58, false, 'узко', 'локти дальше кистей')}</svg>`;
-})();
-
-const steps = (a: Array<[string, string?]>) => `<ol class="steps">${a.map(([t, d]) => `<li><b>${t}</b>${d ? `<span>${d}</span>` : ''}</li>`).join('')}</ol>`;
-const note = (t: string, d: string, blue = false) => `<div class="note${blue ? ' b' : ''}"><b>${t}</b>${d}</div>`;
 
 /** Где ты среди тех, кто записывает тренировки: шкала StrengthLog и твоя отметка. */
 function levelBar(bw: number, max: number, female = false): string {
   const st = benchStandards(bw, female);
   const lo = Math.min(st[0]! * 0.8, max * 0.9);
   const hi = Math.max(st[4]! * 1.05, max * 1.05);
-  const x = (v: number) => 10 + ((v - lo) / (hi - lo)) * 460;
+  const x = (v: number) => 4 + ((v - lo) / (hi - lo)) * 480;
   const names = ['новичок', 'начин.', 'средний', 'сильный', 'элита'];
-  return `<svg viewBox="0 0 480 120" class="dia">
-    <rect x="10" y="54" width="460" height="14" fill="${G}"/>
-    ${st.map((v, i) => `<rect x="${x(v) - 1}" y="44" width="2" height="34" fill="${INK}"/>${T(x(v), 96, 11, names[i]!, `text-anchor="middle" font-weight="700"`)}${T(x(v), 112, 11, v, `text-anchor="middle" font-weight="600" opacity=".6"`)}`).join('')}
-    <rect x="10" y="54" width="${Math.max(0, x(max) - 10)}" height="14" fill="${B}"/>
-    <circle cx="${x(max)}" cy="61" r="10" fill="${B}" stroke="${P}" stroke-width="3"/>
-    ${T(Math.min(Math.max(x(max), 40), 440), 30, 16, `ты · ${kg(max)}`, `text-anchor="middle" font-weight="900" fill="${B}"`)}
+  const t = (px: number, y: number, s: number, v: string | number, o = '') => `<text x="${px.toFixed(1)}" y="${y}" font-family="I" font-size="${s}" text-anchor="middle" fill="${CREAM}" ${o}>${v}</text>`;
+  const mx = x(max);
+  return `<svg viewBox="0 0 488 96" class="dia">
+    <rect x="4" y="38" width="480" height="12" rx="6" fill="#fff7eb" fill-opacity=".14"/><rect x="4" y="38" width="${Math.max(12, mx - 4).toFixed(1)}" height="12" rx="6" fill="${OR}"/>
+    ${st.map((v, i) => `<rect x="${(x(v) - 1).toFixed(1)}" y="38" width="2" height="12" fill="#080607"/>${t(x(v), 70, 11.5, names[i]!, 'font-weight="700" fill-opacity=".8"')}${t(x(v), 87, 11.5, v, 'font-weight="600" fill-opacity=".55"')}`).join('')}
+    <circle cx="${mx.toFixed(1)}" cy="44" r="11" fill="${CREAM}" stroke="${OR}" stroke-width="5"/>
+    ${t(Math.min(Math.max(mx, 34), 454), 22, 16, `ты · ${kg(Math.round(max * 2) / 2)}`, 'font-weight="800"')}
   </svg>`;
 }
 
-/** Обзор: столбик на неделю, высота — самый тяжёлый процент недели. */
-function overview(weeks: BenchWeek[]): string {
-  const n = weeks.length;
-  const bw = 440 / n;
-  const y = (p: number) => 250 - (p - 0.5) * 420;
-  return `<svg viewBox="0 0 480 300" class="dia">
-    ${[0.6, 0.7, 0.8, 0.9, 1].map((p) => `<path d="M10 ${y(p)}H450" stroke="${INK}" stroke-opacity=".12"/>${T(456, y(p) + 4, 10, `${Math.round(p * 100)}`, `font-weight="700" opacity=".5"`)}`).join('')}
-    ${weeks.map((wk, i) => {
-      const p = wk.kind === 'test' ? 1 : wk.top;
-      const fill = wk.kind === 'test' || wk.kind === 'peak' ? B : wk.kind === 'deload' ? G : INK;
-      const cx = 10 + i * bw + bw / 2;
-      return `<rect x="${10 + i * bw + 3}" y="${y(p)}" width="${bw - 6}" height="${250 - y(p)}" fill="${fill}"/>${T(cx, 270, 13, wk.n, `text-anchor="middle" font-weight="900"`)}${wk.kind === 'test' ? T(cx, y(p) - 8, 11, 'max', `text-anchor="middle" font-weight="800" fill="${B}"`) : ''}`;
-    }).join('')}
-    <path d="M10 250H450" stroke="${INK}" stroke-width="3"/>
-    ${T(10, 292, 11, 'неделя → столбик: самый тяжёлый подход недели, % от максимума', `font-weight="700"`)}
-  </svg>`;
+/** Обзор: столбик на неделю, высота — самый тяжёлый вес недели, счёт от пустого грифа. */
+function overview(p: BenchPlan): string {
+  const n = p.weeks.length;
+  const top = p.weeks.map((wk) => weekTop(p, wk));
+  const bw = 488 / n;
+  const base = 400;
+  const k = 340 / (Math.max(...top) - 20 || 1);
+  return `<svg viewBox="0 0 488 432" class="dia">${p.weeks.map((wk, i) => {
+    const h = Math.max(6, (top[i]! - 20) * k);
+    const hot = wk.kind === 'test' || wk.kind === 'peak';
+    const cx = i * bw + bw / 2;
+    const w = bw - (n > 11 ? 5 : 8);
+    return `<a href="#w${wk.n}"><path d="M${(cx - w / 2).toFixed(1)} ${base}V${(base - h + 6).toFixed(1)}q0 -6 6 -6h${(w - 12).toFixed(1)}q6 0 6 6V${base}Z" fill="${hot ? OR : CREAM}" fill-opacity="${hot ? 1 : wk.kind === 'deload' ? 0.16 : 0.42}"/>
+      <text x="${cx.toFixed(1)}" y="${(base - h - 9).toFixed(1)}" font-family="O" font-weight="700" font-size="${n > 11 ? 14 : n > 8 ? 17 : 20}" text-anchor="middle" fill="${CREAM}">${kg(top[i]!)}</text>
+      <text x="${cx.toFixed(1)}" y="${base + 24}" font-family="I" font-weight="700" font-size="14" text-anchor="middle" fill="${CREAM}" fill-opacity=".7">${wk.n}</text></a>`;
+  }).join('')}<path d="M0 ${base}H488" stroke="${CREAM}" stroke-opacity=".4" stroke-width="1.5"/></svg>`;
 }
 
-/* ------------------------------ стиль ------------------------------ */
-
-function css(): string {
-  return `${fonts()}
-*{box-sizing:border-box;margin:0;padding:0}body{font-family:T;font-weight:500;color:${INK};-webkit-print-color-adjust:exact;font-feature-settings:'tnum' 1,'ss01' 1}
-.pg{width:${W}px;height:${H}px;position:relative;overflow:hidden;page-break-after:always;background:${P}}
-.pg.blue{background:${B};color:#fff}.pg.ink{background:${INK};color:${P}}
-header{position:absolute;left:${M}px;right:${M}px;top:22px;display:grid;grid-template-columns:1fr 1fr auto;font-weight:700;font-size:11.5px;border-top:3px solid currentColor;padding-top:7px;letter-spacing:-.01em}
-.in{position:absolute;left:${M}px;right:${M}px;top:70px;bottom:28px}.full{position:absolute;inset:0}
-.lab{display:block;font-weight:700;font-size:12px;letter-spacing:-.005em;margin-bottom:6px}
-h1,h2,h3{font-weight:900;letter-spacing:-.045em;line-height:.88}
-h2{font-size:50px;margin:0 0 18px}h3{font-size:24px;letter-spacing:-.03em;line-height:1}
-p{font-size:17px;line-height:1.38;margin-bottom:12px;letter-spacing:-.01em}p b{font-weight:800}
-.cap{font-size:13px;line-height:1.42;margin:10px 0 0;opacity:.72}.src{font-size:10.5px;line-height:1.45;opacity:.5;margin-top:12px}
-.ph{position:relative;overflow:hidden}.ph img{width:100%;height:100%;object-fit:cover;display:block}
-.cv{position:absolute;inset:0;padding:22px ${M}px 28px}
-.cvh{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;border-top:3px solid ${INK};padding-top:8px;font-size:11.5px;font-weight:600;line-height:1.3}.cvh b{font-weight:900;color:${B}}
-.c1{font-size:124px;letter-spacing:-.07em;line-height:.74;margin:40px 0 0 -6px}.c2{font-size:184px;letter-spacing:-.075em;line-height:.74;margin:8px 0 0 -8px;color:${B}}
-.big{font-weight:900;font-size:230px;letter-spacing:-.08em;line-height:.8;margin:30px 0 0 -12px;white-space:nowrap}.big i{font-style:normal;font-size:60px;letter-spacing:-.04em;margin-left:8px}
-.bigs{font-size:14px;font-weight:700;margin:10px 0 0;border-left:6px solid ${B};padding-left:10px;line-height:1.35}
-.cvf{position:absolute;left:${M}px;right:${M}px;bottom:28px;display:grid;grid-template-columns:1fr 150px;gap:14px;align-items:end;border-top:3px solid ${INK};padding-top:12px}.cvf p{font-size:14.5px;margin:0}.cvb{background:${INK};color:${P};font-weight:800;font-size:13px;padding:10px 10px;text-align:center}
-.nums{display:grid;grid-template-columns:1fr 1fr;border-top:3px solid ${INK};margin-bottom:14px}.nums div{border-bottom:1.5px solid ${INK};padding:10px 0 12px}.nums div:nth-child(odd){border-right:1.5px solid ${INK};padding-right:12px}.nums div:nth-child(even){padding-left:14px}
-.nums b{font-weight:900;font-size:54px;letter-spacing:-.06em;line-height:.9;display:block;white-space:nowrap}.nums b small{font-size:22px;letter-spacing:-.02em}.nums .b b{color:${B}}.nums span{font-size:13.5px;font-weight:600;display:block;margin-top:6px;line-height:1.25}
-.dia{width:100%;display:block;margin:4px 0 2px}
-.steps{list-style:none;counter-reset:s}.steps li{counter-increment:s;position:relative;padding:9px 0 9px 54px;border-top:1.5px solid ${INK};min-height:52px}.steps li:last-child{border-bottom:1.5px solid ${INK}}
-.steps li:before{content:counter(s);position:absolute;left:0;top:4px;font-weight:900;font-size:40px;letter-spacing:-.05em;line-height:1;color:${B}}
-.steps b{font-weight:800;font-size:17px;display:block;letter-spacing:-.02em}.steps span{font-size:14px;line-height:1.36;display:block;margin-top:2px}
-.note{border-top:3px solid ${INK};padding-top:9px;margin-top:16px;font-size:14px;line-height:1.4}.note b{display:block;font-weight:900;font-size:18px;letter-spacing:-.03em;margin-bottom:3px}.note.b{border-color:${B}}.note.b b{color:${B}}
-.dv{position:absolute;inset:0}.dn{position:absolute;right:-30px;top:-120px;font-weight:900;font-size:560px;letter-spacing:-.08em;line-height:1;color:rgba(255,255,255,.14)}
-.dv h1{position:absolute;left:0;right:0;top:300px;font-size:84px;letter-spacing:-.06em;line-height:.86}.dv p{position:absolute;left:0;width:400px;top:480px;font-size:19px}
-.dv ol{position:absolute;left:0;right:0;bottom:0;list-style:none;counter-reset:d;border-top:3px solid #fff}.dv li{counter-increment:d;font-weight:700;font-size:15px;padding:9px 0;border-bottom:1.5px solid rgba(255,255,255,.4);display:flex;gap:16px}.dv li:before{content:counter(d,decimal-leading-zero);width:30px;opacity:.6}
-.wn{position:absolute;right:-8px;top:-36px;font-weight:900;font-size:170px;letter-spacing:-.08em;line-height:1;color:${B}}
-.wt{position:relative;width:320px;margin-bottom:8px;min-height:128px}.wt h2{font-size:46px;margin:0}.wt p{font-size:13.5px;margin:6px 0 0;line-height:1.35}
-.dd{margin-top:10px}.dd h4{font-weight:900;font-size:15px;letter-spacing:-.02em;border-top:3px solid ${INK};padding-top:5px;margin-bottom:2px}
-.dt{width:100%;border-collapse:collapse}.dt td{padding:4px 0;border-bottom:1px solid rgba(12,12,12,.18);font-size:13.5px;line-height:1.2;vertical-align:middle}
-.dt td.s{width:58px;text-align:right;font-weight:800;white-space:nowrap}.dt td.k{width:74px;text-align:right;font-weight:900;font-size:16px;letter-spacing:-.02em;white-space:nowrap}
-.dt tr.m td{font-weight:800;font-size:14.5px}.dt tr.m td.k{color:${B};font-size:18px}.dt td i{font-style:normal;display:block;font-size:11px;font-weight:600;opacity:.6;margin-top:1px}.dt td.k em{font-style:normal;font-size:11px;font-weight:700;opacity:.55}
-.c4 .dt td{padding:3px 0;font-size:12.5px}.c4 .dt tr.m td{font-size:13.5px}.c4 .dt tr.m td.k{font-size:16px}.c4 .dd{margin-top:7px}.c4 .dt td i{display:none}
-.lk{width:100%;border-collapse:collapse}.lk th{font-size:11px;font-weight:700;text-align:right;padding:0 8px 6px;border-bottom:3px solid ${INK}}.lk th:first-child{text-align:left;padding-left:0}
-.lk td{font-weight:800;font-size:20px;text-align:right;padding:8px 8px;border-bottom:1px solid rgba(12,12,12,.2);letter-spacing:-.02em}.lk td:first-child{text-align:left;padding-left:0;font-weight:800;font-size:16px}.lk tr.o td{background:${B};color:#fff}.lk tr.o td:first-child{padding-left:8px}
-.lad{display:flex;align-items:flex-end;gap:5px;margin:4px 0 16px}.lad div{flex:1;background:rgba(12,12,12,.1);padding:6px 5px;display:flex;flex-direction:column;justify-content:space-between}.lad b{font-weight:800;font-size:11.5px;letter-spacing:-.02em}.lad span{font-weight:900;font-size:15px;letter-spacing:-.03em}.lad .o{background:${B};color:#fff}
-.sl3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:2px 0 14px}.sl3 div{border-top:3px solid ${B};padding-top:6px}.sl3 i{font-style:normal;font-weight:900;font-size:22px;color:${B};display:block;line-height:1}.sl3 b{font-weight:800;font-size:13.5px;display:block;line-height:1.2;margin-top:4px}.sl3 span{font-size:12px;opacity:.7;display:block;margin-top:2px}
-.six{list-style:none;border-top:3px solid ${INK}}.six li{display:flex;gap:14px;border-bottom:1.5px solid ${INK};padding:10px 0;align-items:center}.six i{font-style:normal;width:34px;height:34px;background:${B};color:#fff;font-weight:900;font-size:17px;display:flex;align-items:center;justify-content:center;flex:none}.six b{font-weight:900;font-size:19px;letter-spacing:-.02em;display:block}.six span{font-size:13.5px;opacity:.75}
-.ra{border-top:1.5px solid ${INK};padding:11px 0}.ra b{font-weight:900;font-size:18px;letter-spacing:-.02em;display:block}.ra span{font-size:13px;opacity:.75;display:block;margin-top:2px;line-height:1.3}.ra em{font-style:normal;font-weight:900;color:${B};font-size:22px;letter-spacing:-.03em;display:block;margin-top:4px}
-.chk{list-style:none}.chk li{display:flex;align-items:center;gap:16px;font-weight:900;font-size:22px;letter-spacing:-.035em;border-top:1.5px solid ${INK};padding:11px 0;line-height:1.05}.chk li:last-child{border-bottom:1.5px solid ${INK}}.chk i{font-style:normal;width:32px;height:32px;background:${B};color:#fff;font-size:15px;font-weight:800;display:flex;align-items:center;justify-content:center;flex:none;letter-spacing:0}
-.pn li{font-size:16px;letter-spacing:-.02em;font-weight:800}
-.log{width:100%;border-collapse:collapse}.log th{font-size:12px;font-weight:700;text-align:left;padding:0 0 6px 8px;border-bottom:3px solid ${INK}}.log td{height:44px;border-bottom:1.5px solid ${INK};border-left:1.5px solid ${INK};padding-left:8px;font-weight:800;font-size:16px}.log td:first-child{border-left:0;padding-left:0;font-weight:700;font-size:14px;width:170px}
-.nx{border-top:3px solid ${INK}}.nx div{border-bottom:1.5px solid ${INK};padding:9px 0}.nx b{font-weight:900;font-size:21px;letter-spacing:-.03em;display:block}.nx span{font-size:14px;line-height:1.36;display:block;margin-top:2px}
-.sign{font-size:15px;margin-top:14px;border-left:6px solid ${B};padding-left:14px}
-.up{color:inherit;text-decoration:none;text-align:right}
-.toc{border-top:3px solid ${INK}}.toc a.tr{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1.5px solid ${INK};padding:8px 0;color:inherit;text-decoration:none}.toc b{font-weight:900;font-size:19px;letter-spacing:-.025em}.toc span{font-weight:900;font-size:19px;color:${B};letter-spacing:-.02em}
-.wks{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin:0 0 14px}.wks a{display:block;background:${INK};color:${P};text-decoration:none;padding:6px 7px 7px;min-height:52px}.wks a.o{background:${B};color:#fff}.wks a.g{background:${G};color:${INK}}.wks b{display:block;font-weight:900;font-size:22px;letter-spacing:-.04em;line-height:1}.wks span{display:block;font-size:10.5px;font-weight:700;margin-top:3px;line-height:1.1;opacity:.85}
-.pr div{display:grid;grid-template-columns:150px 1fr;align-items:baseline;border-top:1.5px solid ${INK};padding:9px 0}.pr div:last-child{border-bottom:1.5px solid ${INK}}.pr span{font-size:13px;font-weight:700}.pr b{font-weight:900;font-size:30px;letter-spacing:-.04em}`;
-}
+/** Хват спереди: где должна быть кисть относительно локтя. */
+const GRIP = (() => {
+  const one = (ox: number, hand: number, elb: number, ok: boolean, t: string, sub: string) => {
+    const c = ox + 72;
+    return `<g><ellipse cx="${c}" cy="92" rx="34" ry="25" fill="#d9cfc3"/><rect x="${ox - 2}" y="31" width="148" height="6" rx="3" fill="${INK}"/><rect x="${ox - 2}" y="12" width="8" height="44" rx="3" fill="${INK}"/><rect x="${ox + 138}" y="12" width="8" height="44" rx="3" fill="${INK}"/>
+    ${[-1, 1].map((k) => `<path d="M${c + k * 31} 84 ${c + k * elb} 108" stroke="#d9cfc3" stroke-width="12" stroke-linecap="round"/><path d="M${c + k * hand} 36 ${c + k * elb} 108" stroke="${ok ? OR : '#8d8683'}" stroke-width="10" stroke-linecap="round"/>`).join('')}
+    ${ok ? `<path d="M${c - hand} 42V124M${c + hand} 42V124" stroke="${INK}" stroke-width="1.5" stroke-dasharray="3 4"/>` : ''}
+    <text x="${ox}" y="154" font-family="O" font-size="23" font-weight="700" fill="${ok ? '#e04d08' : INK}">${t}</text><text x="${ox}" y="172" font-family="I" font-size="13" font-weight="600" fill="${INK}" fill-opacity=".7">${sub}</text></g>`;
+  };
+  return `<svg viewBox="-4 6 492 172" class="dia">${one(0, 52, 52, true, 'ТАК', 'локти под кистями')}${one(168, 62, 44, false, 'ШИРОКО', 'локти ближе кистей')}${one(336, 34, 56, false, 'УЗКО', 'локти дальше кистей')}</svg>`;
+})();
 
 /* ------------------------------ страницы ------------------------------ */
 
-/** toc — строка в оглавлении (ссылка на эту страницу); pv — страница идёт в превью до оплаты. */
-interface PageSpec { body: string; sec?: string; blue?: boolean; bare?: boolean; cls?: string; toc?: string; pv?: boolean }
+const srs = (it: BenchItem) => `${it.sets}<em>×</em>${it.reps}`;
 
-const WEAK_NAME = { bottom: 'у груди', middle: 'в середине', top: 'вверху', unknown: 'пока не ясно' } as const;
-const PAIN_NAME = { none: 'нет', shoulder: 'плечо', elbow: 'локоть', wrist: 'кисть' } as const;
-const EXP_NAME = { lt1: 'меньше года', y1_3: '1–3 года', gt3: 'больше 3 лет' } as const;
-
-function itemRow(it: BenchItem): string {
-  const k = it.kg != null ? kg(it.kg) : '<em>запас 2</em>';
-  return `<tr class="${it.main ? 'm' : ''}"><td>${esc(it.name)}${it.note ? `<i>${esc(it.note)}</i>` : ''}</td><td class="s">${it.sets}×${it.reps}</td><td class="k">${k}</td></tr>`;
+/** Карточка жима: вес, блины на сторону, подходы. big — главный подход дня. */
+function benchCard(it: BenchItem, big: boolean, rest: string, many = false): string {
+  const w = it.kg!;
+  const t = kg(w);
+  const sub = it.note === 'добивка' ? 'добивка' : it.note?.startsWith('верхний') ? 'верхний подход, с запасом' : rest;
+  if (!big) {
+    return `<div class="mc sm"><div class="nm">${esc(it.name)}<span>${sub}</span></div><div class="bg"><div class="kg">${t}<i>кг</i></div><div class="side">на каждую сторону<b>${platesText(w)}</b></div></div><div class="bt"><div class="sr">${srs(it)}</div>${setDots(it.sets)}</div></div>`;
+  }
+  return `<div class="mc"><div class="nm">${esc(it.name)}<span>${sub}</span></div>
+    <div class="bg"><div class="kg" style="font-size:${fitNum(t, many ? 190 : 208, many ? 100 : 150)}px">${t}<i>кг</i></div><div class="side">${platesSvg(w, many ? 0.86 : 1)}на каждую сторону</div></div>
+    <div class="bt"><div class="sr">${srs(it)}</div>${setDots(it.sets)}</div></div>`;
 }
 
-function weekPage(p: BenchPlan, wk: BenchWeek): PageSpec {
+function accRow(it: BenchItem): string {
+  return `<div><div class="h"><b>${esc(it.name)}</b><span>${srs(it)}</span></div>${logCells(it.sets)}</div>`;
+}
+
+/** Одна тренировка — один экран. */
+function dayPage(p: BenchPlan, wk: BenchWeek, di: number, next: [string, string] | null): DocPage {
+  const d = wk.days[di]!;
+  const bars = d.items.filter(isBar);
+  const pre = d.items.filter(isPre);
+  const acc = d.items.filter((it) => !isBar(it) && !isPre(it));
+  const light = wk.kind === 'test';
+  const speed = bars.some((it) => it.note?.startsWith('отдых 1,5'));
+  const weakDay = p.input.tier !== 'low' && bars[0] && !bars[0].main && !speed && bars[0].name !== 'Жим лёжа';
+  const cue: [string, string] = !bars.length ? ['контроль', 'вниз спокойно, без рывков. Два последних повтора тяжёлые, но чистые.']
+    : speed ? ['скорость', 'вниз спокойно, вверх как можно быстрее. Отдых полторы минуты.']
+    : light ? ['без усталости', 'сегодня только размяться. Все силы остаются на проверку.']
+    : weakDay ? WEAK_CUE[p.input.weak]!
+    : CUES[((wk.n - 1) * wk.days.length + di) % CUES.length]!;
+  const rest = speed ? 'отдых 1,5 мин' : light ? 'легко' : 'отдых 3–4 мин';
+  const many = acc.length + (bars.length - 1) * 1.6 > 2.5;
+  const wu = bars[0] ? warmup(bars[0].kg!) : [];
+  return {
+    id: dayId(wk.n, di + 1), tone: 'light', sec: `неделя ${wk.n}, ${wk.phase}`, cls: many ? 'many' : '',
+    body: `<div class="dh"><h2>${cap(dayName(d))}</h2><div>неделя ${wk.n}<br>день ${di + 1}</div></div>
+      ${pre.map((it) => `<div class="pre"><b>Сначала:</b> ${esc(it.name.toLowerCase())}, ${it.sets}×${it.reps}, легко</div>`).join('')}
+      ${wu.length ? `<div class="wu"><div class="t">раз-<br>минка</div>${wu.map(([w, r]) => `<div><b>${kg(w)}</b><span>${w === 20 ? 'гриф, ' : ''}×${r}</span></div>`).join('')}</div>` : ''}
+      ${bars.map((it, i) => benchCard(it, i === 0, rest, many)).join('')}
+      ${!bars.length ? `<div class="ph lt" style="height:176px;margin-bottom:8px"><img src="${photo('dumbbells')}" style="object-position:50% 26%"></div>` : ''}
+      <div class="al">${bars.length ? 'после жима' : 'упражнения'}<span>запас 2 повтора, отдых 2 мин</span></div>
+      <div class="ac">${acc.map(accRow).join('')}</div>
+      <div class="cu"><b>${cue[0]}</b>${cue[1]}</div>
+      ${many ? '' : '<div class="wr"><div>как прошло</div></div>'}
+      <div class="nxt">${next ? `<a href="#${next[0]}">${next[1]}${ARROW}</a>` : ''}</div>`,
+  };
+}
+
+function weekPage(p: BenchPlan, wk: BenchWeek): DocPage {
+  const top = weekTop(p, wk);
+  const hot = wk.kind === 'peak' || wk.kind === 'test';
   const sub = {
-    load: 'Все подходы с запасом 1–2 повтора. Сделал всё чисто — неделя засчитана.',
-    deload: 'Разгрузка: веса и подходов меньше специально. Не добавляй — так приходит сила.',
-    peak: 'Самые тяжёлые веса цикла. Верхний подход идёт с запасом — добивку не пропускай.',
-    test: '',
+    load: 'Каждый подход с запасом 1–2 повтора. Сделал всё чисто, значит неделя засчитана.',
+    deload: 'Веса и подходов специально меньше. Ничего не добавляй: сила проявится после отдыха.',
+    peak: 'Самые тяжёлые веса цикла. Верхний подход с запасом, потом добивка.',
+    test: 'Лёгкая тренировка, день отдыха и проверка. Ради неё всё и было.',
   }[wk.kind];
-  const four = wk.days.length >= 4;
+  const heavy = wk.days.flatMap((d) => d.items).filter((it) => it.kg === top)[0];
   return {
-    sec: `неделя ${wk.n}`,
-    cls: four ? 'c4' : '',
-    body: `<div class="wn">${wk.n}</div><div class="wt"><span class="lab">неделя ${wk.n} из ${p.weeks.length} · ${esc(wk.phase)}</span><h2>${esc(wk.phase)}.</h2><p>${sub}</p></div>
-      ${wk.days.map((d) => `<div class="dd"><h4>${esc(d.title)}</h4><table class="dt">${d.items.map(itemRow).join('')}</table></div>`).join('')}`,
+    id: `w${wk.n}`, tone: hot ? 'orange' : 'dark', sec: `неделя ${wk.n} из ${p.weeks.length}`, cls: `pw${wk.kind === 'deload' ? ' g' : ''}`,
+    body: `<div class="wh"><h1${wk.n > 9 ? ' style="font-size:74px"' : ''}>Неделя ${wk.n}</h1><span class="tag">${esc(wk.phase)}</span></div><p>${sub}</p>
+      <div class="grow"></div>
+      ${barStage(kg(top), top, { h: 600 - wk.days.length * 54, max: 280, color: wk.kind === 'deload' ? '#6d6461' : CREAM })}
+      <div class="sd">${wk.kind === 'test' ? `твой ориентир на проверке: ${kg(top)} кг` : `самый тяжёлый подход: ${kg(top)} кг${heavy ? ` на ${heavy.reps} ${plural(Number(heavy.reps), 'повтор', 'повтора', 'повторов')}` : ''}`}<small>на каждую сторону ${platesText(top)}</small></div>
+      <div class="dl">${wk.days.map((d, i) => {
+        const b = d.items.find(isBar);
+        return `<a href="#${wk.kind === 'test' && i === 1 ? 'test' : dayId(wk.n, i + 1)}">${cap(dayName(d))}<b>${b ? `${kg(b.kg!)}<em>${b.sets}×${b.reps}</em>` : wk.kind === 'test' ? '3<em>попытки</em>' : ''}</b>${ARROW}</a>`;
+      }).join('')}</div>
+      <div class="pgs">${p.weeks.map((x) => `<i class="${x.n <= wk.n ? 'on' : ''}"></i>`).join('')}</div>`,
   };
 }
 
-function testPage(p: BenchPlan): PageSpec {
+function testPage(p: BenchPlan): DocPage {
   const e = p.e1rm;
-  const ladder: Array<[string, string, boolean]> = [
-    ['гриф', '×10', false], ['40 %', `${kg(r25(e * 0.4))}×5`, false], ['60 %', `${kg(r25(e * 0.6))}×3`, false],
-    ['75 %', `${kg(r25(e * 0.75))}×1`, false], ['85 %', `${kg(r25(e * 0.85))}×1`, false],
-    ...p.attempts.map((a, i) => [`${i + 1}-я`, kg(a.kg), true] as [string, string, boolean]),
-  ];
+  const lad: Array<[number, number]> = ([[20, 10], [r25(e * 0.4), 5], [r25(e * 0.6), 3], [r25(e * 0.75), 1], [r25(e * 0.85), 1]] as Array<[number, number]>).filter(([w], i, a) => i === 0 || w > a[i - 1]![0]);
   return {
-    sec: `неделя ${p.weeks.length} · проверка`,
-    body: `<span class="lab">неделя ${p.weeks.length} · день проверки</span><h2>разминка<br>и три попытки.</h2>
-      <div class="lad">${ladder.map(([a, b, o], i) => `<div class="${o ? 'o' : ''}" style="height:${50 + i * 17}px"><b>${a}</b><span>${b}</span></div>`).join('')}</div>
-      <table class="lk">${p.attempts.map((a, i) => `<tr class="${i === 2 ? 'o' : ''}"><td>${a.label}<br><span style="font-size:12px;font-weight:600;opacity:.75">${esc(a.note)}</span></td><td>${kg(a.kg)} кг</td></tr>`).join('')}</table>
-      ${note('Правила дня', 'Отдых 3–4 минуты в разминке, 5–6 между попытками. Вторая ушла тяжело — третью не делай: рекорд в следующем цикле. Страхующий берёт гриф только по команде.', true)}
-      <p class="cap">За день до проверки — отдых. Еда и сон как обычно, без экспериментов.</p>`,
+    id: 'test', sec: `неделя ${p.weeks.length}, проверка`,
+    body: `<h2>День <em>проверки</em></h2><span class="lab">разминка</span>
+      <div class="lad">${lad.map(([w, r], i) => `<div style="height:${52 + i * 9}px"><b>${kg(w)}</b><span>${i === 0 ? 'гриф, ' : ''}×${r}</span></div>`).join('')}</div>
+      <span class="lab">три попытки</span>
+      <div class="at">${p.attempts.map((a, i) => `<div class="${i === 2 ? 'o' : ''}"><div><span class="t">${esc(a.label)}</span><b>${kg(a.kg)}<i>кг</i></b><span>${esc(a.note)}</span></div>${i === 2 ? `<img src="${barImg(a.kg)}" style="width:200px;height:118px;object-fit:cover;margin:-4px -18px -4px 0">` : platesSvg(a.kg, 0.74)}</div>`).join('')}</div>
+      <div class="grow"></div>
+      ${note('Правила дня', 'В разминке отдыхай 3–4 минуты, между попытками 5–6. Вторая ушла тяжело: третью не делай. Страхующий берёт гриф только по команде.')}
+      <p class="cap" style="margin-top:12px">За день до проверки отдых. Еда и сон как обычно, без экспериментов.</p>`,
   };
 }
 
-function weakPage(p: BenchPlan): PageSpec {
+function weakPage(p: BenchPlan): DocPage {
   const r3 = p.e1rm / 1.1; // примерно максимум на 3
-  const rng = (a: number, b: number) => `${kg(r25(r3 * a))}–${kg(r25(r3 * b))} кг`;
+  const rng = (a: number, b: number) => `${kg(r25(r3 * a))}–${kg(r25(r3 * b))}`;
   const weak = p.input.weak;
   const cues: Record<string, Array<[string, string]>> = {
-    bottom: [['Пауза — по-настоящему', 'Гриф лёг на грудь и замер, мысленно раз-два. Только потом жми.'], ['Не расслабляйся на груди', 'Лопатки и ноги держат напряжение всю паузу.']],
-    middle: [['Стоп над грудью', 'Опускай как обычно и остановись в 3 см, не касаясь. Секунда — и вверх.'], ['Траектория та же', 'Гриф идёт к низу груди, как в обычном жиме.']],
-    top: [['Хват на ширине плеч', 'Не уже: узкий хват ломает кисти и локти.'], ['Локти ближе к телу', 'Жмёшь трицепсом, гриф касается чуть ниже, чем обычно.']],
-    unknown: [['Пауза — по-настоящему', 'Гриф лёг на грудь и замер, раз-два. Потом жми.'], ['Сделай тест на 5-й неделе', 'Три пары цифр ниже покажут, что у тебя слабое. После этого цикла поменяй вариацию под результат.']],
+    bottom: [['Пауза по-настоящему', 'Гриф лёг на грудь и замер, мысленно раз-два. Потом жми.'], ['Держи напряжение', 'Лопатки и ноги работают всю паузу, грудь не проваливается.']],
+    middle: [['Стоп над грудью', 'Опускай как обычно и остановись в 3 см, не касаясь. Секунда, и вверх.'], ['Траектория та же', 'Гриф идёт к низу груди, как в обычном жиме.']],
+    top: [['Хват на ширине плеч', 'Уже не надо: ломает кисти и локти.'], ['Локти ближе к телу', 'Жмёшь трицепсом, гриф касается чуть ниже, чем обычно.']],
+    unknown: [['Пауза по-настоящему', 'Гриф лёг на грудь и замер, раз-два. Потом жми.'], ['Проверь себя на 5-й неделе', 'Цифры ниже покажут, где слабо. В следующем цикле поменяешь вариацию.']],
   };
+  const row = (a: string, b: string, c: string) => `<div class="nr"><b>${a}</b><span>${b}</span><em>${c}</em></div>`;
   return {
-    sec: 'слабая точка',
-    body: `<span class="lab">слабая точка · ${WEAK_NAME[weak]}</span><h2>${esc(p.variation.split(':')[0]!.toLowerCase())}.</h2>
-      ${steps(cues[weak]!.map(([a, b]) => [a, b]))}
-      <span class="lab" style="margin-top:20px">проверь себя: максимум на 3 повтора</span>
-      <div class="ra"><b>Обычный жим</b><span>от этого числа считаем остальные</span><em>около ${kg(r25(r3))} кг</em></div>
-      <div class="ra"><b>Жим с паузой 2 с</b><span>меньше нормы — слабый старт с груди</span><em>норма ${rng(0.9, 0.95)}</em></div>
-      <div class="ra"><b>Жим узким хватом</b><span>меньше нормы — не хватает трицепса, встаёшь вверху</span><em>норма ${rng(0.85, 0.92)}</em></div>
-      <div class="ra"><b>Тяга штанги в наклоне</b><span>меньше нормы — спина не держит гриф</span><em>норма ${rng(0.8, 1)}</em></div>
-      <p class="src">Нормы — ориентиры из тренерской практики, а не из исследований. Сравнивай себя с собой через цикл.</p>`,
+    id: 'weak', tone: 'light', sec: 'слабая точка', toc: 'Слабая точка',
+    body: `<span class="lab" style="color:#c93c00">встаёшь ${WEAK_NAME[weak]}</span><h2 style="font-size:${p.variation.split(':')[0]!.length > 22 ? 40 : 52}px">${esc(p.variation.split(':')[0]!.replace(/\s*\(.*\)/, ''))}</h2>
+      ${steps(cues[weak]!)}
+      <h3 style="margin:26px 0 4px">Проверь себя</h3><p class="cap" style="margin-bottom:12px">Максимум на три повтора в каждом упражнении. Ниже нормы, значит слабое место там.</p>
+      ${row('Обычный жим', 'от него считаем остальные', `${kg(r25(r3))}`)}
+      ${row('Пауза 2 секунды', 'меньше: слабый старт с груди', rng(0.9, 0.95))}
+      ${row('Узкий хват', 'меньше: не хватает трицепса', rng(0.85, 0.92))}
+      ${row('Тяга штанги в наклоне', 'меньше: спина не держит гриф', rng(0.8, 1))}
+      <div class="grow"></div>
+      <p class="src">Нормы взяты из тренерской практики, исследований по ним нет. Сравнивай себя с собой через цикл.</p>`,
   };
 }
 
-function painPage(p: BenchPlan): PageSpec | null {
+function painPage(p: BenchPlan): DocPage | null {
   if (!p.painNotes.length) return null;
   return {
-    sec: 'если болит',
-    body: `<span class="lab">поправки · ${PAIN_NAME[p.input.pain]}</span><h2>программа<br>с поправкой.</h2>
-      <ul class="chk pn">${p.painNotes.map((t, k) => `<li><i>${k + 1}</i>${esc(t)}</li>`).join('')}</ul>
-      ${note('Когда остановиться', 'Боль резкая, во время подхода — останови подход сразу. Ноет больше двух недель, щелчок, отёк или слабость — к врачу или спортивному реабилитологу, программа подождёт.', true)}
-      <p class="cap">Я не врач. Эти поправки снижают нагрузку на больное место, но не лечат его.</p>`,
+    id: 'pain', tone: 'light', sec: 'если болит', toc: 'Если болит',
+    body: `<span class="lab" style="color:#c93c00">поправки в твоей программе</span><h2>Бережём ${PAIN_NAME[p.input.pain]}</h2>
+      ${steps(p.painNotes.map((t) => { const [a, ...b] = t.split(': '); return b.length ? [a!, cap(b.join(': '))] : [t]; }))}
+      <div class="grow"></div>
+      ${note('Когда остановиться', 'Боль резкая прямо в подходе: останови подход сразу. Ноет больше двух недель, есть щелчок, отёк или слабость: к врачу или спортивному реабилитологу. Программа подождёт.')}
+      <p class="cap" style="margin-top:12px">Я не врач. Поправки снижают нагрузку на больное место, но не лечат его.</p>`,
   };
 }
 
-/** Оглавление: разделы и сетка недель, всё — ссылки на страницы. wk0 — номер страницы первой недели после вставки оглавления. */
-function tocPage(pages: PageSpec[], wk0: number, weeks: BenchWeek[]): PageSpec {
-  const n = (i: number) => i + 2; // +1 за счёт счёта с единицы, +1 за само оглавление
-  const row = (t: string, pg: number) => `<a class="tr" href="#p${pg}"><b>${esc(t)}</b><span>${String(pg).padStart(2, '0')}</span></a>`;
-  const rows = pages.map((pg, i) => ({ pg, i })).filter(({ pg }) => pg.toc);
-  const before = rows.filter(({ i }) => i < wk0 - 1).map(({ pg, i }) => row(pg.toc!, n(i))).join('');
-  const after = rows.filter(({ i }) => i >= wk0 - 1).map(({ pg, i }) => row(pg.toc!, n(i))).join('');
-  const grid = weeks.map((wk, k) => `<a class="wk${wk.kind === 'test' || wk.kind === 'peak' ? ' o' : wk.kind === 'deload' ? ' g' : ''}" href="#p${wk0 + k + 1}"><b>${wk.n}</b><span>${wk.kind === 'test' ? 'проверка' : esc(wk.phase)}</span></a>`).join('');
+/** Вся программа на одном экране: недели × дни, каждая клетка ведёт на тренировку. */
+function tocPage(p: BenchPlan, links: Array<[string, string]>): DocPage {
+  const days = p.input.days;
+  const n = p.weeks.length;
+  // страница 876: заголовок, подпись, строка дней и ссылки внизу; остальное делим на недели
+  const rowH = Math.min(62, Math.floor((876 - 66 - 34 - 26 - 14 - Math.ceil(links.length / 2) * 37) / n) - 6);
+  const names = p.weeks[0]!.days.map(dayName);
+  const cells = p.weeks.map((wk) => {
+    const cls = wk.kind === 'test' || wk.kind === 'peak' ? ' o' : wk.kind === 'deload' ? ' g' : '';
+    const head = `<a class="w" href="#w${wk.n}"><b>${wk.n}</b><span>${esc(wk.phase)}</span></a>`;
+    if (wk.kind === 'test') return `${head}<a class="c" href="#${dayId(wk.n, 1)}"><b>${kg(wk.days[0]!.items[0]!.kg!)}</b><span>лёгкий</span></a><a class="c o" style="grid-column:span ${days - 1}" href="#test"><b>${kg(p.goal[0])}</b><span>проверка</span></a>`;
+    return head + wk.days.map((d, i) => {
+      const b = d.items.find(isBar);
+      return `<a class="c${cls}" href="#${dayId(wk.n, i + 1)}"><b>${b ? kg(b.kg!) : dayName(d)}</b><span>${b ? `${b.sets}×${b.reps}` : 'без штанги'}</span></a>`;
+    }).join('');
+  }).join('');
   return {
-    sec: 'оглавление',
-    body: `<span class="lab">нажми на строку — откроется страница</span><h2>оглавление.</h2>
-      <div class="toc">${before}</div>
-      <span class="lab" style="margin-top:14px">недели программы</span>
-      <div class="wks">${grid}</div>
-      <div class="toc">${after}</div>
-      <p class="cap">Вверху каждой страницы есть «↑ оглавление» — оно вернёт сюда.</p>`,
+    id: 'toc', sec: 'вся программа',
+    body: `<h2 style="margin-bottom:4px">Вся программа</h2><p class="cap" style="margin-bottom:12px">Нажми на клетку, откроется тренировка. Число: вес на штанге.</p>
+      <div class="gr${rowH < 40 ? ' tn' : rowH < 48 ? ' th' : ''}" style="grid-template-columns:${rowH < 40 ? 88 : 80}px repeat(${days},1fr);grid-auto-rows:${rowH}px;grid-template-rows:20px"><span></span>${names.map((t) => `<span class="hd">${esc(t)}</span>`).join('')}${cells}</div>
+      <div class="grow"></div>
+      <div class="ln">${links.map(([id, t]) => `<a href="#${id}">${esc(t)}${ARROW}</a>`).join('')}</div>`,
   };
 }
 
 export function planHtml(p: BenchPlan, name: string, preview = false): string {
   const inp = p.input;
-  const who = esc(name.trim().slice(0, 40) || 'тебя');
-  const weeksN = p.weeks.length;
-  const first = p.weeks[0]!.days[0]!.items[0]!;
-  const fk = first.kg ?? r25(p.e1rm * 0.75);
-  const pages: PageSpec[] = [];
+  const who = esc(name.trim().slice(0, 40));
+  const n = p.weeks.length;
+  const workouts = p.weeks.reduce((s, wk) => s + wk.days.length, 0);
+  const total = tonnage(p.weeks.flatMap((wk) => wk.days));
+  const pct = inp.percentile ?? benchPercentile(inp.bw, p.e1rm, inp.female);
+  const now = kg(Math.round(p.e1rm * 2) / 2);
+  const goal = kg(p.goal[0]);
+  const range = p.goal[1] > p.goal[0] ? `${goal}–${kg(p.goal[1])}` : goal;
+  const pages: DocPage[] = [];
 
-  // 1 · обложка
-  pages.push({ bare: true, pv: true, body: `<div class="cv">
-    <div class="cvh"><span>персональная программа<br><b>для: ${who}</b></span><span>${esc(p.kind)}, ${weeksN} недель<br>${inp.days} жимовых дня в неделю</span><span>Рома<br>жим 205 без химии</span></div>
-    <h1 class="c1">система</h1>
-    <div class="big" style="font-size:${kg(p.goal[1]).length <= 3 ? 230 : kg(p.goal[1]).length === 4 ? 180 : 150}px">${kg(p.goal[1])}<i>кг</i></div>
-    <p class="bigs">ориентир к ${weeksN}-й неделе: ${kg(p.goal[0])}–${kg(p.goal[1])} кг<br>сейчас около ${kg(p.e1rm)} на один раз</p>
-    <h1 class="c2">жима.</h1>
-    <div class="cvf"><p>Каждый вес в этом файле посчитан из твоих цифр: веса тела, жима, дней в неделю и слабой точки.</p><div class="cvb">@roma_baza_bot</div></div>
+  pages.push({ id: 'cover', bare: true, pv: true, body: `<div class="cov">
+    <div class="row"><b>РОСТ</b><span>Рома Марданян<br>жим 205 без химии</span></div>
+    <h1>Система<br><em>жима</em></h1><div class="for">${who ? `собрана для: <b>${who}</b>` : 'собрана под твои цифры'}</div>
+    <div class="grow"></div>
+    ${barStage(goal, p.goal[0], { h: 420, max: 330 })}
+    <div class="go">ориентир к ${n}-й неделе <b>${range} кг</b><br>сейчас около ${now} на раз</div>
+    <div class="fx"><div><b>${n}</b><span>${plural(n, 'неделя', 'недели', 'недель')}</span></div><div><b>${workouts}</b><span>${plural(workouts, 'тренировка', 'тренировки', 'тренировок')} с весами</span></div><div><b>${tons(total)} т</b><span>пройдёт через твою штангу</span></div></div>
   </div>` });
 
-  // 2 · твои данные
-  pages.push({ sec: 'твои данные', toc: 'Твои цифры', pv: true, body: `<span class="lab">что ты рассказал</span><h2>твои цифры.</h2>
-    <div class="nums">
-      <div><b>${kg(inp.bw)}<small> кг</small></b><span>вес тела</span></div>
-      <div><b>${kg(inp.weight)}<small>×${inp.reps}</small></b><span>жим сейчас</span></div>
-      <div class="b"><b>${kg(p.e1rm)}</b><span>максимум на раз, расчёт</span></div>
-      <div><b style="font-size:36px;padding-top:12px">${levelName(inp.bw, p.e1rm, inp.female)}</b><span>уровень по таблице StrengthLog</span></div>
-    </div>
-    ${levelBar(inp.bw, p.e1rm, inp.female)}
-    <p class="cap" style="margin:4px 0 12px">Слабая точка: ${WEAK_NAME[inp.weak]} · боль: ${PAIN_NAME[inp.pain]} · стаж: ${EXP_NAME[inp.exp]}${inp.weeks ? ` · дата через ${inp.weeks} нед.` : ''}</p>
-    <span class="lab">что это значит для программы</span>
-    ${steps(p.reasons.slice(0, 4).map((r) => { const [a, ...b] = r.split('. '); return [`${a!.replace(/\.$/, '')}.`, b.join('. ')]; }))}` });
+  pages.push({ id: 'you', sec: 'твои цифры', toc: 'Твои цифры', pv: true, body: `<h2>Твои цифры</h2>
+    <div class="jump">${now}${ARROW}<b>${goal}</b></div>
+    <p style="text-align:center;margin:2px 0 18px;opacity:.8">${kg(inp.weight)} кг${inp.reps > 1 ? ` на ${inp.reps}` : ' на раз'} при весе ${kg(inp.bw)} кг</p>
+    <div class="card" style="padding:16px 18px 10px;margin-bottom:8px"><p style="font-weight:800;margin-bottom:8px">Ты сильнее ${pct >= 95 ? '95' : pct}% ${inp.female ? 'девушек' : 'мужчин'} твоего веса, которые записывают тренировки. Уровень: ${levelName(inp.bw, p.e1rm, inp.female)}.</p>${levelBar(inp.bw, p.e1rm, inp.female)}</div>
+    <div style="margin:6px 0 14px">${chips([`слабо ${WEAK_NAME[inp.weak]}`.replace('слабо пока не ясно', 'слабая точка: узнаем'), `болит: ${PAIN_NAME[inp.pain]}`, `стаж ${EXP_NAME[inp.exp]}`])}</div>
+    ${steps(p.reasons.slice(0, 4).map((r) => { const m = /^(.+?[.:])\s+(.+)$/.exec(r); return m ? [m[1]!.replace(/:$/, '.'), cap(m[2]!)] : [r]; }))}` });
 
-  // 3 · как пользоваться
-  pages.push({ sec: 'как пользоваться', toc: 'Как пользоваться', body: `${img('r1', 300, `margin:0 -${M}px 18px`)}<span class="lab">как пользоваться</span><h2>пять правил.</h2>
+  const first = p.weeks[0]!.days[0]!.items.find(isBar);
+  pages.push({ id: 'rules', sec: 'как пользоваться', toc: 'Пять правил', body: `<div class="ph top" style="height:372px;top:-58px"><img src="${photo('press200')}" style="object-position:50% 60%"></div><div style="height:250px;flex:none"></div><h2 style="position:relative">Пять правил</h2>
     ${steps([
-      ['Веса — уже твои', 'Округлены вниз до 2,5 кг. Не прибавляй сверх плана, даже если идёт легко.'],
-      ['Запас 1–2 повтора', 'В каждом подходе мог бы сделать ещё один-два. Отказ не нужен.'],
-      ['Не идёт — оставь вес', 'Не сделал все повторы — повтори эту неделю, а не следующую.'],
-      ['Пропустил неделю', 'Вернись на неделю назад и иди дальше по плану.'],
-      ['Отдых', `Жим — 3–4 минуты, подсобка — 1,5–2. Разминка перед первым подходом: гриф×10, ${kg(r25(fk * 0.5))}×5, ${kg(r25(fk * 0.75))}×3.`],
-    ])}` });
+      ['Веса уже твои', 'Посчитаны из твоего жима и округлены вниз до 2,5 кг. Сверху не прибавляй, даже если идёт легко.'],
+      ['Запас 1–2 повтора', 'В каждом подходе мог бы сделать ещё один-два. В клетки пиши вес и повторы, например 30 × 10.'],
+      ['Тяжело? Оставь вес', 'Не сделал все повторы, значит повтори эту неделю и только потом иди дальше.'],
+      ['Пропустил неделю', 'Вернись на неделю назад и продолжай по плану.'],
+      ['Отдыхай честно', `Жим 3–4 минуты, остальное 2. Перед первым рабочим подходом${first ? ` ${kg(first.kg!)} кг` : ''} всегда разминка: она расписана на каждой тренировке.`],
+    ])}<div class="grow"></div><p class="cap">На фото мои чистые 200. Начинал с 60.</p>` });
 
-  // 4 · обзор
-  pages.push({ sec: 'обзор', toc: 'Обзор цикла', body: `<span class="lab">${esc(p.kind)} программа · ${weeksN} недель</span><h2>${esc(p.title.toLowerCase())}.</h2>${overview(p.weeks)}
-    <p class="cap">Синее — пик и проверка, серое — разгрузка. Тяжесть растёт не каждую неделю, и это нормально: разгрузка нужна, чтобы сила проявилась.</p>
-    ${note('Главное правило цикла', 'Не меняй программу на середине. Даже если кажется, что легко. Выводы — после проверки.', true)}` });
+  pages.push({ id: 'map', sec: 'обзор цикла', toc: 'Обзор цикла', body: `<h2>${{ low: 'Каждую неделю <em>чуть тяжелее</em>', mid: 'Две волны <em>и пик</em>', high: 'Объём, сила, <em>пик</em>' }[inp.tier]}</h2>
+    <p style="margin-bottom:14px;opacity:.85">Самый тяжёлый вес каждой недели, кг. Нажми на столбик, откроется неделя.</p>${overview(p)}
+    <div style="margin:14px 0 0">${chips(['<i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:rgba(255,247,235,.42);margin-right:7px"></i>набираешь', '<i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:rgba(255,247,235,.2);margin-right:7px"></i>разгрузка', `<i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${OR};margin-right:7px"></i>пик и проверка`])}</div>
+    <div class="grow"></div>
+    ${note('Главное правило цикла', 'Дойди до конца, не меняя программу. Даже если кажется, что легко. Выводы сделаем после проверки. На разгрузке вес падает специально: после неё ты сильнее.')}` });
 
-  // недели
-  const wk0 = pages.length;
-  for (const wk of p.weeks) pages.push(wk.kind === 'test' ? testPage(p) : weekPage(p, wk));
-  pages[wk0]!.pv = true;
+  // порядок тренировок, чтобы на каждой была ссылка на следующую
+  const order = p.weeks.flatMap((wk) => wk.days.map((d, i) => ({ wk, d, i })));
+  for (const wk of p.weeks) {
+    pages.push(weekPage(p, wk));
+    wk.days.forEach((d, i) => {
+      if (wk.kind === 'test' && i === 1) { pages.push(testPage(p)); return; }
+      const k = order.findIndex((o) => o.wk === wk && o.i === i);
+      const nx = order[k + 1];
+      const link: [string, string] | null = !nx ? null
+        : nx.wk.kind === 'test' && nx.i === 1 ? ['test', 'проверка']
+        : nx.wk !== wk ? [`w${nx.wk.n}`, `неделя ${nx.wk.n}`]
+        : [dayId(wk.n, i + 2), `день ${i + 2}, ${dayName(nx.d)}`];
+      pages.push({ ...dayPage(p, wk, i, link), pv: wk.n === 1 });
+    });
+  }
 
-  // слабая точка, техника, боль
-  pages.push({ ...weakPage(p), toc: 'Слабая точка' });
-  pages.push({ sec: 'техника', toc: 'Техника', body: `<span class="lab">техника · вид сбоку</span><h2>как должно быть.</h2>${SIDE}<span class="lab">вид спереди, гриф на груди</span>${GRIP}` });
-  pages.push({ sec: 'техника', body: `<span class="lab">сетап · перед каждым подходом</span><h2>шесть шагов.</h2>
-    <ol class="six">${[['Глаза под грифом', 'лёг так, чтобы гриф был над глазами'], ['Хват', 'мизинцы и указательные — на одних и тех же отметках'], ['Лопатки', 'свёл и опустил, будто убираешь в задние карманы'], ['Стопы', 'позади коленей, вся стопа давит в пол'], ['Дуга', 'грудь вверх к грифу, таз касается скамьи'], ['Вдох и снятие', 'вдох в живот, снял на прямые руки, пауза секунда']].map(([t, d], k) => `<li><i>${k + 1}</i><div><b>${t}</b><span>${d}</span></div></li>`).join('')}</ol>
-    ${img('grip', 220, 'margin-top:16px')}` });
+  pages.push(weakPage(p));
+  const pts: Array<[number, number]> = [[193, 224], [116, 134], [190, 286], [336, 518], [285, 334], [148, 200]];
+  pages.push({ id: 'tech', sec: 'техника', toc: 'Техника жима', body: `<div class="ph top" style="height:615px;top:-58px"><img src="${photo('technique')}">${pts.map(([x, y], i) => `<i class="pt" style="font-style:normal;left:${x}px;top:${y}px">${i + 1}</i>`).join('')}</div><div style="height:520px;flex:none"></div>
+    <h2 style="position:relative;margin-bottom:12px">Шесть точек</h2>
+    <div class="six">${[['Глаза под грифом', 'лёг так, чтобы гриф был прямо над глазами'], ['Хват', 'мизинцы на одних и тех же отметках'], ['Лопатки', 'свёл и опустил, будто в задние карманы'], ['Стопы', 'вся стопа давит в пол весь подход'], ['Дуга', 'грудь к грифу, таз касается скамьи'], ['Предплечье', 'вертикально: кисть ровно над локтем']].map(([t, d], i) => `<div><i>${i + 1}</i><b>${t}</b><span>${d}</span></div>`).join('')}</div>` });
+  pages.push({ id: 'grip', tone: 'light', sec: 'техника', body: `<h2>Какой <span style="color:#e04d08">хват</span> твой</h2>
+    <p style="margin-bottom:16px">Посмотри спереди, когда гриф лежит на груди. Предплечья должны стоять вертикально.</p>
+    <div class="card" style="padding:18px 16px 14px;margin-bottom:20px">${GRIP}</div>
+    <h3 style="margin-bottom:8px">Один повтор</h3>
+    ${steps([['Снял и замер', 'Вдох в живот, снял на прямые руки, секунда тишины.'], ['Вниз под контролем', 'Гриф идёт к низу груди. Локти под грифом.'], ['Коснулся', 'Мягко, без отбива. Лопатки прижаты.'], ['Вверх и чуть назад', 'Ноги давят в пол, гриф возвращается над плечи.']])}
+    <div class="grow"></div>${note('Сними себя сбоку', 'Телефон на уровне скамьи, один рабочий подход в неделю. Сверь с шестью точками: так ошибки видно сразу.')}` });
   const pain = painPage(p);
-  if (pain) pages.push({ ...pain, toc: 'Если болит' });
+  if (pain) pages.push(pain);
+  pages.push(foodPage(inp.bw), signalsPage());
 
-  // восстановление
-  const pr = [Math.round(inp.bw * 1.6), Math.round(inp.bw * 2.2)];
-  pages.push({ sec: 'восстановление', toc: 'Еда и сон', body: `${img('food', 200, 'margin-bottom:16px')}<span class="lab">еда и сон под твой вес</span><h2>топливо.</h2>
-    <div class="pr">
-      <div><span>белок в день</span><b>${pr[0]}–${pr[1]} г</b></div>
-      <div><span>калории</span><b style="font-size:20px">+200–300 ккал, если вес стоит</b></div>
-      <div><span>креатин</span><b>3–5 г</b></div>
-      <div><span>сон</span><b>7–9 ч</b></div>
-    </div>
-    <p class="cap">Худеешь — рекорды отложи: на дефиците жим держат, а не растят. Креатин моногидрат каждый день; есть болезни почек или другие хронические — сначала врач.</p>` });
-  pages.push({ sec: 'восстановление', toc: 'Сигналы разгрузки', body: `<span class="lab">когда отдыхать не по плану</span><h2>сигналы<br>разгрузки.</h2>
-    <ul class="chk">${['Три ночи подряд меньше 6 часов сна', 'Разминочный вес кажется тяжёлым', 'Вес на тройках упал две тренировки подряд', 'Ноют локти или плечо больше недели', 'Не хочется в зал третью тренировку подряд'].map((t, k) => `<li><i>${k + 1}</i>${t}</li>`).join('')}</ul>
-    ${note('Два пункта и больше', 'Сделай неделю как разгрузочную из программы, потом продолжай с того места, где остановился.', true)}` });
 
-  // журнал
-  pages.push({ sec: 'журнал', toc: 'Журнал до и после', body: `<span class="lab">журнал цикла</span><h2>до и после.</h2>
-    <table class="log"><tr><th></th><th>до</th><th>после</th></tr>
-      <tr><td>Жим, максимум</td><td>${kg(p.e1rm)}</td><td></td></tr>
-      <tr><td>Жим, ${inp.reps > 1 ? `на ${inp.reps}` : 'на 1'}</td><td>${kg(inp.weight)}</td><td></td></tr>
+  pages.push({ id: 'log', tone: 'light', sec: 'до и после', toc: 'До и после', body: `<h2>До <span style="color:#e04d08">и после</span></h2><p style="margin-bottom:16px">Заполни справа в день проверки.</p>
+    <table class="lg"><tr><th></th><th>до</th><th>после</th></tr>
+      <tr><td>Жим на раз</td><td>${now}</td><td></td></tr>
+      <tr><td>${inp.reps > 1 ? `Жим на ${inp.reps}` : 'Рабочий жим'}</td><td>${kg(inp.weight)}</td><td></td></tr>
       <tr><td>Вес тела</td><td>${kg(inp.bw)}</td><td></td></tr>
-      <tr><td>Пауза 2 с, на 3</td><td></td><td></td></tr>
-      <tr><td>Узкий хват, на 3</td><td></td><td></td></tr>
-      <tr><td>Слабая точка</td><td style="font-size:13px">${WEAK_NAME[inp.weak]}</td><td></td></tr>
+      <tr><td>Пауза 2 с, на три</td><td></td><td></td></tr>
+      <tr><td>Узкий хват, на три</td><td></td><td></td></tr>
+      <tr><td>Встаю</td><td style="font-family:I;font-size:15px">${WEAK_NAME[inp.weak]}</td><td></td></tr>
     </table>
-    <p class="cap">Пиши каждый подход: вес × повторы и запас. Проще всего в Setly — приложение само подскажет, когда прибавлять.</p>` });
+    <div class="wr"><div>что получилось</div><div></div><div>что поменять в следующем цикле</div><div></div></div>
+    <div class="grow"></div><p class="cap">Веса удобно вести в Setly: приложение само подскажет, когда прибавлять.</p>` });
 
-  // дальше
-  pages.push({ sec: 'дальше', toc: 'Что дальше', body: `${img('r2', 340, `margin:0 -${M}px 20px`)}<span class="lab">после проверки</span><h2>что дальше.</h2>
-    <div class="nx">
-      <div><b>Новый максимум — в бот</b><span>Напиши @roma_baza_bot новый вес и жим — посчитаю следующий цикл.</span></div>
-      <div><b>Личное ведение</b><span>Хочешь, чтобы я вёл тебя сам: программа под тебя, разбор техники по видео. Напиши боту «ведение».</span></div>
-    </div>
-    <p class="sign">Сила — это терпение, которое записали в журнал. <b>Рома</b></p>` });
 
-  // оглавление второй страницей: каждая строка — ссылка (Chromium делает из #якорей переходы внутри PDF)
-  pages.splice(1, 0, tocPage(pages, wk0 + 1, p.weeks));
+  pages.push(nextPage({ title: 'Новый максимум пиши в бот', text: '@roma_baza_bot, новый вес и жим. Посчитаю следующий цикл.', bye: 'До встречи на проверке. Рома' }));
 
-  const total = pages.length;
-  const html = pages.map((pg, i) => {
-    const cls = ['pg', pg.blue && 'blue', pg.cls].filter(Boolean).join(' ');
-    const num = `${String(i + 1).padStart(2, '0')}/${total}`;
-    const head = pg.bare ? '' : `<header><span>система жима.</span><span>${esc(pg.sec ?? '')}</span>${i === 1 ? `<span>${num}</span>` : `<a class="up" href="#toc">↑ оглавление · ${num}</a>`}</header>`;
-    return `<section class="${cls}" id="${i === 1 ? 'toc' : `p${i + 1}`}">${head}<div class="${pg.bare ? 'full' : 'in'}">${pg.body}</div></section>`;
-  }).filter((_, i) => !preview || pages[i]!.pv).join('');
-  return `<!doctype html><html lang="ru"><head><meta charset="utf-8"><style>${css()}</style></head><body>${html}</body></html>`;
+  pages.splice(1, 0, tocPage(p, pages.filter((x) => x.toc).map((x) => [x.id!, x.toc!])));
+  return docHtml({ title: 'система жима', pages, css: PLAN_CSS, preview });
 }
 
 /* ------------------------------ печать ------------------------------ */
 
-const RENDER_TIMEOUT_MS = 10_000;
-
-function chromiumPath(): string | undefined {
-  const path = process.env.CHROMIUM_PATH?.trim();
-  if (path) {
-    try {
-      accessSync(path, constants.X_OK);
-    } catch (cause) {
-      throw new Error(`CHROMIUM_PATH не указывает на исполняемый Chromium: ${path}`, { cause });
-    }
-  }
-  return path || undefined;
-}
-
-let queue: Promise<unknown> = Promise.resolve();
-
-type Page = import('playwright-core').Page;
-/** Последовательный рендер ограничивает расход памяти на VPS. */
-function withPage<T>(w: number, h: number, scale: number, fn: (page: Page) => Promise<T>): Promise<T> {
-  const job = queue.then(async () => {
-    const { chromium } = await import('playwright-core');
-    const browser = await chromium.launch({
-      executablePath: chromiumPath(),
-      timeout: RENDER_TIMEOUT_MS,
-      args: ['--disable-dev-shm-usage', '--disable-gpu', '--renderer-process-limit=1'],
-    });
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: scale });
-      page.setDefaultTimeout(RENDER_TIMEOUT_MS);
-      return await Promise.race([
-        fn(page),
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new Error('Chromium: превышено время рендера')), RENDER_TIMEOUT_MS);
-        }),
-      ]);
-    } finally {
-      clearTimeout(timer);
-      await browser.close().catch(() => undefined);
-    }
-  });
-  queue = job.catch(() => undefined);
-  return job;
-}
-
-async function load(page: Page, html: string) {
-  await page.setContent(html, { waitUntil: 'load' });
-  await page.evaluate(() => (document as unknown as { fonts: { ready: Promise<unknown> } }).fonts.ready.then(() => undefined));
-}
-
 export function renderPlanPdf(p: BenchPlan, name: string): Promise<Buffer> {
-  return withPage(W, H, 1, async (page) => {
-    await load(page, planHtml(p, name));
-    return page.pdf({ width: `${W}px`, height: `${H}px`, printBackground: true });
-  });
+  return renderDocPdf(planHtml(p, name));
 }
 
-/**
- * Превью его программы до оплаты (Рома 12.11.2026: «чтобы больше раскрывалось, что будет в файле»):
- * обложка, «твои цифры» и первая неделя — картинками из того же HTML, что и PDF.
- */
-export function renderPlanPreviews(p: BenchPlan, name: string): Promise<Buffer[]> {
-  return withPage(W, H, 2, async (page) => {
-    await load(page, planHtml(p, name, true));
-    const pages = page.locator('section.pg');
-    const out: Buffer[] = [];
-    for (const i of [0, 1, 2]) out.push(await pages.nth(i).screenshot({ type: 'jpeg', quality: 85 }));
-    return out;
-  });
-}
+/** До оплаты: обложка, «твои цифры» и вся первая неделя картинками, из того же HTML, что и PDF. */
+export const renderPlanPreviews = (p: BenchPlan, name: string): Promise<Buffer[]> => renderPreviews(planHtml(p, name, true));
 
 /* ------------------------------ карточка уровня ------------------------------ */
 
 export interface LevelCard { bw: number; weight: number; reps: number; max: number; pct: number; reaction: string; level: string; female?: boolean }
 
-/** Карточка результата 1080×1350: её хочется переслать другу — ролики живут отправками. */
+/** Карточка результата 1080×1350: её хочется переслать другу, ролики живут отправками. */
 export function levelCardHtml(c: LevelCard): string {
   const st = benchStandards(c.bw, c.female);
   const lo = Math.min(st[0]! * 0.8, c.max * 0.9);
   const hi = Math.max(st[4]! * 1.05, c.max * 1.05);
-  const x = (v: number) => 20 + ((v - lo) / (hi - lo)) * 940;
-  const names = ['5%', '25%', '50%', '75%', '95%'];
-  const mx = Math.min(Math.max(x(c.max), 20), 960);
+  const x = (v: number) => 6 + ((v - lo) / (hi - lo)) * 940;
+  const names = ['новичок', 'начин.', 'средний', 'сильный', 'элита'];
+  const mx = Math.min(Math.max(x(c.max), 20), 940);
   // эмодзи в карточке нет: «ты крутой 🫡 сильнее 95% зала» → «ты крутой, сильнее 95% зала»
   const react = esc(c.reaction.replace(/\s*[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]+\s*/gu, ', ').replace(/(,\s*)+$/, '').replace(/\s+/g, ' ').trim());
-  return `<!doctype html><html><head><meta charset="utf-8"><style>${fonts()}
-*{box-sizing:border-box;margin:0;padding:0}body{width:1080px;height:1350px;background:${P};color:${INK};font-family:T;font-feature-settings:'tnum' 1;padding:64px 64px 60px;position:relative;overflow:hidden}
-.h{display:grid;grid-template-columns:1fr 1fr auto;border-top:6px solid ${INK};padding-top:14px;font-weight:700;font-size:24px}
-.lab{font-weight:700;font-size:30px;margin-top:70px}
-.pc{font-weight:900;font-size:430px;letter-spacing:-.08em;line-height:.8;color:${B};margin:24px 0 0 -18px;white-space:nowrap}.pc i{font-style:normal;font-size:200px;letter-spacing:-.04em}
-.sub{font-weight:900;font-size:78px;letter-spacing:-.05em;line-height:.95;margin-top:26px}
-.re{font-weight:700;font-size:36px;margin-top:22px;border-left:10px solid ${B};padding-left:20px;line-height:1.2}
-svg{display:block;width:952px;margin:60px 0 0}
-.f{position:absolute;left:64px;right:64px;bottom:60px;display:grid;grid-template-columns:1fr auto;align-items:end;border-top:6px solid ${INK};padding-top:20px}
-.f b{font-weight:900;font-size:44px;letter-spacing:-.03em;display:block}.f span{font-weight:600;font-size:26px;display:block;margin-top:6px;opacity:.7}
-.cta{background:${INK};color:${P};font-weight:800;font-size:28px;padding:20px 26px;text-align:center;line-height:1.25}
+  return `<!doctype html><html><head><meta charset="utf-8"><style>${docCss()}
+body{width:1080px;height:1350px;background:radial-gradient(ellipse 760px 600px at 50% 46%,rgba(255,104,35,.28),rgba(255,104,35,0) 72%),#080607;padding:58px 64px;position:relative;overflow:hidden}
+.h{display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:29px;gap:40px}.h b{font-family:O;font-size:50px;line-height:1;color:${OR}}.h span{opacity:.75;text-align:right}
+.lb{font-family:O;font-weight:700;font-size:72px;line-height:1;text-transform:uppercase;text-align:center;margin-top:22px}
+.pc{position:absolute;left:0;right:0;top:86px;text-align:center;font-family:O;font-weight:700;font-size:470px;line-height:1.482;letter-spacing:-.01em;color:${CREAM};white-space:nowrap}.pc i{font-style:normal;font-size:210px;color:${OR};margin-left:14px;vertical-align:.86em}
+.br{position:absolute;left:0;top:350px;width:1080px;height:880px}
+.su{position:absolute;left:0;right:0;top:1092px;text-align:center;font-weight:800;font-size:32px;line-height:1.2}
+svg.lv{position:absolute;left:64px;top:1130px;width:952px}
+.f{position:absolute;left:64px;right:64px;bottom:28px;display:flex;justify-content:space-between;align-items:center}.f b{font-family:O;font-weight:700;font-size:40px;line-height:1.1;display:block}.f span{font-weight:600;font-size:24px;opacity:.7}
+.cta{background:${OR};color:${INK};font-weight:800;font-size:26px;padding:10px 26px 12px;border-radius:20px;line-height:1.2;text-align:center}
 </style></head><body>
-<div class="h"><span>сколько ты жмёшь</span><span>по таблице StrengthLog</span><span>жим лёжа</span></div>
-<div class="lab">ты сильнее</div>
+<div class="h"><b>РОСТ</b><span>${react}</span></div>
+<div class="lb">ты сильнее</div>
 <div class="pc">${c.pct >= 95 ? '95' : c.pct}<i>%</i></div>
-<div class="sub">${c.female ? 'девушек, которые записывают тренировки' : 'тех, кто записывает тренировки'}${c.pct >= 95 ? '. элита.' : ''}</div>
-<div class="re">${react}</div>
-<svg viewBox="0 0 980 180">
-  <rect x="20" y="80" width="940" height="22" fill="${G}"/><rect x="20" y="80" width="${mx - 20}" height="22" fill="${B}"/>
-  ${st.map((v, i) => `<rect x="${x(v) - 2}" y="64" width="4" height="54" fill="${INK}"/><text x="${x(v)}" y="150" font-family="T" font-size="24" font-weight="800" text-anchor="middle">${names[i]}</text><text x="${x(v)}" y="176" font-family="T" font-size="20" font-weight="600" text-anchor="middle" opacity=".55">${v} кг</text>`).join('')}
-  <circle cx="${mx}" cy="91" r="20" fill="${B}" stroke="${P}" stroke-width="6"/>
-  <text x="${Math.min(Math.max(mx, 70), 910)}" y="40" font-family="T" font-size="30" font-weight="900" text-anchor="middle" fill="${B}">ты</text>
-</svg>
-<div class="f"><div><b>жим ${kg(c.weight)}${c.reps > 1 ? ` × ${c.reps}` : ''} · вес ${kg(c.bw)}</b><span>${c.reps > 1 ? `≈ ${kg(Math.round(c.max * 2) / 2)} кг на раз · ` : ''}уровень «${esc(c.level)}»</span></div><div class="cta">узнай свой<br>@roma_baza_bot</div></div>
+<img class="br" src="${barImg(c.max)}">
+<div class="su">${c.female ? 'девушек' : 'мужчин'} твоего веса, которые записывают тренировки</div>
+<svg class="lv" viewBox="0 0 952 96"><rect x="6" y="34" width="940" height="20" rx="10" fill="#fff7eb" fill-opacity=".15"/><rect x="6" y="34" width="${(mx - 6).toFixed(1)}" height="20" rx="10" fill="${OR}"/>
+  ${st.map((v, i) => `<rect x="${(x(v) - 2).toFixed(1)}" y="34" width="4" height="20" fill="#080607"/><text x="${x(v).toFixed(1)}" y="88" font-family="I" font-size="23" font-weight="700" text-anchor="middle" fill="${CREAM}" fill-opacity=".85">${names[i]}</text>`).join('')}
+  <circle cx="${mx.toFixed(1)}" cy="44" r="19" fill="${CREAM}" stroke="${OR}" stroke-width="9"/></svg>
+<div class="f"><div><b>${kg(c.weight)} кг${c.reps > 1 ? ` × ${c.reps}` : ''} при весе ${kg(c.bw)}</b><span>${c.reps > 1 ? `около ${kg(Math.round(c.max * 2) / 2)} кг на раз, ` : ''}уровень «${esc(c.level)}»</span></div><div class="cta">узнай свой<br>@roma_baza_bot</div></div>
 </body></html>`;
 }
 
