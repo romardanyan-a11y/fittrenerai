@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { isRostSite } from './rost-site.js';
 
 /**
  * Сам сайт (сборка apps/web/dist) с этого же сервера — для Render, пока нет своего сервера в
@@ -118,6 +119,7 @@ const WEB_ON = !!DIR && fs.existsSync(path.join(path.resolve(DIR), 'index.html')
 export function rewriteRequestUrl(url: string, method: string | undefined, accept: string | undefined): string {
   if (url === '/api' || url.startsWith('/api?')) return `/${url.slice(4)}`;
   if (url.startsWith('/api/')) return url.slice(4);
+  if (isRostSite(url)) return url;
   if (WEB_ON && (method === 'GET' || method === 'HEAD') && /\btext\/html\b/.test(accept ?? '')) return WEB_PREFIX + url;
   return url;
 }

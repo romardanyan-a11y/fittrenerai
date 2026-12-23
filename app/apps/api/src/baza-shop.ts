@@ -3,11 +3,11 @@ import { buildBenchPlan, cycleGain, planLength, planSummary, type BenchPlanInput
 import { botUsername, TG_API, TG_TIMEOUT_MS } from './telegram-bot.js';
 import { benchPercentile, benchTier, benchVerdict, levelName, levelReaction, oneRepMax, parseBench, type BenchInput } from './baza-level.js';
 import { planHtml, renderLevelCard, renderPlanPdf, renderPlanPreviews } from './baza-plan-pdf.js';
-import { programFacts, programKeyFor, renderProgramPdf, renderProgramPreviews, type RostProgramInput } from './baza-program-pdf.js';
+import { FOCUS, programFacts, programKeyFor, renderProgramPdf, renderProgramPreviews, type RostProgramInput } from './baza-program-pdf.js';
 import { BOOK_INSIDE, sendBookWithPlan } from './baza-book.js';
 import { renderOfferCard } from './baza-offer-card.js';
 import { plural } from './rost-doc.js';
-import { parseLevelData, parseWidgetData, type WidgetAnswers } from './baza-widget.js';
+import { parseLevelData, parseWidgetData, type SiteAnswers, type WidgetAnswers } from './baza-widget.js';
 import { bazaBookFile, bazaCall as call, bazaOwner, bazaSay as say, bazaSendFree, bazaTellRoma as tellRoma, bazaToken, restTime } from './baza-bot.js';
 
 /**
@@ -53,7 +53,7 @@ const PRODUCT: Record<PlanGoal, string> = { bench: '«Система жима»'
 /** Лид хранит цель словами старой анкеты: muscle | bench | fat. */
 const leadGoal = (g: PlanGoal) => (g === 'mass' ? 'muscle' : g);
 
-async function prices(): Promise<Record<BenchTier, number>> {
+export async function prices(): Promise<Record<BenchTier, number>> {
   const s = await prisma.bazaSetting.findUnique({ where: { key: 'plan_prices' } }).catch(() => null);
   const n = (s?.value ?? '').split(/\s+/).map(Number);
   return n.length === 3 && n.every((x) => x >= 100 && x <= 100000) ? { low: n[0]!, mid: n[1]!, high: n[2]! } : PLAN_PRICE;
@@ -215,6 +215,8 @@ function programInputOf(o: PlanRow): RostProgramInput | null {
   return {
     name: o.firstName ?? '', goal, key: programKeyFor(exp, o.days), bw: o.bw, female: o.female, fresh: exp === 'lt1',
     max: o.weight ? oneRepMax(o.weight, o.reps ?? 1) : null,
+    // у планов на мышцы в weak лежит упор: что подтянуть первым
+    focus: goal === 'mass' && o.weak && FOCUS[o.weak] ? o.weak : null,
   };
 }
 
@@ -301,6 +303,7 @@ function programDoc(o: PlanRow): PlanDoc | null {
     inside: [
       'каждая тренировка на своём экране: подходы, повторы и отдых расписаны',
       `нагрузка растёт по неделям: от ${f.setsFrom} до ${f.setsTo} подходов`,
+      ...(inp.focus ? [`упор: ${FOCUS[inp.focus]!.name}, этим мышцам подходов больше`] : []),
       `белок под твой вес: ${f.protein} г в день, и сколько калорий ${fat ? 'убрать' : 'добавить'}`,
       'чем заменить упражнение, если тренажёр занят',
       'когда добавлять вес и что делать, если встал',
@@ -593,6 +596,27 @@ export async function submitPlanAnswers(
   }
   const done = await finish(chatId, updated);
   return { sabbath: false, tier: done?.tier, price: done?.price, weeks: done?.weeks };
+}
+
+/**
+ * Пришёл со страницы setlyfit.ru/rost: все ответы уже в ссылке, поэтому сразу первая неделя и предложение, без вопросов.
+ * Ссылку на оплату от прошлых ответов снимаем: план мог поменяться целиком.
+ */
+export async function planFromSite(chatId: number, from: { id: number; first_name?: string }, a: SiteAnswers): Promise<void> {
+  const draft = await draftFor(String(from.id), from.first_name ?? null);
+  if (draft.tributePaidAt) { await say(chatId, TRIBUTE_CONFIRMATION); return; }
+  const o = await prisma.bazaPlan.update({ where: { id: draft.id }, data: {
+    goal: a.goal, female: a.female, bw: a.bw, weight: a.weight, reps: a.reps, days: a.days, exp: a.exp, weak: a.weak,
+    ...(a.goal === 'bench' ? { pain: 'none', weeks: 0 } : {}),
+    status: 'draft', paymentId: null, payUrl: null, checkoutOpenedAt: null, remindedAt: null, step: sabbath() ? 'later' : 'done',
+  } });
+  await prisma.bazaLead.updateMany({ where: { tgId: o.tgId }, data: {
+    goal: leadGoal(a.goal),
+    ...(a.weight ? { benchInput: `${a.bw}:${a.weight}:${a.reps}${a.female ? ':f' : ''}`, benchTier: benchTier({ bw: a.bw, weight: a.weight, reps: a.reps ?? 1, female: a.female }) } : {}),
+  } });
+  if (sabbath()) { await say(chatId, SABBATH_TEXT); return; }
+  await say(chatId, `привет${from.first_name ? `, ${from.first_name}` : ''}, это Рома 🤝 твои ответы с сайта у меня, спрашивать заново не буду`);
+  await finish(chatId, o);
 }
 
 /** Анкета кнопками: ответ на вопрос. */

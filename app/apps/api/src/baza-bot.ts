@@ -4,10 +4,10 @@ import { prisma } from '@fit/db';
 import { TG_API, TG_TIMEOUT_MS, tgCall, botUsername } from './telegram-bot.js';
 import { adminIds } from './analytics.js';
 import { benchTier, parseBench } from './baza-level.js';
-import { BENCH_MINI_APP_HTML, PLAN_MINI_APP_HTML, parseLevelData, parseWidgetData } from './baza-widget.js';
+import { BENCH_MINI_APP_HTML, PLAN_MINI_APP_HTML, parseLevelData, parseSiteStart, parseWidgetData } from './baza-widget.js';
 import { validateInitData } from './init-data.js';
 import { ownsBook, sendBookFile, sendBookPreviews } from './baza-book.js';
-import { GOAL_BUTTONS, STOP_REASONS, STOP_ROW, askGoal, consumePendingFemale, onPlanCallback, onPlanOwner, onPlanText, onWidgetQuery, planStats, planTributeStatus, runPlanJobs, sendLevelWidget, showLevelResult, startPlan, submitPlanAnswers } from './baza-shop.js';
+import { GOAL_BUTTONS, STOP_REASONS, STOP_ROW, askGoal, consumePendingFemale, onPlanCallback, onPlanOwner, onPlanText, onWidgetQuery, planFromSite, planStats, planTributeStatus, runPlanJobs, sendLevelWidget, showLevelResult, startPlan, submitPlanAnswers } from './baza-shop.js';
 
 /**
  * Воронка «БАЗА» (09.11.2026, владелец: «надо всю воронку продумать, как у топовых фитнес-блогеров»).
@@ -241,6 +241,9 @@ async function setting(key: string): Promise<string | null> {
 /** file_id книги «РОСТ»; пусто — книга ещё продаётся отдельно. */
 export const bazaBookFile = async () => { await loadSettings(); return BOOK_FILE; };
 
+/** Цена личного ведения в месяц, как в анкете. */
+export const bazaCoachPrice = async () => { await loadSettings(); return COACH_PRICE; };
+
 /** «БАЗА»: общий бесплатный файл, его же получает тот, кто пришёл за уровнем жима. */
 export const bazaSendFree = (chatId: string | number) => sendPdf(chatId);
 
@@ -341,14 +344,16 @@ async function onStart(chatId: number, from: TgUser, text: string, afterLevel = 
   const existing = await prisma.bazaLead.findUnique({ where: { tgId: String(from.id) } });
   const elapsedMs = Math.round(performance.now() - startedAt);
   if (wantsPlan && elapsedMs >= 2_000) console.warn('slow baza plan lead lookup', { elapsedMs });
-  const source = sourceFrom(text);
+  const site = parseSiteStart(text.split(/\s+/)[1] ?? '');
+  const source = site?.source ?? sourceFrom(text);
   const wantsBench = startWantsLevel(text) || isBenchSource(source);
   const wantsBook = startWantsBook(text);
   const wantsCoach = startWantsCoach(text);
   if (existing) {
     // Повторный вход открывает выбранный раздел или меню, цепочка продолжается.
     if (existing.blockedAt) await prisma.bazaLead.update({ where: { id: existing.id }, data: { blockedAt: null } });
-    if (wantsPlan) await startPlan(chatId, from, existing.benchInput);
+    if (site) await planFromSite(chatId, from, site);
+    else if (wantsPlan) await startPlan(chatId, from, existing.benchInput);
     else if (wantsCoach) await startCoaching(chatId, existing);
     else if (wantsBook) await sendBook(chatId, existing);
     else if (wantsBench) await sendLevelWidget(chatId);
@@ -364,6 +369,7 @@ async function onStart(chatId: number, from: TgUser, text: string, afterLevel = 
     .then((total) => tellRoma(`новый: ${who(lead)} · источник ${lead.source} · всего ${total}`))
     .catch(() => tellRoma(`новый: ${who(lead)} · источник ${lead.source}`));
 
+  if (site) { await planFromSite(chatId, from, site); return; }
   if (wantsBench) { await sendLevelWidget(chatId); return; }
   if (wantsCoach) { await startCoaching(chatId, lead); return; }
   if (wantsPlan) {
