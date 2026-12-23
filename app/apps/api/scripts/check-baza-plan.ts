@@ -73,7 +73,7 @@ await app.ready();
 
 const U1 = 900000101, U2 = 900000102, U3 = 900000103, U4 = 900000104, U5 = 900000105, OWNER = 900000001;
 const U7 = 900000107;
-const ids = [U1, U2, U3, U4, U5, OWNER, 900000106, U7, 900000108, 900000109, 900000110].map(String);
+const ids = [U1, U2, U3, U4, U5, OWNER, 900000106, U7, 900000108, 900000109, 900000110, 900000111, 900000112].map(String);
 async function clean() {
   await prisma.bazaPlan.deleteMany({ where: { tgId: { in: ids } } });
   await prisma.bazaLead.deleteMany({ where: { tgId: { in: ids } } });
@@ -366,8 +366,23 @@ try {
   await text(OWNER, '/stats');
   check('/stats: цели, причины и отписки', /Собрали план: мышцы \d+, жим \d+, жир \d+/.test(lastText(OWNER)) && /дорого 1/.test(lastText(OWNER)) && /Нажали «не писать про программы»: 1/.test(lastText(OWNER)), lastText(OWNER));
 
-  // 9 — суббота: не продаём, ответы храним, в воскресенье — цена; оплату старой ссылкой выдаём в воскресенье
+  // 9 — пришёл со страницы setlyfit.ru/rost: ответы в ссылке, вопросов нет, сразу неделя и цена
   process.env.YOOKASSA_SHOP_ID = 'shop'; process.env.YOOKASSA_SECRET_KEY = 'secret';
+  const U11 = 900000111, U12 = 900000112;
+  const albumsOf = (id: number) => sent('sendMediaGroup', id).length;
+  await text(U11, '/start web-bmb3u-80-900-5-ig', 'Артём');
+  check('с сайта, жим: предложение за 990 ₽', await until(() => kbOf(U11).includes('Забрать весь план · 990')), lastText(U11));
+  const l11 = await prisma.bazaLead.findUniqueOrThrow({ where: { tgId: String(U11) } });
+  check('с сайта: источник, цель и цифры записаны', l11.source === 'web_ig' && l11.goal === 'bench' && l11.benchInput === '80:90:5' && l11.benchTier === 'mid', l11);
+  check('с сайта: поздоровались, вопросов не задали, неделя картинками', /ответы с сайта у меня/.test(String(sent('sendMessage', U11)[0]?.body.text)) && sent('sendWidget', U11).length === 0 && !sent('sendMessage', U11).some((x) => /p:goal:|p:d:|кто ты\?/.test(JSON.stringify(x.body))) && albumsOf(U11) === 1, sent('sendMessage', U11).map((x) => x.body.text));
+  // вернулся на страницу и собрал другой план
+  await text(U11, '/start web-mma4c-72-0-0', 'Артём');
+  check('с сайта, мышцы: другой план и цена 690 ₽', await until(() => kbOf(U11).includes('Забрать весь план · 690')), lastText(U11));
+  const p11 = await prisma.bazaPlan.findFirstOrThrow({ where: { tgId: String(U11) } });
+  check('с сайта: упор на грудь дошёл до плана', p11.goal === 'mass' && p11.weak === 'chest' && p11.days === 4 && /упор: грудь/.test(lastText(U11)) && albumsOf(U11) === 2, [p11, lastText(U11)]);
+  check('источник первый, а не последний', (await prisma.bazaLead.findUniqueOrThrow({ where: { tgId: String(U11) } })).source === 'web_ig');
+
+  // 10 — суббота: не продаём, ответы храним, в воскресенье — цена; оплату старой ссылкой выдаём в воскресенье
   const sat = new Date('2026-11-14T10:00:00Z');
   setPlanClockForCheck(() => sat);
   const paysBefore = yk.size;
@@ -381,6 +396,8 @@ try {
   await send({ widget_query: { id: 'wq4', from: { id: U4, first_name: 'Лёша' }, chat: { id: U4, type: 'private' }, message_id: 79, data: 'p:80:90:5:3:b:m:n:0' } }, 600);
   const a4 = JSON.parse(String(sent('answerWidgetQuery').at(-1)?.body.data ?? '{}')) as Json;
   check('суббота: виджету «не продаю», платёж не создан', /субботу/.test(String(a4.e)) && yk.size === paysBefore, a4);
+  await text(U12, '/start web-fmc3n-90-0-0-tg', 'Глеб');
+  check('суббота: со страницы пришёл — ответы сохранили, цену не дали', /не продаю/.test(lastText(U12)) && albumsOf(U12) === 0 && (await prisma.bazaPlan.findFirstOrThrow({ where: { tgId: String(U12) } })).step === 'later', lastText(U12));
   check('суббота: ответы сохранены', (await prisma.bazaPlan.findFirstOrThrow({ where: { tgId: String(U4) } })).step === 'later');
   // оплатил в субботу ссылкой, созданной в четверг
   setPlanClockForCheck(() => new Date());
@@ -402,6 +419,7 @@ try {
   const ok5 = await until(async () => (await prisma.bazaPlan.findFirstOrThrow({ where: { tgId: String(U5) } })).status === 'sent');
   check('воскресенье: файл и книга ушли', ok5 && await until(() => sent('sendDocument', U5).length === 2, 5_000));
   check('воскресенье: субботнему — цена и оплата', sent('sendMessage', U4).some((x) => JSON.stringify(x.body.reply_markup ?? {}).includes('Забрать весь план · 990')) && yk.size > paysBefore + 1, lastText(U4));
+  check('воскресенье: и пришедшему со страницы — неделя и цена 1 490 ₽', await until(() => kbOf(U12).includes('Забрать весь план · 1 490')) && albumsOf(U12) === 1, lastText(U12));
   setPlanClockForCheck(() => new Date());
 } finally {
   await clean();

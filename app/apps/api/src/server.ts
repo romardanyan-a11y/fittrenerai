@@ -62,6 +62,7 @@ import { adjustWorkoutForDay, setReadinessProvider, loadAdjustDto } from './day-
 import { registerImport } from './import.js';
 import { registerWeeklyReports } from './weekly-reports.js';
 import { registerExmedia } from './exmedia.js';
+import { registerRostSite } from './rost-site.js';
 import { registerWebStatic, rewriteRequestUrl } from './web-static.js';
 import { registerPrograms, programCandidates, resolveStrength, applyStrengthWeights, normalizeWorkoutDose, levelOf, legacyBaseWeight, baselinesSummary } from './programs.js';
 import { APP_NAME, isTimedExercise, timedSeconds } from '@fit/shared';
@@ -1602,6 +1603,8 @@ registerExmedia(app);
 registerWebStatic(app);
 registerReminders(app);
 registerBaza(app);
+// страница плана «РОСТ»: setlyfit.ru/rost
+registerRostSite(app);
 registerInvoices(app);
 registerCalendar(app);
 registerPrograms(app);

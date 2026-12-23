@@ -27,7 +27,18 @@ export interface RostProgramInput {
   max?: number | null;
   /** первый год в зале: в сплите верх/низ на один подход меньше */
   fresh?: boolean;
+  /** что подтянуть первым: этим мышцам плюс подход в каждом их упражнении (выбирают на странице продаж) */
+  focus?: string | null;
 }
+
+/** Группы для упора. Так же считает страница продаж. */
+export const FOCUS: Record<string, { name: string; muscles: Muscle[] }> = {
+  chest: { name: 'грудь', muscles: ['chest'] },
+  back: { name: 'спина', muscles: ['back', 'traps'] },
+  sh: { name: 'плечи', muscles: ['front_delts', 'rear_delts'] },
+  arms: { name: 'руки', muscles: ['biceps', 'triceps'] },
+  legs: { name: 'ноги', muscles: ['quads', 'hams', 'glutes', 'calves'] },
+};
 
 /** Какая программа подходит: стаж и дни в неделю. Так же выбирает страница продаж. */
 export function programKeyFor(exp: 'lt1' | 'y1_3' | 'gt3', days: number): string {
@@ -220,10 +231,15 @@ export function programWeeks(prog: BookProgram, max?: number | null): BookWeek[]
   });
 }
 
-function programFor(inp: Pick<RostProgramInput, 'key' | 'fresh'>): BookProgram {
+/** Упор: плюс подход в упражнениях, где эти мышцы главные. */
+const withFocus = (p: BookProgram, muscles: Muscle[]): BookProgram => ({ ...p, days: p.days.map((d) => ({ ...d, exercises: d.exercises.map((x) => (EX[x.id]?.m.some((m) => muscles.includes(m)) ? { ...x, sets: x.sets + 1 } : x)) })) });
+
+export function programFor(inp: Pick<RostProgramInput, 'key' | 'fresh' | 'focus'>): BookProgram {
   const found = BOOK_PROGRAMS.find((p) => p.key === inp.key);
   if (!found) throw new Error(`Нет программы ${inp.key}`);
-  return inp.fresh && found.daysPerWeek > 3 ? lighter(found) : found;
+  const base = inp.fresh && found.daysPerWeek > 3 ? lighter(found) : found;
+  const focus = inp.focus ? FOCUS[inp.focus] : undefined;
+  return focus ? withFocus(base, focus.muscles) : base;
 }
 
 /** Короткие факты о плане для сообщений бота: те же числа, что в файле. */
@@ -261,7 +277,7 @@ export function programHtml(inp: RostProgramInput, preview = false): string {
 
   pages.push({ id: 'cover', bare: true, pv: true, body: `<div class="hero"><div class="n">12</div><div class="b">${bodySvg('front', everything, { h: 700, female: inp.female })}</div></div>
     <div class="cov"><div class="row"><b>РОСТ</b><span>Рома Марданян<br>жим 205 без химии</span></div>
-    <h1 style="position:relative;z-index:2">${fat ? 'Меньше<br><em>жира</em>' : 'Больше<br><em>мышц</em>'}</h1><div class="for" style="position:relative;z-index:2">${who ? `план для: <b>${who}</b>` : 'план под тебя'}</div>
+    <h1 style="position:relative;z-index:2">${fat ? 'Меньше<br><em>жира</em>' : 'Больше<br><em>мышц</em>'}</h1><div class="for" style="position:relative;z-index:2">${who ? `план для: <b>${who}</b>` : 'план под тебя'}${inp.focus && FOCUS[inp.focus] ? `, упор: <b>${FOCUS[inp.focus]!.name}</b>` : ''}</div>
     <div class="grow"></div>
     <div class="bot"><div class="fx"><div><b>${total}</b><span>${plural(total, 'неделя', 'недели', 'недель')} по дням</span></div><div><b>${workouts}</b><span>${plural(workouts, 'тренировка', 'тренировки', 'тренировок')}, ${perWeek} в неделю</span></div><div><b>${allSets}</b><span>${plural(allSets, 'подход', 'подхода', 'подходов')}, все расписаны</span></div></div></div></div>` });
 

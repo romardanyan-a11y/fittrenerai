@@ -101,6 +101,31 @@ export function parseWidgetData(data: string): WidgetAnswers | null {
   };
 }
 
+const SITE_FOCUS = { c: 'chest', k: 'back', s: 'sh', a: 'arms', l: 'legs' } as const;
+export interface SiteAnswers {
+  goal: 'bench' | 'mass' | 'fat'; female: boolean; exp: WidgetAnswers['exp']; days: 2 | 3 | 4;
+  /** жим: слабая точка; мышцы: что подтянуть первым (группа из FOCUS) или null */
+  weak: string | null;
+  bw: number; weight: number | null; reps: number | null; source: string;
+}
+/**
+ * Ответы со страницы setlyfit.ru/rost в ссылке ?start=: web-<цель><пол><стаж><дни><точка или группа>-<вес>-<жим×10>-<повторы>[-<метка>],
+ * например web-bmb3u-80-1000-5-ig. Жим 0: ещё не жал. Telegram пускает в start только буквы, цифры, «_» и «-», до 64 знаков.
+ */
+export function parseSiteStart(param: string): SiteAnswers | null {
+  const m = /^web-([bmf])([mf])([abc])([234])([a-z])-(\d{2,3})-(\d{1,4})-(\d{1,2})(?:-([a-z0-9_]{1,12}))?$/.exec(param);
+  if (!m) return null;
+  const goal = ({ b: 'bench', m: 'mass', f: 'fat' } as const)[m[1] as 'b' | 'm' | 'f'];
+  const bw = Number(m[6]), lift = Number(m[7]) / 10, reps = Number(m[8]);
+  if (bw < 35 || bw > 200) return null;
+  if (goal === 'bench' ? !okNums(bw, lift, reps, 12) : lift && !okNums(bw, lift, reps, 12)) return null;
+  const weak = goal === 'bench' ? WEAK[m[5] as keyof typeof WEAK] ?? 'unknown' : goal === 'mass' ? SITE_FOCUS[m[5] as keyof typeof SITE_FOCUS] ?? null : null;
+  return {
+    goal, weak, bw, female: m[2] === 'f', exp: EXP[m[3] as keyof typeof EXP], days: Number(m[4]) as 2 | 3 | 4,
+    weight: lift || null, reps: lift ? Math.min(10, reps) : null, source: m[9] ? `web_${m[9]}` : 'web',
+  };
+}
+
 /** «Где ты по жиму?»: вес тела, жим, повторы. */
 export function parseLevelData(data: string): { bw: number; weight: number; reps: number; female: boolean } | null {
   const m = /^[lb]:(\d{2,3}(?:\.\d)?):(\d{2,3}(?:\.\d+)?):(\d{1,2})(?::([mf]))?$/.exec(data.trim());
