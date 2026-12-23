@@ -4,9 +4,11 @@ import { botUsername, TG_API, TG_TIMEOUT_MS } from './telegram-bot.js';
 import { benchPercentile, benchTier, benchVerdict, levelName, levelReaction, oneRepMax, parseBench, type BenchInput } from './baza-level.js';
 import { planHtml, renderLevelCard, renderPlanPdf, renderPlanPreviews } from './baza-plan-pdf.js';
 import { programFacts, programKeyFor, renderProgramPdf, renderProgramPreviews, type RostProgramInput } from './baza-program-pdf.js';
+import { BOOK_INSIDE, sendBookWithPlan } from './baza-book.js';
+import { renderOfferCard } from './baza-offer-card.js';
 import { plural } from './rost-doc.js';
 import { parseLevelData, parseWidgetData, type WidgetAnswers } from './baza-widget.js';
-import { bazaCall as call, bazaOwner, bazaSay as say, bazaSendFree, bazaTellRoma as tellRoma, bazaToken, restTime } from './baza-bot.js';
+import { bazaBookFile, bazaCall as call, bazaOwner, bazaSay as say, bazaSendFree, bazaTellRoma as tellRoma, bazaToken, restTime } from './baza-bot.js';
 
 /**
  * Личный план в @roma_baza_bot. С 23.12.2026 целей три, путь один:
@@ -25,6 +27,7 @@ import { bazaCall as call, bazaOwner, bazaSay as say, bazaSendFree, bazaTellRoma
 export const PLAN_PRICE: Record<BenchTier, number> = { low: 690, mid: 990, high: 1490 };
 const TIER_NAME: Record<BenchTier, string> = { low: 'ниже среднего', mid: 'средний', high: 'сильный' };
 const kg = (x: number) => String(Math.round(x * 10) / 10).replace('.', ',');
+const kgRange = (lo: number, hi: number) => (kg(lo) === kg(hi) ? kg(lo) : `${kg(lo)}–${kg(hi)}`);
 /** 1490 → «1 490» */
 const rub = (x: number | null | undefined) => String(x ?? 0).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 
@@ -223,6 +226,9 @@ const tierOf = (o: PlanRow): BenchTier => goalOf(o) === 'bench'
 /** План человека: числа для сообщений, картинки и файл. null — анкета не заполнена. */
 interface PlanDoc {
   weeks: number;
+  /** название и объём для картинки предложения */
+  title: string;
+  volume: string;
   /** вступление, итог и «что внутри» для предложения */
   intro: string;
   inside: string[];
@@ -246,6 +252,7 @@ function benchDoc(o: PlanRow): PlanDoc | null {
   if (!inp) return null;
   const plan = buildBenchPlan(inp);
   const name = o.firstName ?? '';
+  const workouts = plan.weeks.reduce((n, w) => n + w.days.length, 0);
   const max = oneRepMax(inp.weight, inp.reps);
   const pct = benchPercentile(inp.bw, max, inp.female);
   const goalPct = benchPercentile(inp.bw, plan.goal[1], inp.female);
@@ -260,6 +267,8 @@ function benchDoc(o: PlanRow): PlanDoc | null {
   const pain: Record<string, string> = { shoulder: 'поправки под плечо: без тяжёлых одиночек и брусьев', elbow: 'поправки под локоть: без французского жима', wrist: 'поправки под кисть: бинты и нейтральный хват', none: '' };
   return {
     weeks: plan.weeks.length,
+    title: 'Система жима',
+    volume: `${plan.weeks.length} ${plural(plan.weeks.length, 'неделя', 'недели', 'недель')}, ${workouts} ${plural(workouts, 'тренировка', 'тренировки', 'тренировок')}`,
     intro: `${levelReaction(pct, max)}\n\nтвоя «Система жима» 📘\nуровень: ${TIER_NAME[inp.tier]} · ${planSummary(plan)}\nкаждый подход и вес посчитаны под твой жим`,
     inside: [
       `${plan.weeks.length} недель по дням: упражнения, подходы и вес в кг`,
@@ -270,7 +279,7 @@ function benchDoc(o: PlanRow): PlanDoc | null {
     ].filter(Boolean),
     pages: planHtml(plan, name).split('<section').length - 1,
     first: start,
-    promise: `ориентир к концу цикла: ${kg(plan.goal[0])}–${kg(plan.goal[1])} кг${goalPct > pct ? ` (выход с ${pct}% на ${goalPct}% зала)` : ''}`,
+    promise: `ориентир к концу цикла: ${kgRange(plan.goal[0], plan.goal[1])} кг${goalPct > pct ? `. сейчас ты сильнее ${pct}% зала, а там уже ${goalPct}%` : ''}`,
     caption: `держи свою систему жима 📘\n${planSummary(plan)}\nпервая тренировка: ${start}`,
     second: plan.weeks[1]!.days[0]!.items.map((x) => `${x.name} ${x.sets}×${x.reps}${x.kg == null ? '' : ` с ${kg(x.kg)} кг`}`),
     previews: () => renderPlanPreviews(plan, name),
@@ -286,18 +295,19 @@ function programDoc(o: PlanRow): PlanDoc | null {
   const days = `${f.weeks} недель, ${f.workouts} ${plural(f.workouts, 'тренировка', 'тренировки', 'тренировок')}, ${f.perWeek} в неделю`;
   return {
     weeks: f.weeks,
+    title: fat ? 'Меньше жира' : 'Больше мышц',
+    volume: `${f.weeks} ${plural(f.weeks, 'неделя', 'недели', 'недель')}, ${f.workouts} ${plural(f.workouts, 'тренировка', 'тренировки', 'тренировок')}`,
     intro: `твой план «${fat ? 'Меньше жира' : 'Больше мышц'}» 📘\n${days}`,
     inside: [
-      'каждая тренировка на своём экране: упражнения, подходы, повторы и отдых',
+      'каждая тренировка на своём экране: подходы, повторы и отдых расписаны',
       `нагрузка растёт по неделям: от ${f.setsFrom} до ${f.setsTo} подходов`,
       `белок под твой вес: ${f.protein} г в день, и сколько калорий ${fat ? 'убрать' : 'добавить'}`,
-      fat ? `вес уходит на ${f.pace} кг в неделю, мышцы остаются` : `вес растёт на ${f.pace} кг в неделю, без лишнего жира`,
       'чем заменить упражнение, если тренажёр занят',
       'когда добавлять вес и что делать, если встал',
     ],
     pages: null,
     first: f.first,
-    promise: fat ? `ориентир: минус ${f.pace} кг в неделю` : `ориентир: плюс ${f.pace} кг в неделю`,
+    promise: fat ? `ориентир: минус ${f.pace} кг в неделю, мышцы при этом бережём` : `ориентир: плюс ${f.pace} кг в неделю, без лишнего жира`,
     caption: `держи свой план «${fat ? 'Меньше жира' : 'Больше мышц'}» 📘\n${days}\nпервая тренировка: ${f.first}`,
     second: f.second,
     previews: () => renderProgramPreviews(inp),
@@ -318,7 +328,7 @@ async function sendPdf(chatId: string, pdf: Buffer, fileName: string, caption: s
 }
 
 /** Картинки буфером: одна (sendPhoto) или альбомом (sendMediaGroup, подпись у первой). */
-async function sendPhotos(chatId: string | number, pics: Buffer[], caption?: string, markup?: Markup) {
+export async function sendPhotos(chatId: string | number, pics: Buffer[], caption?: string, markup?: Markup) {
   const token = bazaToken();
   const form = new FormData();
   form.set('chat_id', String(chatId));
@@ -431,6 +441,7 @@ export async function deliver(orderId: string): Promise<boolean> {
       await sendPdf(o.tgId, pdf, `${title} — ${(o.firstName ?? 'для тебя').replace(/[\\/:*?"<>|]/g, '').slice(0, 30)}.pdf`,
         `${doc.caption}\n\nвопросы по программе пиши сюда, отвечу сам 🤝`);
       await prisma.bazaPlan.update({ where: { id: o.id }, data: { status: 'sent', sentAt: new Date() } });
+      await sendBookWithPlan(o.tgId);
       await say(
         o.tgId,
         'Чтобы не терять подходы и видеть рост каждую неделю, можешь записывать тренировки в Setly (моё бесплатное приложение).\n\nА если захочешь разбор техники по видео и личный контроль — стоимость этой программы засчитаю в первый месяц ведения 🤝',
@@ -807,11 +818,15 @@ async function showOffer(chatId: number | string, o: PlanRow, previews = false, 
   const doc = planDoc(o);
   if (!doc) return false;
   const proof = await planProof();
+  const book = Boolean(await bazaBookFile());
+  let card: Buffer | null = null;
   if (previews) {
     await say(chatId, 'собираю твой план, это до минуты ⏳').catch(() => undefined);
     void call('sendChatAction', { chat_id: chatId, action: 'upload_photo' }).catch(() => undefined);
     try {
-      await sendPhotos(chatId, await doc.previews(), 'вот твоя первая неделя 👆\nона бесплатная, можешь идти в зал уже завтра');
+      const pics = await doc.previews();
+      await sendPhotos(chatId, pics, 'вот твоя первая неделя 👆\nона бесплатная, можешь идти в зал уже завтра');
+      card = await renderOfferCard({ cover: pics[0]!, pages: pics.slice(2, 4), title: doc.title, sub: doc.volume, book });
     } catch (error) {
       console.warn('baza plan previews failed', { orderId: o.id, error });
     }
@@ -824,7 +839,7 @@ async function showOffer(chatId: number | string, o: PlanRow, previews = false, 
     ? 'файл придёт в этот чат сразу после оплаты'
     : payUrl ? 'после оплаты нажми «Я оплатил в Tribute». Проверю платёж и пришлю файл сюда'
       : 'ссылка на оплату сейчас недоступна, можешь оставить заявку';
-  const text = `${doc.intro}\n\nчто внутри${doc.pages ? `, ${doc.pages} ${plural(doc.pages, 'страница', 'страницы', 'страниц')}` : ''}:\n${doc.inside.map((l) => `▪️ ${l}`).join('\n')}\n▪️ вопросы по ходу пиши прямо сюда, отвечаю сам\n\nпервая тренировка: ${doc.first}\n${doc.promise}${reviewText(proof.reviews)}\n\nвесь план ${rub(o.priceRub)} ₽. ${payHint}. если потом придёшь ко мне в ведение, эту цену засчитаю`;
+  const text = `${doc.intro}\n\nчто внутри${doc.pages ? `, ${doc.pages} ${plural(doc.pages, 'страница', 'страницы', 'страниц')}` : ''}:\n${doc.inside.map((l) => `▪️ ${l}`).join('\n')}${book ? `\n▪️ ${BOOK_INSIDE}` : ''}\n▪️ вопросы по ходу пиши прямо сюда, отвечаю сам\n\n${card ? '' : `первая тренировка: ${doc.first}\n`}${doc.promise}${reviewText(proof.reviews)}\n\nвесь план ${rub(o.priceRub)} ₽. ${payHint}. если потом придёшь ко мне в ведение, эту цену засчитаю`;
   const rows: Markup['inline_keyboard'] = payUrl
     ? directCheckout
       ? checkoutButtons(o, payUrl).inline_keyboard.slice(0, 2)
@@ -832,7 +847,11 @@ async function showOffer(chatId: number | string, o: PlanRow, previews = false, 
     : [[{ text: 'Хочу эту программу', callback_data: 'p:want' }]];
   rows.push([{ text: '❓ Задать вопрос', callback_data: 'p:ask' }, { text: '✏️ Изменить ответы', callback_data: 'p:edit' }]);
   if (bazaOwner(o.tgId)) rows.push([{ text: 'тест: собрать без оплаты', callback_data: 'p:free' }]);
-  const result = await say(chatId, text, { inline_keyboard: rows });
+  // подпись к картинке не длиннее 1024 знаков; длиннее или картинка не ушла — обычным сообщением
+  const ok = card && text.length <= 1000
+    ? await sendPhotos(chatId, [card], text, { inline_keyboard: rows }).then(() => true, (error: unknown) => { console.warn('baza plan offer card failed', { orderId: o.id, error }); return false; })
+    : false;
+  const result = ok ? { ok } : await say(chatId, text, { inline_keyboard: rows });
   if (o.paymentId) watch(o.paymentId);
   return Boolean(result.ok);
 }
@@ -1142,7 +1161,7 @@ async function nudge(n: number, l: LeadRow, plan: PlanRow | null): Promise<[stri
   }
   if (n === 1) {
     const reviews = reviewText((await planProof()).reviews);
-    if (doc) return [`вот что будет дальше в твоём плане 👀\n\n${doc.inside.map((x) => `▪️ ${x}`).join('\n')}\n${doc.promise}${reviews}\n\nне надо, ничего страшного, первая неделя остаётся у тебя 🤝 весь план ${price} ₽`, withStop(openPlan('Открыть мой план'))];
+    if (doc) return [`вот что будет дальше в твоём плане 👀\n\n${[...doc.inside, ...((await bazaBookFile()) ? [BOOK_INSIDE] : [])].map((x) => `▪️ ${x}`).join('\n')}\n${doc.promise}${reviews}\n\nне надо, ничего страшного, первая неделя остаётся у тебя 🤝 весь план ${price} ₽`, withStop(openPlan('Открыть мой план'))];
     return [`программы из интернета хороши всем, кроме одного: веса там не твои 🙂\nя считаю каждый подход от твоего максимума, а нагрузка идёт по неделям${reviews}\n\nпервую неделю покажу бесплатно, это 5 вопросов`, withStop(openPlan('Показать мою первую неделю'))];
   }
   if (n === 2) {
@@ -1163,7 +1182,7 @@ function goalText(benchInput: string | null): string {
   if (!bw || !weight) return '';
   const female = (benchInput ?? '').endsWith(':f');
   const { lo, hi, weeks } = benchGoal({ bw, weight, reps: reps || 1, female });
-  return `\n\nпо твоим цифрам реально выйти на ${kg(lo)}–${kg(hi)} кг за ${weeks} недель, если веса идут по плану, а не на глаз`;
+  return `\n\nпо твоим цифрам реально выйти на ${kgRange(lo, hi)} кг за ${weeks} недель, если веса идут по плану, а не на глаз`;
 }
 
 /** Из runBazaChain раз в час: проверить висящие платежи, дособрать файлы, предложить программу. */
