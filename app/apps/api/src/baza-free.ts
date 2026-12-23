@@ -39,7 +39,7 @@ const ladder = (() => {
 const reserve = `<div class="big2"><b>1–3</b><span>повтора<br>в запасе</span></div><div class="rz" style="margin-bottom:8px">${[1, 2, 3, 4, 5, 6, 7, 8].map((i) => `<i>${i}</i>`).join('')}<i class="e">9</i><i class="e">10</i></div><p class="cap">Мог бы сделать 10, остановился на 8. Запас два.</p>`;
 
 const order = `<div class="ord">
-  <div class="p1"><img src="${photo('technique')}" style="object-position:38% 20%"><b>1</b><span>жим, присед, тяга</span></div>
+  <div class="p1"><img src="${photo('roma')}" style="object-position:50% 20%"><b>1</b><span>жим, присед, тяга</span></div>
   <div class="p2"><img src="${photo('triceps')}" style="object-position:30% 40%"><b>2</b><span>трицепс, бицепс, махи</span></div></div>`;
 
 const stretch = `<div class="st"><div>${cmp('Сгибание ног сидя', 65, '+14%', true)}${cmp('лёжа', 42, '+9%', false)}<div style="height:20px"></div>${cmp('Трицепс из-за головы', 92, '+20%', true)}${cmp('руки внизу', 64, '+14%', false)}</div>${bodySvg('back', { hams: 1, triceps: 1 }, { h: 316 })}</div><p class="cap">Рост мышцы за 12 недель. Замер на МРТ.</p>`;
@@ -216,9 +216,9 @@ export function bazaFreeHtml(): string {
       <table class="jr j12" style="--h:54px"><tr><th></th><th>присед</th><th>жим</th><th>румынская</th><th>гантели</th></tr>${weeks.map((w) => `<tr><td>${w.week}</td><td></td><td></td><td></td><td></td></tr>`).join('')}</table>
       <div class="grow"></div><p class="cap">Слева номер недели. Не хочешь печатать: веди в заметках.</p>` },
     { id: 'check', tone: 'light', sec: 'чек-лист', body: `<h2 style="margin-bottom:6px">10 <span style="color:${DEEP}">из 10?</span></h2><p style="margin-bottom:14px">Отметь, что выполнил за неделю.</p><div class="ch">${RULES.map((r) => `<div><i></i>${r.check}</div>`).join('')}</div><div class="grow"></div><p style="font-weight:800">Семь и больше: растёшь.</p>` },
-    { id: 'next', sec: 'что дальше', body: `<div class="ph top" style="height:600px;top:-58px"><img src="${photo('dumbbells')}" style="object-position:50% 0"></div><div style="height:438px;flex:none"></div>
+    { id: 'next', sec: 'что дальше', body: `<div class="ph top" style="height:600px;top:-58px"><img src="${photo('curl')}" style="object-position:50% 0"></div><div style="height:438px;flex:none"></div>
       <h2 style="position:relative;margin-bottom:8px">А дальше <em>план</em></h2><p style="position:relative;margin-bottom:16px">Эта программа одна на всех. Твой план считаю по твоему жиму, цели и дням.</p>
-      <a class="bt" href="${bot('plan')}"><span><b>Собрать мой план</b><span>несколько вопросов в боте, первую тренировку покажу сразу</span></span>${ARROW}</a>
+      <a class="bt" href="${bot('plan')}"><span><b>Собрать мой план</b><span>несколько вопросов в боте, первую неделю отдам сразу</span></span>${ARROW}</a>
       <a class="bt g" href="${bot('lvl_ig')}"><span><b>Узнать свой уровень</b><span>скольких людей ты сильнее в жиме</span></span>${ARROW}</a>
       <div class="grow"></div><p style="font-weight:800">Увидимся в зале. Рома</p>` },
     { id: 'src', sec: 'исследования', body: `<h2 style="margin-bottom:6px">Проверь <em>сам</em></h2><p class="cap" style="margin-bottom:10px">Все исследования из файла. Ищи по названию в PubMed или Google Scholar.</p><ol class="sc">${SOURCES.map((s) => `<li><span>${s}</span></li>`).join('')}</ol><div class="grow"></div>` },
