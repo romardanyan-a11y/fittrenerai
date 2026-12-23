@@ -6,6 +6,7 @@ import { adminIds } from './analytics.js';
 import { benchTier, parseBench } from './baza-level.js';
 import { BENCH_MINI_APP_HTML, PLAN_MINI_APP_HTML, parseLevelData, parseWidgetData } from './baza-widget.js';
 import { validateInitData } from './init-data.js';
+import { ownsBook, sendBookFile, sendBookPreviews } from './baza-book.js';
 import { GOAL_BUTTONS, STOP_REASONS, STOP_ROW, askGoal, consumePendingFemale, onPlanCallback, onPlanOwner, onPlanText, onWidgetQuery, planStats, planTributeStatus, runPlanJobs, sendLevelWidget, showLevelResult, startPlan, submitPlanAnswers } from './baza-shop.js';
 
 /**
@@ -26,7 +27,8 @@ import { GOAL_BUTTONS, STOP_REASONS, STOP_ROW, askGoal, consumePendingFemale, on
  *   BAZA_BOOK_URL         ссылка на оплату книги (Tribute). Пусто — кнопка «Хочу книгу» собирает желающих.
  *   BAZA_COACHING_PRICE   цена ведения в ₽ для анкеты. Пусто — «цену расскажу на созвоне».
  *   BAZA_OFFER_BONUS      бонус к книге на 72 часа (например, «лично разберу технику по видео»). Пусто — без срока.
- * PDF Рома присылает боту сам (документом из своего аккаунта) — бот запоминает file_id.
+ * PDF Рома присылает боту сам (документом из своего аккаунта) — бот запоминает file_id. Файл с «РОСТ» в имени или
+ * подписи — книга: с этого момента она идёт внутри платного плана и отдельно не продаётся (baza-book.ts).
  */
 
 /**
@@ -54,6 +56,8 @@ const ROMA_URL = 'https://t.me/romardanyan';
 const DEFAULT_PRICE = '20 000';
 const DEFAULT_BONUS = 'лично разберу технику жима по твоему видео';
 let BOOK_URL = (process.env.BAZA_BOOK_URL ?? '').trim();
+/** file_id книги «РОСТ». Есть файл — книга внутри плана, ссылка на отдельную оплату больше не показывается. */
+let BOOK_FILE = '';
 let COACH_PRICE = (process.env.BAZA_COACHING_PRICE ?? '').trim() || DEFAULT_PRICE;
 let OFFER_BONUS = (process.env.BAZA_OFFER_BONUS ?? '').trim() || DEFAULT_BONUS;
 const SETTINGS_TTL_MS = 60_000;
@@ -68,11 +72,12 @@ function invalidateSettings() {
 async function loadSettings() {
   if (Date.now() < settingsExpiresAt) return;
   if (settingsLoad) return settingsLoad;
-  const refresh = prisma.bazaSetting.findMany({ where: { key: { in: ['book_url', 'coach_price', 'offer_bonus'] } } })
+  const refresh = prisma.bazaSetting.findMany({ where: { key: { in: ['book_url', 'book_file_id', 'coach_price', 'offer_bonus'] } } })
     .then((rows) => {
       if (settingsLoad !== refresh) return;
       const get = (k: string) => rows.find((r) => r.key === k)?.value?.trim();
       if (!process.env.BAZA_BOOK_URL?.trim()) BOOK_URL = get('book_url') ?? '';
+      BOOK_FILE = get('book_file_id') ?? '';
       if (!process.env.BAZA_COACHING_PRICE) COACH_PRICE = get('coach_price') || DEFAULT_PRICE;
       if (!process.env.BAZA_OFFER_BONUS) {
         const b = get('offer_bonus');
@@ -165,12 +170,17 @@ export function restTime(now: Date): boolean {
 
 const setlyButton = () => ({ text: 'Открыть Setly', url: `https://t.me/${botUsername()}?start=src_baza` });
 
+const PLAN_BUTTON = { text: 'Собрать мой план', callback_data: 'b:plan' };
+
 function bookButton(): Record<string, string> {
   return BOOK_URL ? { text: 'Купить книгу в Tribute', url: BOOK_URL } : { text: 'Хочу книгу', callback_data: 'b:book' };
 }
 
 /** Письмо про книгу: 4-й день цепочки и ответ на «книга» / «РОСТ» / /book / ?start=rost (11.11.2026). */
 function bookOffer(): [string, Markup] {
+  if (BOOK_FILE) {
+    return ['короче, все, что я знаю про зал, я собрал в «РОСТ» 📘\nот первых 60 кг до 205 без химии\n\nвнутри:\n✅ тест, который сам откроет твою страницу\n✅ 8 программ, открываются в Setly одной кнопкой\n✅ техника 18 упражнений и еда без лишнего\n✅ мой путь к 205: что работало и где я сам ошибался\n\nотдельно книгу не продаю. она идёт вместе с планом под твои цифры, доплачивать не надо\nпервую неделю плана покажу бесплатно', { inline_keyboard: [[PLAN_BUTTON]] }];
+  }
   const bonus = OFFER_BONUS ? `\nкто возьмет в ближайшие 72 часа: ${OFFER_BONUS} 🤝` : '';
   const purchase = BOOK_URL
     ? '1 390 ₽. Кнопка откроет оплату в Tribute. После оплаты книга придёт в Telegram.'
@@ -228,6 +238,9 @@ async function setting(key: string): Promise<string | null> {
   return s?.value ?? null;
 }
 
+/** file_id книги «РОСТ»; пусто — книга ещё продаётся отдельно. */
+export const bazaBookFile = async () => { await loadSettings(); return BOOK_FILE; };
+
 /** «БАЗА»: общий бесплатный файл, его же получает тот, кто пришёл за уровнем жима. */
 export const bazaSendFree = (chatId: string | number) => sendPdf(chatId);
 
@@ -277,6 +290,14 @@ export function asksForPlan(text: string): boolean {
 /** Показать книгу тому, кто попросил сам; отметить и сказать Роме один раз. */
 async function sendBook(chatId: number, lead: { id: string; wantsBookAt: Date | null } & Parameters<typeof who>[0]) {
   await loadSettings();
+  if (BOOK_FILE && await ownsBook(lead.tgId)) {
+    await sendBookFile(chatId, 'держи «РОСТ» 📘').catch(async (e: unknown) => {
+      void tellRoma(`⚠️ книга «РОСТ» не ушла (id ${lead.tgId}): ${String(e).slice(0, 200)}`);
+      await say(chatId, 'файл сейчас не отправился. Рома уже знает, пришлёт сам');
+    });
+    return;
+  }
+  if (BOOK_FILE) await sendBookPreviews(chatId);
   await say(chatId, ...bookOffer());
   if (!lead.wantsBookAt) {
     await prisma.bazaLead.update({ where: { id: lead.id }, data: { wantsBookAt: new Date() } });
@@ -302,7 +323,9 @@ async function ensureLead(from: TgUser, source = 'direct') {
 }
 
 async function showMenu(chatId: number) {
-  await say(chatId, 'что тебе сейчас нужно?\n\n📋 план под тебя: мышцы, жим или жир. первая неделя бесплатно\n📖 «РОСТ»: книга, 8 готовых программ и объяснение, как прогрессировать\n🤝 личное ведение: я сам слежу за твоим прогрессом и правлю план', { inline_keyboard: [
+  await loadSettings();
+  const book = BOOK_FILE ? '«РОСТ»: моя книга, идёт вместе с планом' : '«РОСТ»: книга, 8 готовых программ и объяснение, как прогрессировать';
+  await say(chatId, `что тебе сейчас нужно?\n\n📋 план под тебя: мышцы, жим или жир. первая неделя бесплатно\n📖 ${book}\n🤝 личное ведение: я сам слежу за твоим прогрессом и правлю план`, { inline_keyboard: [
     [{ text: '📋 Собрать мой план', callback_data: 'b:plan' }],
     [{ text: '🏋️ Узнать мой уровень в жиме', callback_data: 'b:calculator' }],
     [{ text: '📘 Скачать «БАЗУ»', callback_data: 'b:pdf' }],
@@ -404,7 +427,7 @@ async function onCallback(q: NonNullable<Update['callback_query']>) {
   if (kind === 'book') {
     void answer(); void dropButtons();
     await loadSettings();
-    if (BOOK_URL) { await sendBook(chatId, lead); return; }
+    if (BOOK_FILE || BOOK_URL) { await sendBook(chatId, lead); return; }
     if (!lead.wantsBookAt) {
       await prisma.bazaLead.update({ where: { id: lead.id }, data: { wantsBookAt: new Date() } });
       const n = await prisma.bazaLead.count({ where: { wantsBookAt: { not: null } } });
@@ -428,7 +451,8 @@ async function onCallback(q: NonNullable<Update['callback_query']>) {
     } else {
       await prisma.bazaLead.update({ where: { id: lead.id }, data: { coachStage: 'declined' } });
       await loadSettings();
-      await say(chatId, 'понимаю, все ок 🤝\nтогда начни с книги, там все программы, а ее цену я засчитаю, если потом придешь в ведение', { inline_keyboard: [[bookButton()]] });
+      if (BOOK_FILE) await say(chatId, 'понимаю, все ок 🤝\nтогда начни с плана под твои цифры. внутри и книга «РОСТ» со всеми программами. первую неделю покажу бесплатно, а цену плана засчитаю, если потом придешь в ведение', { inline_keyboard: [[PLAN_BUTTON]] });
+      else await say(chatId, 'понимаю, все ок 🤝\nтогда начни с книги, там все программы, а ее цену я засчитаю, если потом придешь в ведение', { inline_keyboard: [[bookButton()]] });
       await tellRoma(`анкета на ведение: «пока дорого» · ${who(lead)}\nцель: ${lead.coachGoal ?? '—'}`);
     }
     return;
@@ -526,15 +550,32 @@ async function onOwner(chatId: number, msg: NonNullable<Update['message']>): Pro
     return true;
   }
   if (msg.document) {
+    const name = `${msg.document.file_name ?? ''} ${msg.caption ?? ''}`.toLowerCase();
+    if (name.includes('рост') && !name.includes('база')) {
+      await prisma.bazaSetting.upsert({ where: { key: 'book_file_id' }, create: { key: 'book_file_id', value: msg.document.file_id }, update: { value: msg.document.file_id } });
+      invalidateSettings();
+      await say(chatId, `запомнил: книга «РОСТ» это файл ${msg.document.file_name ?? 'PDF'}. теперь она приходит вместе с каждым платным планом, отдельно бот её не продаёт. проверить: /check_files\nвернуть продажу отдельно: /clear_book`);
+      return true;
+    }
     await prisma.bazaSetting.upsert({ where: { key: 'pdf_file_id' }, create: { key: 'pdf_file_id', value: msg.document.file_id }, update: { value: msg.document.file_id } });
     await say(chatId, `запомнил: теперь «БАЗА» это файл ${msg.document.file_name ?? 'PDF'}. проверить: /check_files`);
     return true;
   }
   const text = msg.text ?? '';
   if (/^\/check_files(?:@\w+)?$/.test(text)) {
-    const id = await setting('pdf_file_id');
-    const result = id ? await call('sendDocument', { chat_id: chatId, document: id, caption: 'Проверка · «БАЗА»' }).catch(() => null) : null;
-    await say(chatId, !id ? '«БАЗА» не загружена: пришли PDF документом' : result?.ok ? 'Telegram принял файл ✅' : 'не удалось отправить, загрузи файл заново');
+    const report: string[] = [];
+    for (const [key, name] of [['pdf_file_id', '«БАЗА»'], ['book_file_id', '«РОСТ»']] as const) {
+      const id = await setting(key);
+      const result = id ? await call('sendDocument', { chat_id: chatId, document: id, caption: `Проверка · ${name}` }).catch(() => null) : null;
+      report.push(!id ? `${name} не загружена: пришли PDF документом` : result?.ok ? `${name}: Telegram принял файл ✅` : `${name}: не удалось отправить, загрузи файл заново`);
+    }
+    await say(chatId, report.join('\n'));
+    return true;
+  }
+  if (/^\/clear_book(?:@\w+)?$/.test(text)) {
+    await prisma.bazaSetting.deleteMany({ where: { key: 'book_file_id' } });
+    invalidateSettings();
+    await say(chatId, 'убрал файл книги. бот снова предлагает её отдельно от плана');
     return true;
   }
   if (/^\/stats(?:@\w+)?$/.test(text)) {
@@ -582,11 +623,15 @@ async function onOwner(chatId: number, msg: NonNullable<Update['message']>): Pro
       plan,
       '',
       '📖 Книга «РОСТ»',
-      BOOK_URL
-        ? 'Ссылка Tribute задана. Наличие рабочего счёта проверяется на стороне Tribute.'
-        : '⚠️ Ссылки Tribute нет. Купить через бота нельзя. Укажи ссылку командой /set_book.',
-      'Открыли предложение по запросу или нажали «Хочу книгу»: ' + book,
-      'Оплаты и выдачу книги смотри в Tribute.',
+      ...(BOOK_FILE
+        ? ['Приходит вместе с платным планом, отдельно не продаётся.', 'Спрашивали про неё: ' + book]
+        : [
+          BOOK_URL
+            ? 'Ссылка Tribute задана. Наличие рабочего счёта проверяется на стороне Tribute.'
+            : '⚠️ Ссылки Tribute нет. Купить через бота нельзя. Укажи ссылку командой /set_book.',
+          'Открыли предложение по запросу или нажали «Хочу книгу»: ' + book,
+          'Оплаты и выдачу книги смотри в Tribute.',
+        ]),
       '',
       '📎 «БАЗА»: ' + (freeFile ? 'файл загружен, проверить: /check_files' : 'файла нет, бот даёт ссылку на пост'),
       'Последний расчёт жима: новичков ' + (tiers.get('low') ?? 0) + ', средний уровень ' + (tiers.get('mid') ?? 0) + ', сильный ' + (tiers.get('high') ?? 0) + '.',
@@ -636,7 +681,7 @@ async function onOwner(chatId: number, msg: NonNullable<Update['message']>): Pro
   }
   if (/^\/help/.test(text)) {
     const tribute = await planTributeStatus();
-    await say(chatId, `команды:\n/stats — оплаты, файлы, заявки и аудитория\n/check_files — проверить отправку «БАЗЫ»\n/msg id текст — написать человеку от бота\n/set_book ссылка — оплата книги (Tribute)\n/set_price 20 000 — цена ведения\n/set_bonus текст — бонус к книге на 72 часа (/set_bonus - выключить)\nпришли PDF документом — он станет файлом БАЗЫ\n\nЛичный план:\n/kassa shopId ключ — подключить ЮKassa (сообщение удалю)\n/give id — выдать программу без оплаты (перевод, подарок)\n/set_plan_price 690 990 1490 — цены по уровням\n/set_plan_tribute ссылка1 ссылка2 ссылка3 — ссылки Tribute по уровням (/set_plan_tribute - выключить)\n/plan_notify — отправить ссылки тем, кто их ждёт\n/plan_notify all — также тем, кто заполнил анкету и ещё не получил ссылку\nПришли видеокружок — покажу перед оплатой. Убрать: /clear_plan_video\n/set_plan_reviews — добавь до 3 кейсов отдельными строками. Убрать: /set_plan_reviews -\n/plan — пройти анкету самому, в конце будет кнопка собрать без оплаты\n${tribute}`);
+    await say(chatId, `команды:\n/stats — оплаты, файлы, заявки и аудитория\n/check_files — проверить отправку «БАЗЫ» и «РОСТ»\n/msg id текст — написать человеку от бота\n/set_book ссылка — оплата книги (Tribute)\n/set_price 20 000 — цена ведения\n/set_bonus текст — бонус к книге на 72 часа (/set_bonus - выключить)\nпришли PDF документом — он станет файлом БАЗЫ\nпришли PDF, в имени которого есть «РОСТ» — он станет книгой внутри платных планов (/clear_book - выключить)\n\nЛичный план:\n/kassa shopId ключ — подключить ЮKassa (сообщение удалю)\n/give id — выдать программу без оплаты (перевод, подарок)\n/set_plan_price 690 990 1490 — цены по уровням\n/set_plan_tribute ссылка1 ссылка2 ссылка3 — ссылки Tribute по уровням (/set_plan_tribute - выключить)\n/plan_notify — отправить ссылки тем, кто их ждёт\n/plan_notify all — также тем, кто заполнил анкету и ещё не получил ссылку\nПришли видеокружок — покажу перед оплатой. Убрать: /clear_plan_video\n/set_plan_reviews — добавь до 3 кейсов отдельными строками. Убрать: /set_plan_reviews -\n/plan — пройти анкету самому, в конце будет кнопка собрать без оплаты\n${tribute}`);
     return true;
   }
   return false;

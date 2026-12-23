@@ -6,7 +6,8 @@
  * запоминаются для анкеты; ответ виджета → уровень и цена (лесенка 690 / 990 / 1 490), платёж
  * ЮKassa с metadata заказа; вебхук → проверка в API → PDF человеку, повтор вебхука второй раз не
  * шлёт, поддельный вебхук и недоплата не проходят; Telegram без виджетов → вопросы кнопками;
- * без ключей ЮKassa → «Хочу эту программу» и /give владельца; в субботу не продаём.
+ * без ключей ЮKassa → «Хочу эту программу» и /give владельца; в субботу не продаём. Книга «РОСТ»: пока файла нет,
+ * продаётся отдельно; Рома прислал файл → приходит вместе с планом и по слову «книга», отдельной цены нет.
  *
  *   DATABASE_URL=postgresql://... CHROMIUM_PATH=... pnpm --filter @fit/api exec tsx scripts/check-baza-plan.ts
  *
@@ -34,6 +35,8 @@ globalThis.fetch = (async (url: Parameters<typeof realFetch>[0], init?: RequestI
     if (typeof init?.body === 'string') body = JSON.parse(init.body) as Json;
     else if (init?.body instanceof FormData) body = Object.fromEntries([...init.body.entries()].map(([k, v]) => [k, typeof v === 'string' ? v : `<file ${(v as File).name} ${(v as File).size}>`]));
     tg.push({ method, body });
+    // предложение приходит картинкой с подписью и кнопками: для проверок это такое же сообщение
+    if (method === 'sendPhoto' && body.reply_markup) tg.push({ method: 'sendMessage', body: { chat_id: body.chat_id, text: body.caption, reply_markup: JSON.parse(String(body.reply_markup)) } });
     if (method === 'sendWidget' && !widgetsWork) return Response.json({ ok: false, error_code: 400, description: 'Bad Request: method not found' });
     if (method === 'getMe') return Response.json({ ok: true, result: { username: 'roma_baza_bot' } });
     return Response.json({ ok: true, result: { message_id: 77 } });
@@ -70,11 +73,11 @@ await app.ready();
 
 const U1 = 900000101, U2 = 900000102, U3 = 900000103, U4 = 900000104, U5 = 900000105, OWNER = 900000001;
 const U7 = 900000107;
-const ids = [U1, U2, U3, U4, U5, OWNER, 900000106, U7, 900000108, 900000109].map(String);
+const ids = [U1, U2, U3, U4, U5, OWNER, 900000106, U7, 900000108, 900000109, 900000110].map(String);
 async function clean() {
   await prisma.bazaPlan.deleteMany({ where: { tgId: { in: ids } } });
   await prisma.bazaLead.deleteMany({ where: { tgId: { in: ids } } });
-  await prisma.bazaSetting.deleteMany({ where: { key: { in: ['plan_video_note', 'plan_reviews', 'plan_tribute'] } } });
+  await prisma.bazaSetting.deleteMany({ where: { key: { in: ['plan_video_note', 'plan_reviews', 'plan_tribute', 'book_file_id'] } } });
 }
 await clean();
 
@@ -221,6 +224,18 @@ try {
   check('через 90 минут одно напоминание с той же ссылкой', reminders().length === 1 && JSON.stringify(reminders()[0]?.body.reply_markup).includes(order2.payUrl!));
   setPlanClockForCheck(() => new Date());
 
+  // 6а — книга: без файла отдельное предложение, с файлом только вместе с планом
+  const U10 = 900000110;
+  await text(U10, '/start rost', 'Вика');
+  check('книги в боте нет: прежнее предложение', /если потом захочешь личное ведение, цену книги засчитаю/.test(lastText(U10)) && !sent('sendMediaGroup', U10).length, lastText(U10));
+  const freeBefore = await prisma.bazaSetting.findUnique({ where: { key: 'pdf_file_id' } });
+  await send({ message: { chat: { id: OWNER }, from: { id: OWNER }, document: { file_id: 'rost-file', file_name: 'РОСТ v17.pdf' } } });
+  check('Рома прислал «РОСТ»: запомнили книгу, «БАЗУ» не тронули', /книга «РОСТ» это файл/.test(lastText(OWNER)) && (await prisma.bazaSetting.findUnique({ where: { key: 'pdf_file_id' } }))?.value === freeBefore?.value, lastText(OWNER));
+  await text(U10, 'книга', 'Вика');
+  check('спросил про книгу: шесть экранов, без отдельной цены, кнопка плана', (JSON.parse(String(sent('sendMediaGroup', U10)[0]?.body.media ?? '[]')) as Json[]).length === 6 && /отдельно книгу не продаю/.test(lastText(U10)) && !/₽/.test(lastText(U10)) && JSON.stringify(sent('sendMessage', U10).at(-1)?.body.reply_markup).includes('b:plan'), lastText(U10));
+  await text(U10, '/menu', 'Вика');
+  check('меню: книга идёт вместе с планом', /моя книга, идёт вместе с планом/.test(lastText(U10)), lastText(U10));
+
   // 6б — план на мышцы и на жир: свои вопросы, своя программа, свой файл
   const U8 = 900000108;
   await text(U8, '/start src_ig_belok', 'Илья');
@@ -236,7 +251,9 @@ try {
   await text(U8, '72 кг', 'Илья');
   await until(() => JSON.stringify(sent('sendMessage', U8).at(-1)?.body.reply_markup ?? {}).includes('p:checkout:'), 60_000);
   const mass = lastText(U8);
-  check('мышцы: предложение с его числами за 690 ₽', /«Больше мышц»/.test(mass) && /48 тренировок, 4 в неделю/.test(mass) && /белок под твой вес: 115 г/.test(mass) && /690 ₽/.test(mass) && !/undefined|NaN|null/.test(mass), mass);
+  check('мышцы: предложение с его числами за 690 ₽', /«Больше мышц»/.test(mass) && /48 тренировок, 4 в неделю/.test(mass) && /белок под твой вес: 115 г/.test(mass) && /книга «РОСТ» целиком/.test(mass) && /690 ₽/.test(mass) && !/undefined|NaN|null/.test(mass), mass);
+  const offerCard = sent('sendPhoto', U8).at(-1);
+  check('предложение: картинка «план и книга» с кнопкой оплаты в одном сообщении', /p:checkout:/.test(String(offerCard?.body.reply_markup)) && String(offerCard?.body.caption).length <= 1024, offerCard?.body);
   const massAlbum = JSON.parse(String(sent('sendMediaGroup', U8)[0]?.body.media ?? '[]')) as Json[];
   check('мышцы: новичок выбрал 4 дня и видит 4 тренировки первой недели', massAlbum.length === 6, massAlbum.length);
   const order8 = await prisma.bazaPlan.findFirstOrThrow({ where: { tgId: String(U8) } });
@@ -254,8 +271,14 @@ try {
   yk.set(pay8.id as string, { ...pay8, status: 'succeeded' });
   await app.inject({ method: 'POST', url: '/billing/webhooks/yookassa', payload: { event: 'payment.succeeded', object: { id: pay8.id, metadata: { kind: 'baza_plan' } } } });
   const got8 = await until(async () => (await prisma.bazaPlan.findUniqueOrThrow({ where: { id: order8.id } })).status === 'sent');
-  const doc8 = sent('sendDocument', U8).at(-1);
+  await until(() => sent('sendDocument', U8).some((x) => x.body.document === 'rost-file'), 5_000);
+  const [doc8, book8] = sent('sendDocument', U8).slice(-2);
   check('жир: после оплаты ушёл файл «Меньше жира»', got8 && /Меньше жира — Костя\.pdf/.test(String(doc8?.body.document)), doc8?.body);
+
+  check('следом пришла книга «РОСТ»', book8?.body.document === 'rost-file', book8?.body);
+  const n8 = sent('sendDocument', U8).length;
+  await text(U8, 'книга', 'Илья');
+  check('купил план и попросил книгу ещё раз: файл, а не предложение', sent('sendDocument', U8).length === n8 + 1 && sent('sendDocument', U8).at(-1)?.body.document === 'rost-file');
 
   // 7 — без ключей ЮKassa: «хочу» и /give
   delete process.env.YOOKASSA_SHOP_ID; delete process.env.YOOKASSA_SECRET_KEY;
@@ -270,7 +293,7 @@ try {
   check('«хочу» → заказ ждёт, Роме сказано', (await prisma.bazaPlan.findFirstOrThrow({ where: { tgId: String(U3) } })).status === 'wait');
   await text(OWNER, `/give ${U3}`);
   const ok3 = await until(async () => (await prisma.bazaPlan.findFirstOrThrow({ where: { tgId: String(U3) } })).status === 'sent');
-  check('/give выдаёт файл без оплаты', ok3 && sent('sendDocument', U3).length === 1);
+  check('/give выдаёт файл без оплаты и книгу', ok3 && await until(() => sent('sendDocument', U3).length === 2, 5_000));
 
   setPlanClockForCheck(() => checkoutAt);
   process.env.YOOKASSA_SHOP_ID = 'shop'; process.env.YOOKASSA_SECRET_KEY = 'secret';
@@ -309,7 +332,7 @@ try {
   await tap(U2, 'b:did:yes');
   check('ответ «сделал» — похвалили и подсказали', /запиши веса/.test(lastText(U2)), lastText(U2));
   await runBazaChain(at(3));
-  check('письмо 2: что дальше в плане и отзыв', /что будет дальше/.test(lastText(U2)) && /Кейс из тестовых данных/.test(lastText(U2)) && /1 490 ₽/.test(lastText(U2)), lastText(U2));
+  check('письмо 2: что дальше в плане, книга и отзыв', /книга «РОСТ» целиком/.test(lastText(U2)) && /что будет дальше/.test(lastText(U2)) && /Кейс из тестовых данных/.test(lastText(U2)) && /1 490 ₽/.test(lastText(U2)), lastText(U2));
   await runBazaChain(at(6)); // пятый день, пятница, уходит в субботу: письмо ждёт воскресенья
   check('в субботу писем нет', !/что остановило/.test(lastText(U2)), lastText(U2));
   await runBazaChain(at(7));
@@ -377,7 +400,7 @@ try {
   setPlanClockForCheck(() => sun);
   await runBazaChain(sun);
   const ok5 = await until(async () => (await prisma.bazaPlan.findFirstOrThrow({ where: { tgId: String(U5) } })).status === 'sent');
-  check('воскресенье: файл ушёл', ok5 && sent('sendDocument', U5).length === 1);
+  check('воскресенье: файл и книга ушли', ok5 && await until(() => sent('sendDocument', U5).length === 2, 5_000));
   check('воскресенье: субботнему — цена и оплата', sent('sendMessage', U4).some((x) => JSON.stringify(x.body.reply_markup ?? {}).includes('Забрать весь план · 990')) && yk.size > paysBefore + 1, lastText(U4));
   setPlanClockForCheck(() => new Date());
 } finally {
