@@ -10,7 +10,8 @@ import {
 } from '@fit/domain';
 import { ok, fail, ctx, type Ctx } from './http.js';
 import { track, setSourceOnce } from './analytics.js';
-import { restTime } from './baza-bot.js';
+import { bazaCall, restTime } from './baza-bot.js';
+import { FORK_URL, appUrl, prefersFork } from './telegram-bot.js';
 import { benchTier } from './baza-level.js';
 import { benchInputOf, programInputOf, prices } from './baza-shop.js';
 import { programFor, type RostProgramInput } from './baza-program-pdf.js';
@@ -218,6 +219,16 @@ async function unlock(program: { id: string; tenantId: string; clientId: string;
   if (s) await scheduleProgram(program.tenantId, program.clientId, { ...s, startDate: localDate(new Date(), s.tz), mode: 'self', restart: false });
 }
 
+/** Кнопка в чате @roma_baza_bot, которая открывает приложение прямо в нём. Кого сеть не пускает к серверу — через развилку. */
+async function webAppButton(tgId: string, text: string, path = '/'): Promise<{ text: string; web_app: { url: string } }> {
+  const fork = await prefersFork(tgId).catch(() => false);
+  return { text, web_app: { url: fork ? `${FORK_URL}${path}` : appUrl(path) } };
+}
+/** Под бесплатной неделей (baza-app-link.ts). Анкета не дозаполнена — кнопки нет. */
+export async function planAppButton(o: Order): Promise<{ text: string; web_app: { url: string } } | null> {
+  return snapshotOf(o) ? webAppButton(o.tgId, 'Начать тренировку', `/?plan=${o.id}`) : null;
+}
+
 /** Стоит ли в этом пространстве план из бота. */
 export async function hasBazaProgram(tenantId: string): Promise<boolean> {
   return (await prisma.clientProgram.count({ where: { tenantId, templateKey: { startsWith: 'baza_' } } })) > 0;
@@ -347,6 +358,10 @@ export function registerBazaPlanApp(app: FastifyInstance, deps: BazaPlanAppDeps)
           },
         }),
       ]);
+      // вернуться к тренировкам — кнопкой меню в том же чате: искать сообщение с первой неделей не нужно
+      void webAppButton(user.telegramUserId, 'Тренировка')
+        .then((b) => bazaCall('setChatMenuButton', { chat_id: Number(user.telegramUserId), menu_button: { type: 'web_app', ...b } }))
+        .catch(() => undefined);
       track('baza_plan_installed', { userId: user.id, tenantId, props: { goal: snap.goal, paid, replaced: Boolean(program) } });
     }
     return ok({ session: await deps.selfSession(user.id), clientId: client.id });

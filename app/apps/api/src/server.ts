@@ -1187,7 +1187,15 @@ app.post('/clients/:id/workouts', async (req) => {
     running: running?.startedAt ? { startedAtMs: running.startedAt.getTime(), lastActiveAtMs: running.lastActiveAt?.getTime() ?? null } : null,
   });
   const resumeRunning = async (runId: string) => {
-    const full = await loadWorkout(runId, c.tenantId);
+    let full = await loadWorkout(runId, c.tenantId);
+    // начали только что, и первый запрос ещё раскладывает упражнения (страница перезагрузилась, двойное касание):
+    // отданная сейчас тренировка была бы пустой, «Упражнений пока нет», и такой бы и осталась на телефоне
+    const filling = () => full && full.source !== 'manual' && Date.now() - (full.startedAt?.getTime() ?? 0) < 15_000
+      && (!full.exercises.length || full.exercises.some((e) => !e.sets.length));
+    for (let i = 0; i < 12 && filling(); i++) {
+      await new Promise((r) => setTimeout(r, 200));
+      full = await loadWorkout(runId, c.tenantId);
+    }
     if (!full) return fail('WORKOUT_NOT_FOUND', 'not found');
     const dto = await fillPrev(workoutDto(full), c.tenantId, id, full.startedAt ?? new Date(), full.gymId);
     // lastActiveAt — секундомер второго устройства идёт от настоящего старта и знает простой

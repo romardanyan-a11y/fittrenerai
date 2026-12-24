@@ -838,7 +838,9 @@ export function registerFeatures(app: FastifyInstance) {
       TimeBoxBodySchema.nullable().optional(),
     ),
     /** последнее действие (фоновое сохранение отметок, ?sync=1) */
-    lastActiveAt: z.string().datetime().optional(),
+    // null — «отметок ещё не было»: так отдаёт сервер продолженную тренировку, и телефон шлёт её обратно
+    // как есть. Раньше завершение отклонялось: «Сервер не принял тренировку»
+    lastActiveAt: z.string().datetime().nullable().optional().transform((v) => v ?? undefined),
     /** комментарий к тренировке («новый зал, всё на тренажёрах», «болела голова») */
     note: cut(1000).nullable().optional(),
     exercises: z.array(z.object({

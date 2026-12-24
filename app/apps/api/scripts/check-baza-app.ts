@@ -120,10 +120,16 @@ try {
   expect('источник и согласие записаны', [user.source, Boolean(user.healthConsentAt)], ['baza', true]);
 
   console.log('тренировка:');
-  const w = (await call(tok, 'POST', `/clients/${cid}/workouts`, { programWeek: 1, programDay: 1 })).data;
+  // два запроса разом (перезагрузка страницы, двойное касание): второй ждёт упражнений, а не отдаёт пустую
+  const pair = await Promise.all([0, 1].map(() => call(tok, 'POST', `/clients/${cid}/workouts`, { programWeek: 1, programDay: 1, resume: true })));
+  const w = pair[0]!.data;
+  expect('двойной старт: одна тренировка, обе полные', pair.map((x) => [x.data?.id === w.id, x.data?.exercises.length, x.data?.exercises.every((e: Json) => e.sets.length > 0)]), [[true, kgs.length, true], [true, kgs.length, true]]);
   expect('подходы с весами на месте', [w.exercises.length, w.exercises[0].sets.length > 0, w.exercises[0].sets[0].weight > 0], [kgs.length, true, true]);
   const notes = prog.weeks[0].days[0].exercises.filter((e: Json) => e.note).length;
   expect('подсказки плана дошли до тренировки', w.exercises.filter((e: Json) => e.planNote).length, notes);
+  // продолженная тренировка приходит с lastActiveAt: null, телефон шлёт её обратно как есть
+  const resumed = pair.map((x) => x.data).find((x) => x?.resumed);
+  expect('продолженную тренировку можно сохранить', [Boolean(resumed), (await call(tok, 'PATCH', `/workouts/${w.id}`, { ...resumed, exercises: w.exercises })).error ?? null], [true, null]);
   const done = await call(tok, 'POST', `/workouts/${w.id}/complete`, { exercises: w.exercises.map((e: Json) => ({ id: e.id, exerciseId: e.exerciseId, orderIndex: e.orderIndex, sets: e.sets.map((s: Json) => ({ ...s, done: true })) })) });
   expect('тренировка завершается', done.error ?? null, null);
   expect('повторная установка ничего не меняет', (await call(tok, 'POST', '/me/plan/install', { orderId: order.id })).data?.clientId, cid);

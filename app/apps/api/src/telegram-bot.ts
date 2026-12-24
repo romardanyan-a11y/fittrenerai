@@ -124,7 +124,7 @@ export const FORK_URL = (process.env.FORK_URL ?? (APP_URL.replace(/\/$/, '') ===
 const FORK_FLAG = 'srv.entry';
 const forkCache = new Map<string, { fork: boolean; at: number }>();
 
-async function prefersFork(chatId: string): Promise<boolean> {
+export async function prefersFork(chatId: string): Promise<boolean> {
   if (!FORK_URL) return false;
   const hit = forkCache.get(chatId);
   if (hit && Date.now() - hit.at < 10 * 60_000) return hit.fork;
