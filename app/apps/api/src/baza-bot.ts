@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { prisma } from '@fit/db';
-import { TG_API, TG_TIMEOUT_MS, tgCall, botUsername } from './telegram-bot.js';
+import { TG_API, TG_TIMEOUT_MS, tgCall, tgSendForm, botUsername } from './telegram-bot.js';
 import { adminIds } from './analytics.js';
 import { benchTier, parseBench } from './baza-level.js';
 import { BENCH_MINI_APP_HTML, PLAN_MINI_APP_HTML, parseLevelData, parseSiteStart, parseWidgetData } from './baza-widget.js';
@@ -158,8 +158,7 @@ async function uploadCard(card: BotCard, fields: Record<string, string>, markup?
   for (const [k, v] of Object.entries(fields)) form.set(k, v);
   if (markup) form.set('reply_markup', JSON.stringify(markup));
   form.set('photo', new Blob([new Uint8Array(readFileSync(join(CARDS, `${card}.jpg`)))], { type: 'image/jpeg' }), `${card}.jpg`);
-  const res = await fetch(`${TG_API}/bot${TOKEN}/sendPhoto`, { method: 'POST', body: form, signal: AbortSignal.timeout(Math.max(TG_TIMEOUT_MS, 30_000)) });
-  return await res.json() as Awaited<ReturnType<typeof call>>;
+  return tgSendForm(TOKEN, 'sendPhoto', form, 30_000);
 }
 
 export function bazaApiBase(): string {

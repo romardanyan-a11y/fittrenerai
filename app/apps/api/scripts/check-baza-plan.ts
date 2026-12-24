@@ -27,11 +27,18 @@ type Json = Record<string, unknown>;
 const tg: Array<{ method: string; body: Json }> = [];
 const yk = new Map<string, Json & { status: string }>();
 let widgetsWork = true;
+let refusedByRelay = 0;
 const realFetch = globalThis.fetch;
 globalThis.fetch = (async (url: Parameters<typeof realFetch>[0], init?: RequestInit) => {
   const u = String(url);
-  if (u.startsWith('https://api.telegram.org/')) {
+  const relay = u.startsWith('https://api.telegram.org/');
+  if (relay || u.startsWith('https://fittrenerai1.romardanyan.workers.dev/tgapi/')) {
     const method = u.split('/').pop()!;
+    // как на рабочем сервере: файл больше 1 МБ посредник отбивает своей страницей, запасная дорога пропускает
+    if (relay && init?.body instanceof FormData && [...init.body.values()].reduce((n, v) => n + (typeof v === 'string' ? v.length : (v as File).size), 0) > 1048576) {
+      refusedByRelay++;
+      return new Response('<html>\r\n<head><title>413 Request Entity Too Large</title></head>\r\n</html>', { status: 413 });
+    }
     let body: Json = {};
     if (typeof init?.body === 'string') body = JSON.parse(init.body) as Json;
     else if (init?.body instanceof FormData) body = Object.fromEntries([...init.body.entries()].map(([k, v]) => [k, typeof v === 'string' ? v : `<file ${(v as File).name} ${(v as File).size}>`]));
@@ -193,6 +200,7 @@ try {
   check('виджет отмечен «оплачено»', sent('editMessageWidgetData', U1).some((x) => String(x.body.chat_data).includes('paid')));
   await app.inject({ method: 'POST', url: '/billing/webhooks/yookassa', payload: { event: 'payment.succeeded', object: { id: pay!.id, metadata: { kind: 'baza_plan' } } } });
   await sleep(500);
+  check('большой файл посредник отбил, запасной дорогой он дошёл', refusedByRelay > 0, refusedByRelay);
   check('повтор вебхука не шлёт файл второй раз', sent('sendDocument', U1).length === before + 1);
 
   // 6 — Анкета кнопками в чате с нуля (пол → цифры → дни ...), сильный уровень

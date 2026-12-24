@@ -45,6 +45,26 @@ export const TG_API = (process.env.TELEGRAM_API_BASE ?? 'https://api.telegram.or
  */
 export const TG_TIMEOUT_MS = 15_000;
 export const TG_FILE_TIMEOUT_MS = 60_000;
+/** Запасная дорога для файлов: воркер Cloudflare (worker.js, /tgapi) пропускает запросы до 100 МБ. */
+const TG_FILE_RESERVE = 'https://fittrenerai1.romardanyan.workers.dev/tgapi';
+export interface TgReply { ok?: boolean; description?: string; error_code?: number; result?: unknown }
+/**
+ * Файл формой (24.12.2026). Между сервером и Telegram стоит посредник, и большой запрос он отбивает страницей
+ * <html> вместо ответа Telegram: PDF плана 2,6 МБ не дошёл. Ответ не от Telegram — тот же запрос запасной дорогой.
+ */
+export async function tgSendForm(token: string, method: string, form: FormData, timeoutMs = TG_FILE_TIMEOUT_MS): Promise<TgReply> {
+  let refused = '';
+  // если основная дорога и есть воркер, это просто вторая попытка
+  for (const base of [TG_API, TG_FILE_RESERVE]) {
+    const res = await fetch(`${base}/bot${token}/${method}`, { method: 'POST', body: form, signal: AbortSignal.timeout(timeoutMs) });
+    const text = await res.text();
+    try { return JSON.parse(text) as TgReply; } catch { /* отвечал не Telegram */ }
+    const why = /<title>([^<]+)/i.exec(text)?.[1] ?? text.slice(0, 80);
+    refused += `${refused && '; '}${new URL(base).host}: ${res.status} ${why}`;
+    console.warn('telegram file refused on the way', { method, host: new URL(base).host, status: res.status, why });
+  }
+  return { ok: false, description: `файл не дошёл до Telegram (${refused})` };
+}
 const OLD_TOKEN = process.env.TELEGRAM_BOT_TOKEN ?? '';
 const NEW_TOKEN = process.env.TELEGRAM_NEW_BOT_TOKEN ?? '';
 const OLD_BOT: Bot | null = OLD_TOKEN
@@ -683,8 +703,8 @@ export async function tgSendDocument(chatId: string, file: { name: string; bytes
   form.append('chat_id', chatId);
   if (caption) form.append('caption', caption);
   form.append('document', new Blob([new Uint8Array(file.bytes)], { type: file.type }), file.name);
-  const res = await fetch(`${TG_API}/bot${bot.token}/sendDocument`, { method: 'POST', body: form, signal: AbortSignal.timeout(TG_FILE_TIMEOUT_MS) });
-  return (await res.json()) as { ok?: boolean; skipped?: boolean; description?: string };
+  const reply: TgReply & { skipped?: boolean } = await tgSendForm(bot.token, 'sendDocument', form);
+  return reply;
 }
 
 export function registerTelegram(app: FastifyInstance) {
