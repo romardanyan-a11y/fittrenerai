@@ -1,6 +1,6 @@
 import { prisma } from '@fit/db';
 import { buildBenchPlan, cycleGain, planLength, planSummary, type BenchPlanInput, type BenchTier } from '@fit/domain';
-import { botUsername, TG_API, TG_TIMEOUT_MS } from './telegram-bot.js';
+import { botUsername, tgSendForm } from './telegram-bot.js';
 import { benchPercentile, benchTier, benchVerdict, levelName, levelReaction, oneRepMax, parseBench, type BenchInput } from './baza-level.js';
 import { planHtml, renderLevelCard, renderPlanPdf, renderPlanPreviews } from './baza-plan-pdf.js';
 import { FOCUS, programFacts, programKeyFor, renderProgramPdf, renderProgramPreviews, type RostProgramInput } from './baza-program-pdf.js';
@@ -455,9 +455,8 @@ async function sendPdf(chatId: string, pdf: Buffer, fileName: string, caption: T
   for (const [k, v] of Object.entries(textFields('caption', caption))) form.set(k, v);
   if (markup) form.set('reply_markup', JSON.stringify(markup));
   form.set('document', new Blob([new Uint8Array(pdf)], { type: 'application/pdf' }), fileName);
-  const res = await fetch(`${TG_API}/bot${token}/sendDocument`, { method: 'POST', body: form, signal: AbortSignal.timeout(Math.max(TG_TIMEOUT_MS, 60_000)) });
-  const j = (await res.json()) as { ok?: boolean; description?: string };
-  if (!j.ok) throw new Error(`sendDocument: ${j.description ?? res.status}`);
+  const j = await tgSendForm(token, 'sendDocument', form);
+  if (!j.ok) throw new Error(`sendDocument: ${j.description ?? 'нет ответа'}`);
 }
 
 /** Картинки буфером: одна (sendPhoto) или альбомом (sendMediaGroup, подпись у первой). */
@@ -473,9 +472,8 @@ export async function sendPhotos(chatId: string | number, pics: Buffer[], captio
     form.set('media', JSON.stringify(pics.map((_, i) => ({ type: 'photo', media: `attach://p${i}`, ...(i === 0 && caption ? textFields('caption', caption) : {}) }))));
     pics.forEach((b, i) => form.set(`p${i}`, new Blob([new Uint8Array(b)], { type: 'image/jpeg' }), `p${i}.jpg`));
   }
-  const res = await fetch(`${TG_API}/bot${token}/${pics.length === 1 ? 'sendPhoto' : 'sendMediaGroup'}`, { method: 'POST', body: form, signal: AbortSignal.timeout(Math.max(TG_TIMEOUT_MS, 60_000)) });
-  const j = (await res.json()) as { ok?: boolean; description?: string };
-  if (!j.ok) throw new Error(`sendPhoto: ${j.description ?? res.status}`);
+  const j = await tgSendForm(token, pics.length === 1 ? 'sendPhoto' : 'sendMediaGroup', form);
+  if (!j.ok) throw new Error(`sendPhoto: ${j.description ?? 'нет ответа'}`);
 }
 
 /* ------------------------------ уровень ------------------------------ */
