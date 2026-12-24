@@ -1063,6 +1063,41 @@ export const mockApi: Api = {
       sessionToken: 'demo-token',
     };
   },
+  // план из бота: ?mock=guest&plan=demo — экран «первая неделя готова», &paid=1 — оплачен, &rest=1 — день отдыха
+  async getBotPlan(orderId) {
+    await delay(120);
+    const p = programs.cl_anna;
+    const installed = p?.templateKey === 'baza_mass';
+    if (!installed && !orderId) return null;
+    const q = new URLSearchParams(window.location.search);
+    const full = (await this.bookProgramDraft('cl_anna', 'rost_b1')).weeks;
+    const paid = q.has('paid');
+    const rest = q.has('rest');
+    const unlockedNow = installed && paid && p!.weeks.length < full.length;
+    if (unlockedNow) p!.weeks = full;
+    const open = installed ? p!.weeks.length : paid ? full.length : 1;
+    return {
+      orderId: 'demo', goal: 'mass', title: 'Больше мышц', name: 'Анна', installed, unlockedNow, paid, paidOrderId: null,
+      consent: false, replaces: p && !installed && storageGet('fit-mock-as') === 'self' ? p.title : null,
+      weeks: full.length, openWeeks: open, workouts: full.reduce((n, w) => n + w.days.length, 0), perWeek: full[0]!.days.length,
+      week: { days: full[0]!.days.map((d) => ({ title: d.title, exercises: d.exercises.map((e) => ({ name: e.name, exerciseId: e.exerciseId, mediaId: e.mediaId ?? null, sets: e.sets, reps: e.reps, repsMin: e.repsMin ?? null, repsMax: e.repsMax ?? null, weightKg: e.weightKg })) })) },
+      locked: full.slice(open).map((w) => ({ week: w.week, phase: w.phase ?? null, days: w.days.map((d) => d.title), sets: w.days.reduce((n, d) => n + d.exercises.reduce((m, e) => m + e.sets, 0), 0) })),
+      price: rest || paid ? null : 690, payUrl: rest || paid ? null : 'https://t.me/roma_baza_bot?start=app_pay', rest,
+    };
+  },
+  async installBotPlan(_orderId) {
+    await delay(300);
+    storageSet('fit-mock-as', 'self');
+    const anna = clients.find((c) => c.id === 'cl_anna');
+    if (anna) { anna.primaryGoal = 'Набор массы'; anna.experienceLevel = 'beginner'; anna.environment = 'gym'; }
+    const draft = await this.bookProgramDraft('cl_anna', 'rost_b1');
+    const paid = new URLSearchParams(window.location.search).has('paid');
+    programs.cl_anna = {
+      id: uid('prog'), clientId: 'cl_anna', templateKey: 'baza_mass', title: 'Больше мышц', createdAt: new Date().toISOString().slice(0, 10),
+      weeks: paid ? draft.weeks : draft.weeks.slice(0, 1), meta: { ...draft.meta, copiedFrom: 'План Ромы из бота' },
+    };
+    return { session: SELF_SESSION, clientId: 'cl_anna' };
+  },
   async becomeSelf(): Promise<Session> {
     await delay(150);
     storageSet('fit-mock-as', 'self');
@@ -1482,7 +1517,7 @@ export const mockApi: Api = {
       secondaryMuscles: [],
       category: input.category,
       mediaId: null,
-    } as Exercise;
+    } as unknown as Exercise;
   },
   async getFavoriteExerciseIds() {
     await delay(60);

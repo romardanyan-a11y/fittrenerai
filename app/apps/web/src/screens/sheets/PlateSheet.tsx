@@ -6,6 +6,7 @@ import { useApp } from '../../store/app.js';
 import { Sheet, Card, Button, Pill, Segmented, Stepper } from '../../components/ui.js';
 import { Icon } from '../../components/Icon.js';
 import { Odometer } from '../../components/Odometer.js';
+import { NumText } from '../../components/NumText.js';
 import { haptics } from '../../platform/telegram.js';
 import { playSound } from '../../lib/sound.js';
 
@@ -293,12 +294,12 @@ export function PlateSheet() {
                   border: '1px solid var(--line)', background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14,
                 }}
               />
-              <Button variant="primary" onClick={addCustomPlate}>Накинуть</Button>
+              <Button onClick={addCustomPlate}>Накинуть</Button>
             </div>
           )}
           {exId && setId && total !== initialTarget && (
             <div style={{ marginTop: 12 }}>
-              <Button variant="primary" fullWidth onClick={applyWeight}>
+              <Button full onClick={applyWeight}>
                 Поставить {fmt(total)} кг в подход
               </Button>
             </div>

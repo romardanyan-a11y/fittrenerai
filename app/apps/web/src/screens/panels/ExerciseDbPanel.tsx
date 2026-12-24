@@ -440,7 +440,7 @@ export function ExerciseDbPanel({ asTab }: { asTab?: boolean } = {}) {
               ))}
             </div>
           </div>
-          <Button variant="primary" fullWidth disabled={newName.trim().length < 2 || creating} onClick={() => void submitCreate()}>
+          <Button full disabled={newName.trim().length < 2 || creating} onClick={() => void submitCreate()}>
             {creating ? 'Создаём…' : mode === 'view' ? 'Создать упражнение' : 'Создать и добавить'}
           </Button>
         </div>

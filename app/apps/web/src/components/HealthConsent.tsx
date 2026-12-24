@@ -23,8 +23,9 @@ const what = (self: boolean) =>
   `вес, замеры, травмы и ограничения, самочувствие — чтобы приложение считало нагрузку и питание${self ? '' : ', а тренер видел их'}`;
 
 /** Отметка тушью (Ink Mark Rule): пусто — контур, отмечено — заливка цветом текста с галочкой цветом фона. */
-export function ConsentCheck({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
-  const self = useIsSelf();
+export function ConsentCheck({ checked, onChange, forSelf }: { checked: boolean; onChange: (v: boolean) => void; /** человек ещё не вошёл в своё пространство, но тренера у него точно не будет */ forSelf?: boolean }) {
+  const isSelf = useIsSelf();
+  const self = forSelf ?? isSelf;
   return (
     <div className="consent-check">
       <button

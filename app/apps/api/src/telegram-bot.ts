@@ -67,7 +67,7 @@ export function botMove(): { to: string; from: string } | null {
   return { to: botUsername(), from: OLD_BOT.username ?? process.env.TELEGRAM_BOT_USERNAME ?? 'FitTrenerAI_Bot' };
 }
 /** Подпись initData мини-аппа: основным ботом или прежним (люди открывают из обоих чатов). */
-export function verifyInitData(initData: string): { user: TelegramUser; viaMain: boolean } | null {
+export function verifyInitData(initData: string): { user: TelegramUser; viaMain: boolean; viaBaza?: boolean } | null {
   if (NEW_BOT) {
     const u = validateInitData(initData, NEW_BOT.token);
     if (u) return { user: u, viaMain: true };
@@ -76,8 +76,17 @@ export function verifyInitData(initData: string): { user: TelegramUser; viaMain:
     const u = validateInitData(initData, OLD_BOT.token);
     if (u) return { user: u, viaMain: !NEW_BOT };
   }
+  // кнопка «Начать тренировку» в @roma_baza_bot: приложение открывается прямо в том чате (baza-plan-app.ts)
+  const baza = bazaTokenOf();
+  if (baza) {
+    const u = validateInitData(initData, baza);
+    if (u) return { user: u, viaMain: false, viaBaza: true };
+  }
   return null;
 }
+/** Токен бота «БАЗА» знает baza-bot.ts, а он сам зависит от этого файла: сообщает его при старте. */
+let bazaTokenOf: () => string = () => '';
+export function acceptBazaLogin(token: () => string): void { bazaTokenOf = token; }
 export const telegramConfigured = Boolean(MAIN_BOT);
 /** Человек начал чат с основным ботом — дальше уведомления ему пишет основной. */
 export async function markMainBotChat(tgId: string | number | undefined | null): Promise<void> {
@@ -115,7 +124,7 @@ export const FORK_URL = (process.env.FORK_URL ?? (APP_URL.replace(/\/$/, '') ===
 const FORK_FLAG = 'srv.entry';
 const forkCache = new Map<string, { fork: boolean; at: number }>();
 
-async function prefersFork(chatId: string): Promise<boolean> {
+export async function prefersFork(chatId: string): Promise<boolean> {
   if (!FORK_URL) return false;
   const hit = forkCache.get(chatId);
   if (hit && Date.now() - hit.at < 10 * 60_000) return hit.fork;

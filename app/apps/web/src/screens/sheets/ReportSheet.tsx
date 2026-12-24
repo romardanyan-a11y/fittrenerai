@@ -351,7 +351,7 @@ export function ReportSheet() {
           )}
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-          <Button variant="primary" disabled={!stickerBlob} onClick={() => void copySticker()}>Скопировать</Button>
+          <Button disabled={!stickerBlob} onClick={() => void copySticker()}>Скопировать</Button>
           <Button variant="ghost" disabled={!stickerBlob} onClick={() => void downloadSticker()}>Скачать PNG</Button>
         </div>
       </Sheet>

@@ -313,6 +313,12 @@ export const liveApi: Api = {
     setToken(s.sessionToken);
     return s;
   },
+  getBotPlan: (orderId) => req<import('./types.js').BotPlan | null>(`/me/plan${orderId ? `?order=${encodeURIComponent(orderId)}` : ''}`),
+  async installBotPlan(orderId, health) {
+    const r = await req<{ session: import('@fit/shared').Session; clientId: string }>('/me/plan/install', { method: 'POST', body: JSON.stringify({ orderId, health }) });
+    setToken(r.session.sessionToken);
+    return r;
+  },
   async removeClient(clientId) {
     await req(`/clients/${clientId}/remove`, { method: 'POST' });
   },

@@ -249,6 +249,7 @@ export function GymMode({ onExit, onLeave, onMenu, onFinish, finishing, onEditWe
                 <div className={ex.gym?.newHere ? 'gym-hint new' : 'gym-hint'}><Icon name="pin" size={14} style={{ flexShrink: 0, marginTop: 2 }} /><span>{gymHint(ex)}</span></div>
               )}
               {/* комментарий к упражнению — «сиденье на 4»: тап — изменить */}
+              {ex.planNote && <p style={{ margin: '6px 0 0', fontSize: 14, fontWeight: 600, lineHeight: 1.4, overflowWrap: 'anywhere' }}>{ex.planNote}</p>}
               {ex.note && (
                 <button type="button" onClick={() => onComment(ex.id, null)} aria-label="Изменить комментарий к упражнению"
                   style={{ display: 'flex', gap: 5, marginTop: 5, padding: 0, border: 0, background: 'none', textAlign: 'left', color: 'var(--text-dim)', fontSize: 14, lineHeight: 1.35, overflowWrap: 'anywhere' }}>

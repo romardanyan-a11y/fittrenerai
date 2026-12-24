@@ -32,6 +32,7 @@ export const SOURCES: Record<string, string> = {
   ref: 'Приглашение тренера',
   friend: 'Позвал друг',
   book: 'Книга «РОСТ»',
+  baza: 'Бот «БАЗА»',
   none: 'Без метки',
 };
 

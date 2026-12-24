@@ -21,6 +21,7 @@ import { TabBar } from './components/TabBar.js';
 import { SideNav } from './components/SideNav.js';
 import { useDesktop } from './lib/desktop.js';
 import { ClientHomeScreen } from './screens/ClientHomeScreen.js';
+import { takePlanLink } from './lib/planLink.js';
 import { RoleChoiceScreen } from './screens/RoleChoiceScreen.js';
 import { needsOnboarding } from './lib/onboarding.js';
 import { useDeepLink } from './lib/deepLink.js';
@@ -40,6 +41,7 @@ import { APP_NAME } from '@fit/shared';
  * основном файле — иначе после входа был бы второй заход в сеть и ещё одна пауза.
  */
 const GroupWorkoutScreen = lazy(() => import('./screens/GroupWorkoutScreen.js').then((m) => ({ default: m.GroupWorkoutScreen })));
+const PlanStartScreen = lazy(() => import('./screens/PlanStartScreen.js').then((m) => ({ default: m.PlanStartScreen })));
 const SchedulePanel = lazy(() => import('./screens/panels/SchedulePanel.js').then((m) => ({ default: m.SchedulePanel })));
 const ExerciseDbPanel = lazy(() => import('./screens/panels/ExerciseDbPanel.js').then((m) => ({ default: m.ExerciseDbPanel })));
 const ClientProfileScreen = lazy(() => import('./screens/ClientProfileScreen.js').then((m) => ({ default: m.ClientProfileScreen })));
@@ -94,6 +96,8 @@ export function App() {
   const [slow, setSlow] = useState(false);
   // «Повторить» на экране ошибки — снова войти, без перезагрузки и повторной закачки приложения
   const [attempt, setAttempt] = useState(0);
+  // кнопка «Начать тренировку» в боте «БАЗА» (?plan=…): сначала первая неделя плана, а не выбор роли
+  const [planOrder, setPlanOrder] = useState(takePlanLink);
   // вход сам повторяет запрос на слабой сети (api/live.ts) — показываем это на заставке
   const [retrying, setRetrying] = useState<{ attempt: number; of: number } | null>(null);
   useEffect(() => {
@@ -260,6 +264,16 @@ export function App() {
             {retrying ? `Связь медленная — пробую ещё раз (${retrying.attempt} из ${retrying.of})` : slow ? 'Связь медленная — ещё чуть-чуть' : 'Разминаемся…'}
           </div>
         </div>
+      </div>
+    );
+  }
+
+  if (planOrder) {
+    return (
+      <div className="app-frame">
+        <AnalyticsHost />
+        <Suspense fallback={<ScreenLoading />}><PlanStartScreen orderId={planOrder} onLeave={() => setPlanOrder(null)} /></Suspense>
+        <Toasts />
       </div>
     );
   }

@@ -35,7 +35,7 @@ import { adjustWorkoutForDay, toggleLoadAdjust, loadAdjustDto } from './day-adju
 import { activePause, pausesOf } from './pauses.js';
 import { clientDailyStreak } from './streak.js';
 import { liveWorkoutOf } from './workout-run.js';
-import { workoutFacts, pluralRu, isGymDependent, periodDaysLeft, sessionOnComplete, sessionOnDelete, lateSyncAction, isServerRowId, restoredSetPlan, restoredExercisePlan, syncRowAction, syncRemoves } from '@fit/domain';
+import { workoutFacts, readableNote, pluralRu, isGymDependent, periodDaysLeft, sessionOnComplete, sessionOnDelete, lateSyncAction, isServerRowId, restoredSetPlan, restoredExercisePlan, syncRowAction, syncRemoves } from '@fit/domain';
 
 /**
  * Growth features (LAUNCH_PLAN §4): training packages, program templates,
@@ -368,7 +368,7 @@ export async function prevBest(tenantId: string, clientId: string, exerciseId: s
  * заполнялось только при открытии тренировки на правку: в живой тренировке подсказок не было.
  */
 export async function fillPrev(
-  dto: { exercises: Array<{ exerciseId: string; prev?: { weight: number; reps: number } | null; gym?: { newHere: boolean; home: { weight: number; reps: number } | null } | null }> },
+  dto: { programWeek?: number | null; programDay?: number | null; exercises: Array<{ exerciseId: string; planNote?: string | null; prev?: { weight: number; reps: number } | null; gym?: { newHere: boolean; home: { weight: number; reps: number } | null } | null }> },
   tenantId: string, clientId: string, before: Date,
   /** зал тренировки: «в прошлый раз» на тренажёре — из того же зала */
   gymId: string | null = null,
@@ -381,18 +381,36 @@ export async function fillPrev(
   const home = client?.homeGymId ?? null;
   const here = gymOf(gymId, home);
   const dep = new Map(meta.map((m) => [m.id, isGymDependent(m)]));
-  const [best, hints] = await Promise.all([
+  const [best, hints, planNotes] = await Promise.all([
     Promise.all(ids.map(async (id) => [id, await prevBest(tenantId, clientId, id, before, { gymId: here, dependent: dep.get(id) ?? false, homeGymId: home }, { bodyweight: true })] as const)).then((r) => new Map(r)),
     // не в основном зале: тренажёр здесь новый? и что было на нём в основном
     gymHints(tenantId, clientId, here, home, meta.map((m) => ({ exerciseId: m.id, nameEn: m.nameEn, equipment: m.equipment })), before),
+    planNotesOf(dto, tenantId, clientId),
   ]);
   for (const ex of dto.exercises) {
+    ex.planNote = planNotes.get(ex.exerciseId)?.shift() ?? null;
     const b = best.get(ex.exerciseId);
     ex.prev = b ? { weight: b.weight, reps: b.reps } : null;
     const h = hints.get(ex.exerciseId);
     ex.gym = h ? { newHere: h.newHere, home: h.home } : null;
   }
   return dto;
+}
+
+/**
+ * Подсказки программы к упражнениям дня: «С паузой 2 с на груди», «Три попытки: 80 → 85 → 87,5 кг».
+ * Вариант жима в каталоге — тот же «Жим лёжа», и без подсказки его делали бы как обычный.
+ * Одно упражнение дважды за день — подсказки идут по порядку.
+ */
+async function planNotesOf(
+  dto: { programWeek?: number | null; programDay?: number | null }, tenantId: string, clientId: string,
+): Promise<Map<string, Array<string | null>>> {
+  const notes = new Map<string, Array<string | null>>();
+  if (!dto.programWeek || !dto.programDay) return notes;
+  const p = await prisma.clientProgram.findFirst({ where: { clientId, tenantId }, select: { plan: true } });
+  const day = (p?.plan as ProgramWeek[] | undefined)?.find((w) => w.week === dto.programWeek)?.days[dto.programDay - 1];
+  for (const e of day?.exercises ?? []) notes.set(e.exerciseId, [...(notes.get(e.exerciseId) ?? []), e.note?.trim() ? readableNote(e.note.trim()) : null]);
+  return notes;
 }
 
 /** Consecutive ISO-week streak (weeks with ≥1 completed workout, counting back from this week). */
@@ -820,7 +838,9 @@ export function registerFeatures(app: FastifyInstance) {
       TimeBoxBodySchema.nullable().optional(),
     ),
     /** последнее действие (фоновое сохранение отметок, ?sync=1) */
-    lastActiveAt: z.string().datetime().optional(),
+    // null — «отметок ещё не было»: так отдаёт сервер продолженную тренировку, и телефон шлёт её обратно
+    // как есть. Раньше завершение отклонялось: «Сервер не принял тренировку»
+    lastActiveAt: z.string().datetime().nullable().optional().transform((v) => v ?? undefined),
     /** комментарий к тренировке («новый зал, всё на тренажёрах», «болела голова») */
     note: cut(1000).nullable().optional(),
     exercises: z.array(z.object({

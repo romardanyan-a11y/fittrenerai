@@ -11,7 +11,7 @@ export type IconName =
   | 'users' | 'calendar' | 'dumbbell' | 'user' | 'chart' | 'gift' | 'megaphone'
   | 'link' | 'card' | 'plus' | 'chevron' | 'camera' | 'note' | 'ruler' | 'apple'
   | 'doc' | 'play' | 'edit' | 'trash' | 'check' | 'flame' | 'snow' | 'trophy' | 'sparkles'
-  | 'timer' | 'target' | 'blocks' | 'search' | 'video' | 'sun' | 'moon' | 'back'
+  | 'lock' | 'timer' | 'target' | 'blocks' | 'search' | 'video' | 'sun' | 'moon' | 'back'
   | 'sleep' | 'muscle' | 'bolt' | 'ticket' | 'scale' | 'star'
   | 'send' | 'refresh' | 'close' | 'mic' | 'warning' | 'money' | 'pin'
   | 'book' | 'chain' | 'news' | 'up' | 'down' | 'copy' | 'minus' | 'bell'
@@ -63,6 +63,7 @@ const PATHS: Record<IconName, React.ReactNode> = {
   sparkles: <><path d="M12 3.5l1.6 4.4 4.4 1.6-4.4 1.6L12 15.5l-1.6-4.4L6 9.5l4.4-1.6z" /><path d="M18 15l.8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8z" /></>,
   timer: <><circle cx="12" cy="13.5" r="7.5" /><path d="M12 9.5v4l2.5 1.8M9.5 2.5h5" /></>,
   target: <><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="4" /><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none" /></>,
+  lock: <><rect x="5" y="10.5" width="14" height="9.5" rx="2.5" /><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" /></>,
   blocks: <><rect x="3.5" y="3.5" width="7" height="7" rx="2" /><rect x="13.5" y="3.5" width="7" height="7" rx="2" /><rect x="3.5" y="13.5" width="7" height="7" rx="2" /><path d="M17 13.5v7M13.5 17h7" /></>,
   search: <><circle cx="11" cy="11" r="6.5" /><path d="M15.8 15.8L20.5 20.5" /></>,
   video: <><rect x="3" y="6" width="12.5" height="12" rx="3" /><path d="M15.5 10.5l5.5-3v9l-5.5-3z" /></>,

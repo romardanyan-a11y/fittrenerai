@@ -541,6 +541,8 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
               </div>
 
               {/* план из программы: запас и темп — словами; мышцы и зал — только у активного */}
+              {/* подсказка программы: пауза, стоп над грудью, три попытки — без неё это был бы обычный жим */}
+              {e.planNote && <p style={{ margin: '8px 2px 0', fontSize: 14, fontWeight: 600, lineHeight: 1.4, overflowWrap: 'anywhere' }}>{e.planNote}</p>}
               {active && how && <p style={{ margin: '8px 2px 0', fontSize: 14, color: 'var(--text-dim)', lineHeight: 1.4 }}>{how}</p>}
               {active && deloadWeek && <p style={{ margin: '4px 2px 0', fontSize: 14, color: 'var(--text-dim)', lineHeight: 1.4 }}>Лёгкая неделя: вес ниже обычного специально.</p>}
               {gymHint(e) && (
@@ -960,7 +962,7 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
 function SetRow({ rowRef, index, set, warm, current, rolling, timed, perHand, prev, onActivate, onWeight, onReps, onStepWeight, onStepReps, onToggle }: {
   rowRef?: React.MutableRefObject<HTMLDivElement | null>;
   index: number; set: WorkoutSet; warm?: boolean; current: boolean; rolling?: boolean; timed?: boolean; perHand?: boolean;
-  prev?: { weight: number; reps: number };
+  prev?: { weight: number; reps: number } | null;
   onActivate: () => void;
   onWeight: (v: number) => void; onReps: (v: number) => void;
   onStepWeight: (dir: 1 | -1) => void; onStepReps: (dir: 1 | -1) => void; onToggle: () => void;
@@ -1581,97 +1583,26 @@ function rirPlain(rpe: number | null): string | null {
 }
 
 /**
- * «Удержи, чтобы завершить» (Hold-to-Finish): 0,75 с удержания с плавной заливкой и
- * тремя нарастающими тактильными импульсами (light → medium → heavy → success).
- * Случайным касанием не сработает, а закрытие тренировки ощущается физически.
+ * «Завершить тренировку» — обычным нажатием (решение владельца 03.11.2026). Удержание возвращали 18.12.2026,
+ * и кнопка перестала срабатывать совсем: полностью сделанную тренировку нельзя было закончить.
+ * От второго касания по последней галочке защищает задержка 0,8 с после появления.
  */
 function FinishButton({ onFinish, finishing, style }: { onFinish: () => void; finishing: boolean; style: React.CSSProperties }) {
-  const [armedAt] = useState(() => Date.now() + 500);
-  const [holding, setHolding] = useState(false);
-  const [hint, setHint] = useState(false);
-  const timers = useRef<number[]>([]);
-  const fired = useRef(false);
-
-  const clear = () => {
-    timers.current.forEach((id) => window.clearTimeout(id));
-    timers.current = [];
-  };
-  useEffect(() => () => clear(), []);
-
-  function startHold(e: React.PointerEvent<HTMLButtonElement>) {
-    if (finishing || Date.now() < armedAt) return;
-    e.preventDefault();
-    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignore */ }
-    fired.current = false;
-    setHint(false);
-    setHolding(true);
-    haptics.light();
-    clear();
-    timers.current.push(
-      window.setTimeout(() => haptics.medium(), 250),
-      window.setTimeout(() => haptics.heavy(), 500),
-      window.setTimeout(() => {
-        fired.current = true;
-        setHolding(false);
-        haptics.success();
-        playSound('finish');
-        onFinish();
-      }, 750),
-    );
-  }
-
-  function cancelHold() {
-    clear();
-    if (holding && !fired.current) {
-      setHint(true);
-      timers.current.push(window.setTimeout(() => setHint(false), 1600));
-    }
-    setHolding(false);
-  }
-
+  const [armedAt] = useState(() => Date.now() + 800);
   return (
     <button
       type="button"
       disabled={finishing}
-      onPointerDown={startHold}
-      onPointerUp={cancelHold}
-      onPointerCancel={cancelHold}
-      onPointerLeave={cancelHold}
-      onKeyDown={(e) => {
-        if ((e.key === 'Enter' || e.key === ' ') && !finishing && Date.now() >= armedAt) {
-          e.preventDefault();
-          haptics.success();
-          playSound('finish');
-          onFinish();
-        }
+      onClick={() => {
+        if (finishing || Date.now() < armedAt) return;
+        haptics.success();
+        playSound('finish');
+        onFinish();
       }}
-      style={{
-        ...style,
-        position: 'relative',
-        overflow: 'hidden',
-        userSelect: 'none',
-        WebkitUserSelect: 'none',
-        touchAction: 'none',
-        transform: holding ? 'scale(0.985)' : undefined,
-        transition: 'transform 0.16s ease',
-      }}
+      style={style}
     >
-      <span
-        aria-hidden
-        style={{
-          position: 'absolute',
-          inset: 0,
-          background: 'rgba(255, 255, 255, 0.22)',
-          transformOrigin: 'left center',
-          transform: holding ? 'scaleX(1)' : 'scaleX(0)',
-          transition: holding ? 'transform 0.75s linear' : 'transform 0.18s ease-out',
-          pointerEvents: 'none',
-        }}
-      />
       <Icon name="check" size={20} strokeWidth={2.6} />
-      <span style={{ position: 'relative', zIndex: 1 }}>
-        {finishing ? 'Сохраняем…' : holding ? 'Держи ещё чуть-чуть…' : hint ? 'Удерживай, чтобы завершить' : 'Удержи — завершить'}
-      </span>
+      {finishing ? 'Сохраняем…' : 'Завершить тренировку'}
     </button>
   );
 }
