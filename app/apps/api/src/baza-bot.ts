@@ -1,4 +1,7 @@
 import crypto from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { prisma } from '@fit/db';
 import { TG_API, TG_TIMEOUT_MS, tgCall, botUsername } from './telegram-bot.js';
@@ -6,8 +9,9 @@ import { adminIds } from './analytics.js';
 import { benchTier, parseBench } from './baza-level.js';
 import { BENCH_MINI_APP_HTML, PLAN_MINI_APP_HTML, parseLevelData, parseSiteStart, parseWidgetData } from './baza-widget.js';
 import { validateInitData } from './init-data.js';
+import { blue, green, h, list, paras, progress, quote, textFields, Html, type Text } from './baza-text.js';
 import { ownsBook, sendBookFile, sendBookPreviews } from './baza-book.js';
-import { GOAL_BUTTONS, STOP_REASONS, STOP_ROW, askGoal, consumePendingFemale, onPlanCallback, onPlanOwner, onPlanText, onWidgetQuery, planFromSite, planStats, planTributeStatus, runPlanJobs, sendLevelWidget, showLevelResult, startPlan, submitPlanAnswers } from './baza-shop.js';
+import { GOAL_BUTTONS, STOP_REASONS, STOP_ROW, askGoal, consumePendingFemale, onPlanCallback, openPayFromApp, onPlanOwner, onPlanText, onWidgetQuery, planFromSite, planStats, planTributeStatus, runPlanJobs, sendLevelWidget, showLevelResult, startPlan, submitPlanAnswers } from './baza-shop.js';
 
 /**
  * Воронка «БАЗА» (09.11.2026, владелец: «надо всю воронку продумать, как у топовых фитнес-блогеров»).
@@ -112,8 +116,50 @@ async function call(method: string, body: Record<string, unknown>, timeoutMs = T
   }
 }
 
-async function say(chatId: string | number, text: string, markup?: Markup) {
-  return call('sendMessage', { chat_id: chatId, text, disable_web_page_preview: true, ...(markup ? { reply_markup: markup } : {}) });
+/** effect — анимация на весь экран при получении (EFFECT). */
+async function say(chatId: string | number, text: Text, markup?: Markup, effect?: string) {
+  const send = (t: Text, extra: Record<string, unknown> = {}) => call('sendMessage', { chat_id: chatId, ...textFields('text', t), disable_web_page_preview: true, ...(markup ? { reply_markup: markup } : {}), ...extra });
+  let r = await send(text, effect ? { message_effect_id: effect } : {});
+  // Telegram не принял эффект или разметку: человек всё равно должен получить сообщение
+  if (r.error_code === 400 && effect) r = await send(text);
+  if (r.error_code === 400 && typeof text !== 'string') {
+    console.warn('baza formatted message rejected', { description: r.description });
+    r = await send(text.plain);
+  }
+  return r;
+}
+/** 🎉: оплата прошла. */
+export const EFFECT_PARTY = '5046509860389126442';
+
+const CARDS = join(dirname(fileURLToPath(import.meta.url)), '..', 'assets', 'rost', 'bot');
+export type BotCard = 'goal' | 'menu' | 'level' | 'story' | 'coach';
+/** file_id картинок этого запуска: второй раз файл не загружаем. */
+const cardIds = new Map<BotCard, string>();
+/** Картинка с подписью и кнопками. Не ушла — тот же текст обычным сообщением. */
+async function sayCard(chatId: string | number, card: BotCard, text: Text, markup?: Markup) {
+  const known = cardIds.get(card);
+  const fields = { chat_id: String(chatId), ...textFields('caption', text) };
+  const r = await (known
+    ? call('sendPhoto', { ...fields, photo: known, ...(markup ? { reply_markup: markup } : {}) })
+    : uploadCard(card, fields, markup)
+  ).catch((error: unknown) => ({ ok: false, description: String(error), error_code: 0, result: undefined }));
+  if (r.ok) {
+    const id = (r.result as { photo?: Array<{ file_id?: string }> } | undefined)?.photo?.at(-1)?.file_id;
+    if (id) cardIds.set(card, id);
+    return r;
+  }
+  if (r.error_code === 403) return r;
+  console.warn('baza card failed', { card, description: r.description });
+  cardIds.delete(card);
+  return say(chatId, text, markup);
+}
+async function uploadCard(card: BotCard, fields: Record<string, string>, markup?: Markup) {
+  const form = new FormData();
+  for (const [k, v] of Object.entries(fields)) form.set(k, v);
+  if (markup) form.set('reply_markup', JSON.stringify(markup));
+  form.set('photo', new Blob([new Uint8Array(readFileSync(join(CARDS, `${card}.jpg`)))], { type: 'image/jpeg' }), `${card}.jpg`);
+  const res = await fetch(`${TG_API}/bot${TOKEN}/sendPhoto`, { method: 'POST', body: form, signal: AbortSignal.timeout(Math.max(TG_TIMEOUT_MS, 30_000)) });
+  return await res.json() as Awaited<ReturnType<typeof call>>;
 }
 
 export function bazaApiBase(): string {
@@ -130,6 +176,7 @@ export const benchAppButton = (text: string): Markup => ({
 /** Для baza-shop.ts («Система жима»): тот же бот, те же сообщения Роме. */
 export const bazaCall = call;
 export const bazaSay = say;
+export const bazaSayCard = sayCard;
 export const bazaTellRoma = (text: string) => tellRoma(text);
 export const bazaToken = () => TOKEN;
 export const bazaOwner = (id: number | string) => isOwner(id);
@@ -170,22 +217,29 @@ export function restTime(now: Date): boolean {
 
 const setlyButton = () => ({ text: 'Открыть Setly', url: `https://t.me/${botUsername()}?start=src_baza` });
 
-const PLAN_BUTTON = { text: 'Собрать мой план', callback_data: 'b:plan' };
+const PLAN_BUTTON = blue({ text: '📋 Собрать мой план', callback_data: 'b:plan' });
 
 function bookButton(): Record<string, string> {
-  return BOOK_URL ? { text: 'Купить книгу в Tribute', url: BOOK_URL } : { text: 'Хочу книгу', callback_data: 'b:book' };
+  return BOOK_URL ? green({ text: '💳 Купить книгу в Tribute', url: BOOK_URL }) : { text: 'Хочу книгу', callback_data: 'b:book' };
 }
 
 /** Письмо про книгу: 4-й день цепочки и ответ на «книга» / «РОСТ» / /book / ?start=rost (11.11.2026). */
-function bookOffer(): [string, Markup] {
+function bookOffer(): [Html, Markup] {
   if (BOOK_FILE) {
-    return ['короче, все, что я знаю про зал, я собрал в «РОСТ» 📘\nот первых 60 кг до 205 без химии\n\nвнутри:\n✅ тест, который сам откроет твою страницу\n✅ 8 программ, открываются в Setly одной кнопкой\n✅ техника 18 упражнений и еда без лишнего\n✅ мой путь к 205: что работало и где я сам ошибался\n\nотдельно книгу не продаю. она идёт вместе с планом под твои цифры, доплачивать не надо\nпервую неделю плана покажу бесплатно', { inline_keyboard: [[PLAN_BUTTON]] }];
+    return [paras(
+      h`<b>Всё, что я знаю про зал, собрал в «РОСТ»</b> 📘\nот первых 60 кг до 205 без химии`,
+      quote(list(['тест, который сам откроет твою страницу', '8 программ, открываются в Setly одной кнопкой', 'техника 18 упражнений и еда без лишнего', 'мой путь к 205: что работало и где я сам ошибался'], '✅')),
+      h`отдельно книгу не продаю. <b>она идёт вместе с планом</b> под твои цифры, доплачивать не надо\n\n🎁 первую неделю плана покажу бесплатно`,
+    ), { inline_keyboard: [[PLAN_BUTTON]] }];
   }
-  const bonus = OFFER_BONUS ? `\nкто возьмет в ближайшие 72 часа: ${OFFER_BONUS} 🤝` : '';
-  const purchase = BOOK_URL
-    ? '1 390 ₽. Кнопка откроет оплату в Tribute. После оплаты книга придёт в Telegram.'
-    : 'Оплата сейчас недоступна. Нажми «Хочу книгу», если хочешь оставить заявку.';
-  return [`короче, все, что я знаю про зал, я собрал в книгу «РОСТ» 📘\nот первой тренировки до 205 без химии\n\nвнутри:\n✅ тест, который покажет твой уровень и с какой главы начать\n✅ 8 готовых программ на 12 недель, открываются в Setly одной кнопкой\n✅ мой путь к 205: что работало и где я сам ошибался\n\n${purchase}\nесли потом захочешь личное ведение, цену книги засчитаю в первый месяц${BOOK_URL ? bonus : ''}`, { inline_keyboard: [[bookButton()]] }];
+  return [paras(
+    h`<b>Всё, что я знаю про зал, собрал в книгу «РОСТ»</b> 📘\nот первой тренировки до 205 без химии`,
+    quote(list(['тест, который покажет твой уровень и с какой главы начать', '8 готовых программ на 12 недель, открываются в Setly одной кнопкой', 'мой путь к 205: что работало и где я сам ошибался'], '✅')),
+    BOOK_URL
+      ? h`<b>1 390 ₽.</b> Кнопка откроет оплату в Tribute. После оплаты книга придёт в Telegram.`
+      : 'Оплата сейчас недоступна. Нажми «Хочу книгу», если хочешь оставить заявку.',
+    h`если потом захочешь личное ведение, цену книги засчитаю в первый месяц${BOOK_URL && OFFER_BONUS ? `\nкто возьмёт в ближайшие 72 часа: ${OFFER_BONUS} 🤝` : ''}`,
+  ), { inline_keyboard: [[bookButton()]] }];
 }
 
 /** «книга», «книгу», «РОСТ», /book — человек просит книгу сам. */
@@ -207,19 +261,28 @@ export function asksForCoach(text: string): boolean {
 }
 
 const BENCH_EXAMPLE = 'вес 80 жим 100 на 5';
-const WELCOME = 'Привет, это Рома 🤝\n\nДержи БАЗУ: 10 правил, которые я бы хотел знать в 15 лет, и программа на 12 недель.';
+const WELCOME = paras(h`<b>Привет, это Рома</b> 🤝`, h`Держи <b>БАЗУ</b>, внутри:`, quote(h`📌 10 правил, которые я бы хотел знать в 15 лет\n🗓 программа на 12 недель`));
 const isBenchSource = (source: string) => /^lvl_(ig|tt|yt|tg)$/.test(source);
 
 /** Письма тем, кто взял «БАЗУ», но план не собирал: день от старта и текст. null — пропустить. */
-interface Step { day: number; build: (l: LeadRow) => [string, Markup?] | null }
+interface Step { day: number; card?: BotCard; build: (l: LeadRow) => [Text, Markup?] | null }
 type LeadRow = Awaited<ReturnType<typeof prisma.bazaLead.findFirstOrThrow>>;
 const withStop = (...rows: Markup['inline_keyboard']): Markup => ({ inline_keyboard: [...rows, STOP_ROW] });
 
 export const STEPS: Step[] = [
   // 1 — польза и тот же вопрос про цель
-  { day: 1, build: () => ['правило 2 из БАЗЫ ломают почти все: каждый подход до отказа\n\nоставляй 1-2 повтора в запасе. мышцы растут почти так же, а на следующую тренировку приходишь живым 💪\n\nи скажи, что тебе сейчас важнее. соберу план под тебя, первую неделю отдам бесплатно', withStop(...GOAL_BUTTONS.inline_keyboard)] },
+  { day: 1, build: () => [paras(
+    h`<b>Правило 2 из БАЗЫ ломают почти все</b>\nделают каждый подход до отказа`,
+    quote(h`оставляй <b>1-2 повтора в запасе</b>. мышцы растут почти так же, а на следующую тренировку приходишь живым 💪`),
+    h`<b>а что тебе сейчас важнее?</b>\nсоберу план под тебя, первую неделю отдам бесплатно`,
+  ), withStop(...GOAL_BUTTONS.inline_keyboard)] },
   // 2 — история
-  { day: 3, build: () => ['в 10 классе я жал 140. и потом больше года ни килограмма 😅\n\nтренировался как попало, каждый раз до максимума\nа потом взял нормальную программу, где вес и повторы меняются по плану. +10 кг за две недели\n\nпо факту мне не хватало не силы, а системы. сейчас жму 205', withStop([{ text: 'Собрать мой план', callback_data: 'b:plan' }], [{ text: 'Мой канал', url: CHANNEL_URL }])] },
+  { day: 3, card: 'story', build: () => [paras(
+    h`<b>В 10 классе я жал 140. И потом больше года ни килограмма</b> 😅`,
+    'тренировался как попало, каждый раз до максимума',
+    h`а потом взял нормальную программу, где вес и повторы меняются по плану. <b>+10 кг за две недели</b>`,
+    quote(h`по факту мне не хватало не силы, а <b>системы</b>. сейчас жму 205`),
+  ), withStop([PLAN_BUTTON], [{ text: 'Мой канал', url: CHANNEL_URL }])] },
   // 3 — книга (кто уже сам попросил её, письмо не получает)
   { day: 5, build: (l) => {
     if (l.boughtAt || l.wantsBookAt) return null;
@@ -228,7 +291,12 @@ export const STEPS: Step[] = [
   } },
   // 4 — ведение
   { day: 8, build: (l) => l.coachStage ? null
-    : ['последнее от меня в боте 🙏\n\nесли хочешь, чтобы я вел тебя лично: программа под тебя, разбор техники по видео, правки каждую неделю по твоим цифрам\nДениса я так довел с 70 до 100 в жиме за 2 месяца\nжми кнопку, задам 3 вопроса и созвонимся на 20 минут\nведу сам, поэтому мест мало', withStop([{ text: 'Хочу в ведение', callback_data: 'b:coach' }])] },
+    : [paras(
+      h`<b>Последнее от меня в боте</b> 🙏\nесли хочешь, чтобы я вёл тебя лично:`,
+      quote(list(['программа под тебя', 'разбор техники по видео', 'правки каждую неделю по твоим цифрам'], '✅')),
+      h`Дениса я так довёл <b>с 70 до 100 в жиме за 2 месяца</b>`,
+      'жми кнопку, задам 3 вопроса и созвонимся на 20 минут. веду сам, поэтому мест мало',
+    ), withStop([blue({ text: '🤝 Хочу в ведение', callback_data: 'b:coach' })])] },
 ];
 
 /* ------------------------------- PDF ------------------------------- */
@@ -250,7 +318,7 @@ export const bazaSendFree = (chatId: string | number) => sendPdf(chatId);
 async function sendPdf(chatId: string | number) {
   const fileId = await setting('pdf_file_id');
   if (fileId) {
-    const r = await call('sendDocument', { chat_id: chatId, document: fileId, caption: WELCOME }).catch(() => null);
+    const r = await call('sendDocument', { chat_id: chatId, document: fileId, ...textFields('caption', WELCOME) }).catch(() => null);
     if (r?.ok) return;
   }
   await say(chatId, WELCOME, { inline_keyboard: [[{ text: 'Открыть PDF', url: PDF_POST_URL }]] });
@@ -282,6 +350,8 @@ const startWantsBook = (text: string) => /^rost/i.test(text.split(/\s+/)[1] ?? '
 const startWantsPlan = (text: string) => /^plan/i.test(text.split(/\s+/)[1] ?? '');
 /** ?start=lvl_ig — сразу расчёт уровня жима, без повторной БАЗЫ. */
 const startWantsLevel = (text: string) => /^lvl/i.test(text.split(/\s+/)[1] ?? '');
+/** ?start=app_pay — кнопка «Открыть весь план» в приложении: сразу к оплате последнего собранного плана. */
+const startFromApp = (text: string) => /^app_pay$/i.test(text.split(/\s+/)[1] ?? '');
 /** ?start=coach — сразу анкета на личное ведение. */
 const startWantsCoach = (text: string) => /^coach/i.test(text.split(/\s+/)[1] ?? '');
 /** «система», «программа», /plan — человек сам просит программу под себя. */
@@ -311,7 +381,7 @@ async function sendBook(chatId: number, lead: { id: string; wantsBookAt: Date | 
 
 async function startCoaching(chatId: number, lead: { id: string }) {
   await prisma.bazaLead.update({ where: { id: lead.id }, data: { coachStage: 'q1' } });
-  await say(chatId, '1️⃣ какая у тебя цель на ближайшие 3 месяца? напиши своими словами');
+  await sayCard(chatId, 'coach', paras(progress(1, 3), h`<b>Какая у тебя цель на ближайшие 3 месяца?</b>\nнапиши своими словами`));
 }
 
 async function ensureLead(from: TgUser, source = 'direct') {
@@ -327,9 +397,14 @@ async function ensureLead(from: TgUser, source = 'direct') {
 
 async function showMenu(chatId: number) {
   await loadSettings();
-  const book = BOOK_FILE ? '«РОСТ»: моя книга, идёт вместе с планом' : '«РОСТ»: книга, 8 готовых программ и объяснение, как прогрессировать';
-  await say(chatId, `что тебе сейчас нужно?\n\n📋 план под тебя: мышцы, жим или жир. первая неделя бесплатно\n📖 ${book}\n🤝 личное ведение: я сам слежу за твоим прогрессом и правлю план`, { inline_keyboard: [
-    [{ text: '📋 Собрать мой план', callback_data: 'b:plan' }],
+  const book = BOOK_FILE ? 'всё, что я знаю про зал, идёт вместе с планом' : '8 готовых программ и объяснение, как прогрессировать';
+  await sayCard(chatId, 'menu', paras(
+    h`<b>С чего начнём?</b>`,
+    h`📋 <b>План под тебя</b>\nмышцы, жим или жир. первая неделя бесплатно`,
+    h`📖 <b>Книга «РОСТ»</b>\n${book}`,
+    h`🤝 <b>Личное ведение</b>\nя сам слежу за твоим прогрессом и правлю план`,
+  ), { inline_keyboard: [
+    [PLAN_BUTTON],
     [{ text: '🏋️ Узнать мой уровень в жиме', callback_data: 'b:calculator' }],
     [{ text: '📘 Скачать «БАЗУ»', callback_data: 'b:pdf' }],
     [{ text: '📖 Книга «РОСТ»', callback_data: 'b:openbook' }],
@@ -352,6 +427,7 @@ async function onStart(chatId: number, from: TgUser, text: string, afterLevel = 
   if (existing) {
     // Повторный вход открывает выбранный раздел или меню, цепочка продолжается.
     if (existing.blockedAt) await prisma.bazaLead.update({ where: { id: existing.id }, data: { blockedAt: null } });
+    if (startFromApp(text) && await openPayFromApp(chatId, existing.tgId)) return;
     if (site) await planFromSite(chatId, from, site);
     else if (wantsPlan) await startPlan(chatId, from, existing.benchInput);
     else if (wantsCoach) await startCoaching(chatId, existing);
@@ -379,7 +455,7 @@ async function onStart(chatId: number, from: TgUser, text: string, afterLevel = 
   await sendPdf(chatId);
   if (wantsBook) { await sendBook(chatId, lead); return; }
   // 23.12.2026: после «БАЗЫ» один вопрос, что человеку нужно, вместо расчёта жима для всех подряд
-  if (!afterLevel) await askGoal(chatId, 'в БАЗЕ программа одна на всех. ');
+  if (!afterLevel) await askGoal(chatId, 'в БАЗЕ программа одна на всех');
 }
 
 async function onCallback(q: NonNullable<Update['callback_query']>) {
@@ -418,8 +494,8 @@ async function onCallback(q: NonNullable<Update['callback_query']>) {
   if (kind === 'did') {
     void answer(); void dropButtons();
     await say(chatId, value === 'yes'
-      ? 'красава 💪 запиши веса сегодня же, пока помнишь. на следующей неделе попробуй добавить повтор или 2,5 кг\nя записываю в Setly, это моё бесплатное приложение'
-      : 'ничего, она никуда не денется 👊 первая тренировка самая лёгкая, просто дойди до зала', value === 'yes' ? { inline_keyboard: [[setlyButton()]] } : undefined);
+      ? h`<b>Красава</b> 💪 запиши веса сегодня же, пока помнишь\n\n${quote(h`на следующей неделе попробуй добавить <b>повтор или 2,5 кг</b>`)}\nя записываю в Setly, это моё бесплатное приложение`
+      : h`<b>Ничего, она никуда не денется</b> 👊\nпервая тренировка самая лёгкая, просто дойди до зала`, value === 'yes' ? { inline_keyboard: [[setlyButton()]] } : undefined);
     return;
   }
   const reason = kind === 'why' ? STOP_REASONS[value ?? ''] : undefined;
@@ -452,12 +528,12 @@ async function onCallback(q: NonNullable<Update['callback_query']>) {
     void answer(); void dropButtons();
     if (value === 'yes') {
       await prisma.bazaLead.update({ where: { id: lead.id }, data: { coachStage: 'done', coachAt: new Date() } });
-      await say(chatId, 'супер 🔥 напишу тебе сам в течение дня, договоримся о времени созвона');
+      await say(chatId, h`<b>Супер</b> 🔥\nнапишу тебе сам в течение дня, договоримся о времени созвона`);
       await tellRoma(`хочет в ВЕДЕНИЕ, готов созвониться: ${who(lead)}\nцель: ${lead.coachGoal ?? '—'}\nне сработало: ${lead.coachTried ?? '—'}${lead.username ? `\nнаписать: https://t.me/${lead.username}` : '\nника нет — напиши ему через бота: /msg ' + lead.tgId + ' текст'}`);
     } else {
       await prisma.bazaLead.update({ where: { id: lead.id }, data: { coachStage: 'declined' } });
       await loadSettings();
-      if (BOOK_FILE) await say(chatId, 'понимаю, все ок 🤝\nтогда начни с плана под твои цифры. внутри и книга «РОСТ» со всеми программами. первую неделю покажу бесплатно, а цену плана засчитаю, если потом придешь в ведение', { inline_keyboard: [[PLAN_BUTTON]] });
+      if (BOOK_FILE) await say(chatId, h`<b>Понимаю, всё ок</b> 🤝\nтогда начни с плана под твои цифры. внутри и книга «РОСТ» со всеми программами\n\n${quote('первую неделю покажу бесплатно, а цену плана засчитаю, если потом придёшь в ведение')}`, { inline_keyboard: [[PLAN_BUTTON]] });
       else await say(chatId, 'понимаю, все ок 🤝\nтогда начни с книги, там все программы, а ее цену я засчитаю, если потом придешь в ведение', { inline_keyboard: [[bookButton()]] });
       await tellRoma(`анкета на ведение: «пока дорого» · ${who(lead)}\nцель: ${lead.coachGoal ?? '—'}`);
     }
@@ -466,7 +542,7 @@ async function onCallback(q: NonNullable<Update['callback_query']>) {
   await answer('Кнопка устарела');
 }
 
-const STOPPED = 'понял, про программы больше не пишу 🤝\nБАЗА остаётся у тебя, остальное всегда в /menu';
+const STOPPED = h`<b>Понял, про программы больше не пишу</b> 🤝\nБАЗА остаётся у тебя, остальное всегда в /menu`;
 /** «стоп», «отписаться», /stop — то же, что кнопка под письмом. */
 const asksToStop = (text: string) => /^(?:\/stop(?:@\w+)?|стоп|отпишись|отписаться|отписка)[.!]?$/i.test(text.trim());
 
@@ -499,16 +575,16 @@ async function onText(chatId: number, from: TgUser, text: string) {
   }
   if (lead.coachStage === 'q1') {
     await prisma.bazaLead.update({ where: { id: lead.id }, data: { coachGoal: text.slice(0, 1000), coachStage: 'q2' } });
-    await say(chatId, '2️⃣ что уже пробовал за последний год и почему не сработало?');
+    await say(chatId, paras(progress(2, 3), h`<b>Что уже пробовал за последний год и почему не сработало?</b>`));
     return;
   }
   if (lead.coachStage === 'q2') {
     await prisma.bazaLead.update({ where: { id: lead.id }, data: { coachTried: text.slice(0, 1000), coachStage: 'q3' } });
     await loadSettings();
     const price = COACH_PRICE
-      ? `3️⃣ ведение стоит ${COACH_PRICE} ₽ в месяц. готов обсудить?`
-      : '3️⃣ ведение платное, цену и формат расскажу на созвоне. готов созвониться?';
-    await say(chatId, price, { inline_keyboard: [[{ text: 'да, давай созвонимся', callback_data: 'b:price:yes' }], [{ text: 'пока дорого', callback_data: 'b:price:no' }]] });
+      ? h`ведение стоит <b>${COACH_PRICE} ₽ в месяц</b>\n<b>Готов обсудить?</b>`
+      : h`ведение платное, цену и формат расскажу на созвоне\n<b>Готов созвониться?</b>`;
+    await say(chatId, paras(progress(3, 3), price), { inline_keyboard: [[green({ text: '🤝 Да, давай созвонимся', callback_data: 'b:price:yes' })], [{ text: 'пока дорого', callback_data: 'b:price:no' }]] });
     return;
   }
   // «вес и жим» из роликов серии «Сколько — это сильно?» — отвечаем сами, Роме для сведения
@@ -516,12 +592,12 @@ async function onText(chatId: number, from: TgUser, text: string) {
   // одно число: непонятно, вес это или жим. переспрашиваем, а не теряем человека
   const alone = /^\D{0,12}(\d{2,3})\s*(?:кг|kg)?\D{0,3}$/i.exec(text);
   if (alone && Number(alone[1]) >= 30 && Number(alone[1]) <= 350) {
-    await say(chatId, `${alone[1]} это вес или жим? напиши оба числа, сначала свой вес, потом жим. например: 80 100`);
+    await say(chatId, h`<b>${alone[1]} это вес или жим?</b>\nнапиши оба числа, сначала свой вес, потом жим. например: <code>80 100</code>`);
     return;
   }
   // всё остальное — Роме лично
   void tellRoma(`💬 ${who(lead)} пишет:\n${text.slice(0, 1500)}${lead.username ? '' : `\nответить: /msg ${lead.tgId} текст (в чате с БАЗА-ботом)`}`);
-  await say(chatId, 'передал Роме, он ответит сам 🤝');
+  await say(chatId, h`<b>Передал Роме</b>, он ответит сам 🤝`);
 }
 
 /** Команды Ромы в чате с этим ботом. */
@@ -789,7 +865,7 @@ export async function runBazaChain(now = new Date()): Promise<{ sent: number; sk
     if (benchOnly) {
       if (lead.step === 1) {
         built = !lead.benchInput
-          ? [`если ещё хочешь узнать свой уровень в жиме, напиши вес и жим, например: ${BENCH_EXAMPLE}\n\nв ответ пришлю карточку результата и бесплатную программу 👊`, withStop([{ text: 'Рассчитать мой жим', callback_data: 'b:calculator' }])]
+          ? [h`<b>Ещё хочешь узнать свой уровень в жиме?</b>\nнапиши вес и жим, например: <code>${BENCH_EXAMPLE}</code>\n\n${quote('в ответ пришлю карточку результата и бесплатную программу 👊')}`, withStop([blue({ text: '🏋️ Рассчитать мой жим', callback_data: 'b:calculator' })])]
           : null;
         nextDay = 9;
       } else if (lead.step === 2) {
@@ -806,7 +882,8 @@ export async function runBazaChain(now = new Date()): Promise<{ sent: number; sk
     let blocked = false;
     if (built) {
       const [text, markup] = built;
-      const r = await say(lead.tgId, text, markup).catch((e: unknown) => ({ ok: false, description: String(e), error_code: 0 }));
+      const card = benchOnly ? undefined : step.card;
+      const r = await (card ? sayCard(lead.tgId, card, text, markup) : say(lead.tgId, text, markup)).catch((e: unknown) => ({ ok: false, description: String(e), error_code: 0 }));
       if (r.ok) sent++;
       else if (r.error_code === 403) blocked = true;
       else continue; // сеть или Telegram — попробуем в следующий час

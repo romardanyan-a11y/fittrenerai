@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { prisma } from '@fit/db';
 import { bazaBookFile, bazaCall as call, bazaSay as say, bazaTellRoma as tellRoma } from './baza-bot.js';
 import { sendPhotos } from './baza-shop.js';
+import { h, textFields, type Text } from './baza-text.js';
 
 /**
  * Книга «РОСТ» внутри плана (24.12.2026): отдельно не продаётся, приходит вместе с любым платным планом.
@@ -19,8 +20,8 @@ export const BOOK_INSIDE = 'книга «РОСТ» целиком: 8 прогр
 /** Книга есть у каждого, кому выдан план. */
 export const ownsBook = async (tgId: string) => (await prisma.bazaPlan.count({ where: { tgId, status: 'sent' } })) > 0;
 
-export async function sendBookFile(chatId: string | number, caption: string): Promise<void> {
-  const r = await call('sendDocument', { chat_id: chatId, document: await bazaBookFile(), caption });
+export async function sendBookFile(chatId: string | number, caption: Text): Promise<void> {
+  const r = await call('sendDocument', { chat_id: chatId, document: await bazaBookFile(), ...textFields('caption', caption) });
   if (!r.ok) throw new Error(`sendDocument: ${r.description ?? 'ошибка'}`);
 }
 
@@ -28,7 +29,7 @@ export async function sendBookFile(chatId: string | number, caption: string): Pr
 export async function sendBookWithPlan(tgId: string): Promise<void> {
   if (!(await bazaBookFile())) return;
   try {
-    await sendBookFile(tgId, 'а это «РОСТ», она идёт вместе с планом 📘\nподряд не читай: в начале тест, он сам откроет твою страницу');
+    await sendBookFile(tgId, h`<b>А это «РОСТ»</b>, она идёт вместе с планом 📘\nподряд не читай: в начале тест, он сам откроет твою страницу`);
   } catch (e) {
     console.error('rost book delivery failed', { tgId, error: e });
     await say(tgId, 'книга «РОСТ» пока не загрузилась. напиши сюда слово «книга», и бот пришлёт её ещё раз').catch(() => undefined);

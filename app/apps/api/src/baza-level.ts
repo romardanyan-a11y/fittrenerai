@@ -138,7 +138,7 @@ export function benchVerdict({ bw, weight, reps, female = false }: BenchInput): 
   let idx = -1;
   for (let i = 0; i < st.length; i++) if (max >= st[i]!) idx = i;
   const head = reps > 1
-    ? `${fmt(weight)} на ${reps} — это около ${fmt(max)} на один раз`
+    ? `${fmt(weight)} на ${reps} это около ${fmt(max)} на один раз`
     : `жим ${fmt(weight)}`;
   const table = `при весе ${fmt(bw)}: новичок ${st[0]}, средний ${st[2]}, сильный ${st[3]}, элита ${st[4]}`;
   let where: string;
