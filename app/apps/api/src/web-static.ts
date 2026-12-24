@@ -65,8 +65,8 @@ export function registerWebStatic(app: FastifyInstance): boolean {
       body,
       gz: TEXT.has(ext) && body.length > 1024 ? gzipSync(body, { level: 9 }) : null,
       type: TYPES[ext] ?? 'application/octet-stream',
-      // сборка Vite кладёт файлы с хешем в /assets — их можно держать вечно
-      immutable: file.startsWith(path.join(root, 'assets') + path.sep),
+      // сборка Vite кладёт файлы с хешем в /build (vite.config.ts) — их можно держать вечно
+      immutable: file.startsWith(path.join(root, 'build') + path.sep),
     };
     // index.html меняется с каждой выкладкой — его в памяти не держим
     if (file !== index) cache.set(file, entry);

@@ -24,6 +24,9 @@ const newOrigin = (env) => (env && env.NEW_ORIGIN ? String(env.NEW_ORIGIN).repla
 const isMirror = (env) => Boolean(env && env.MODE === 'mirror');
 const mirrorOrigin = (env) => (env && env.MIRROR_ORIGIN ? String(env.MIRROR_ORIGIN).replace(/\/$/, '') : '');
 
+/** Файл сборки с хешем: /build/* (vite.config.ts), /assets/* — у открытых раньше страниц. */
+const isBuildFile = (p) => p.startsWith('/build/') || p.startsWith('/assets/');
+
 /** Зеркало: запрос как есть — на основной сервер; адрес человека — в X-Forwarded-For. */
 function proxy(request, origin, url) {
   const r = new Request(origin + url.pathname + url.search, request);
@@ -33,7 +36,7 @@ function proxy(request, origin, url) {
   // по которому его подключили, иначе Claude, подключённый через зеркало, ушёл бы на прямой
   r.headers.set('X-Forwarded-Host', url.host);
   // хешированная сборка не меняется — держим на краю Cloudflare, чтобы не гонять её из Москвы
-  if (url.pathname.startsWith('/assets/')) return fetch(r, { cf: { cacheEverything: true, cacheTtl: 31536000 } });
+  if (isBuildFile(url.pathname)) return fetch(r, { cf: { cacheEverything: true, cacheTtl: 31536000 } });
   return fetch(r);
 }
 
@@ -116,7 +119,7 @@ export default {
     // браузер переносит через переадресацию сам)
     if (moved) {
       // открытие приложения (страница, а не файл сборки) — через развилку, если зеркало есть
-      const page = request.method === 'GET' && (request.headers.get('Accept') || '').includes('text/html') && !url.pathname.startsWith('/assets/');
+      const page = request.method === 'GET' && (request.headers.get('Accept') || '').includes('text/html') && !isBuildFile(url.pathname);
       if (page && mirrorOrigin(env)) return smartEntry(moved, mirrorOrigin(env));
       return Response.redirect(moved + url.pathname + url.search, 302);
     }
@@ -160,9 +163,9 @@ export default {
       return new Response(upstream.body, { status: upstream.status, headers });
     }
     const res = await env.ASSETS.fetch(request);
-    // Хешированные ассеты (/assets/*) кэшируем надолго; HTML-оболочку — НИКОГДА
+    // Хешированные ассеты (/build/*) кэшируем надолго; HTML-оболочку — НИКОГДА
     // (иначе webview Telegram держит старый index.html → старый бандл).
-    const isAsset = url.pathname.startsWith('/assets/');
+    const isAsset = isBuildFile(url.pathname);
     const headers = new Headers(res.headers);
     headers.set('Cache-Control', isAsset ? 'public, max-age=31536000, immutable' : 'no-store, must-revalidate');
     return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
