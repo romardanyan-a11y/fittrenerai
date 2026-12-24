@@ -3,7 +3,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/index.js';
-import { useWorkout } from '../store/workout.js';
+import { useWorkout, workoutClock } from '../store/workout.js';
 import { takeStartedWorkout } from '../lib/startedWorkout.js';
 import { averageReadiness } from '@fit/domain';
 import type { DailyCheckIn } from '../api/types.js';
@@ -222,6 +222,8 @@ function ClientHomeInner() {
   const storedWorkout = useWorkout((s) => s.workout);
   const runningNow = storedWorkout && storedWorkout.status !== 'completed' ? storedWorkout : null;
   const dayName = (t?: string | null) => (t ?? '').split(':')[0]!.split(' · ')[0]!.trim().toLowerCase();
+  // больше 30 минут без отметок — о ней уже спрашивает «Тренировка не завершена» с кнопками, вторая карточка лишняя
+  const stalled = useWorkout((st) => !!st.workout && workoutClock({ startedAtMs: st.startedAtMs, lastActiveAtMs: st.lastActiveAtMs, elapsedSec: st.elapsedSec }).paused);
   const runningTitle = runningNow?.title ?? activeWorkout?.title ?? null;
   const isRunning = !!runningNow || !!activeWorkout;
   const sameAsRunning = (dayTitle: string) => isRunning && !!runningTitle && dayName(dayTitle) === dayName(runningTitle);
@@ -267,9 +269,9 @@ function ClientHomeInner() {
   })();
   const fmtWhen = (iso: string) => `${new Date(iso).toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'short' })} в ${new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`;
   const doneNext = todayDay
-    ? `${todayDay.title.split(':')[0]!.trim().toLowerCase()}${booked ? `, ${fmtWhen(booked.scheduledAt)}` : ''}`
+    ? `${todayDay.title.split(':')[0]!.trim()}${booked ? `, ${fmtWhen(booked.scheduledAt)}` : ''}`
     : nextSession && nextSessionDay
-      ? `${nextSessionDay.title.split(':')[0]!.trim().toLowerCase()}, ${fmtWhen(nextSession.scheduledAt)}`
+      ? `${nextSessionDay.title.split(':')[0]!.trim()}, ${fmtWhen(nextSession.scheduledAt)}`
       : null;
 
   function startToday() {
@@ -356,14 +358,18 @@ function ClientHomeInner() {
   const botPlan = useBotPlan(program);
   const weekPassed = !!botPlan && botPlan.locked.length > 0 && !botPlan.paid && (program?.doneDays?.length ?? 0) >= botPlan.week.days.length;
   let hero: React.ReactNode = null;
-  if (doneToday) {
+  if (activeWorkout) {
+    // идёт тренировка — она и есть карточка дня (activeEl, сверху). Раньше под ней стояло
+    // «Сегодня отдых» со следующим днём: начатая запись уже не «впереди», и новичок видел две тренировки сразу
+    hero = null;
+  } else if (doneToday) {
     hero = (
       <GymCard
         {...weekProps}
         ariaLabel="Сегодня тренировка сделана"
         tag="Сегодня сделано"
         title={workoutsTotal > 1 ? `Это ${workoutsTotal}-я тренировка` : 'Первая тренировка сделана'}
-        sub={doneNext ? `следующая — ${doneNext}` : 'мышцы растут на отдыхе'}
+        sub={doneNext ? `следующая: ${doneNext}` : 'мышцы растут на отдыхе'}
         action={{
           label: 'Ещё тренировка',
           ghost: true,
@@ -475,7 +481,7 @@ function ClientHomeInner() {
         {/* якорь экскурсии — только когда программа есть: иначе она рассказывала бы про
             тренировку дня, которой на экране нет */}
         {weekPassed && <BotPlanCard plan={botPlan} main />}
-        <div data-tour={program ? 'today-hero' : undefined}>{hero}</div>
+        {hero && <div data-tour={program ? 'today-hero' : undefined}>{hero}</div>}
         {!weekPassed && <BotPlanCard plan={botPlan} />}
         {/* «Добить» — недоделанное с прошлой тренировки */}
         {carry.map((a) => (
@@ -530,26 +536,17 @@ function ClientHomeInner() {
   const activeEl = (
     <>
           {/* идёт тренировка — самое важное, что сейчас можно показать */}
-          {activeWorkout && (
-            <Card onClick={() => go(`/clients/${activeWorkout.clientId}/workout`)}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <span style={{ width: 44, height: 44, borderRadius: 999, flexShrink: 0, display: 'grid', placeItems: 'center', background: 'var(--volt)', color: 'var(--volt-ink)' }}>
-                  <Icon name="play" size={20} strokeWidth={2} />
-                </span>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 600, fontSize: 16 }}>Идёт тренировка</div>
-                  <div style={{ fontSize: 14, color: 'var(--text-mute)', marginTop: 2 }}>
-                    {activeWorkout.title} · {activeWorkout.setsDone} из {activeWorkout.setsTotal} подходов
-                  </div>
-                </div>
-                <Icon name="chevron" size={18} color="var(--text-mute)" />
-              </div>
-              {activeWorkout.setsTotal > 0 && (
-                <div style={{ marginTop: 10 }}>
-                  <ProgressBar value={activeWorkout.setsDone} max={activeWorkout.setsTotal} />
-                </div>
-              )}
-            </Card>
+          {activeWorkout && !stalled && (
+            <div data-tour={program ? 'today-hero' : undefined}>
+              <GymCard
+                {...weekProps}
+                ariaLabel="Идёт тренировка"
+                tag="Идёт тренировка"
+                title={activeWorkout.title.split(/:| · /)[0]!.trim()}
+                sub={activeWorkout.setsDone ? `сделано ${activeWorkout.setsDone} из ${activeWorkout.setsTotal} подходов` : 'пока ни одного подхода'}
+                action={{ label: 'Вернуться к тренировке', icon: 'play', onClick: () => go(`/clients/${activeWorkout.clientId}/workout`) }}
+              />
+            </div>
           )}
     </>
   );

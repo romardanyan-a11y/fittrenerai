@@ -35,7 +35,7 @@ import { adjustWorkoutForDay, toggleLoadAdjust, loadAdjustDto } from './day-adju
 import { activePause, pausesOf } from './pauses.js';
 import { clientDailyStreak } from './streak.js';
 import { liveWorkoutOf } from './workout-run.js';
-import { workoutFacts, pluralRu, isGymDependent, periodDaysLeft, sessionOnComplete, sessionOnDelete, lateSyncAction, isServerRowId, restoredSetPlan, restoredExercisePlan, syncRowAction, syncRemoves } from '@fit/domain';
+import { workoutFacts, readableNote, pluralRu, isGymDependent, periodDaysLeft, sessionOnComplete, sessionOnDelete, lateSyncAction, isServerRowId, restoredSetPlan, restoredExercisePlan, syncRowAction, syncRemoves } from '@fit/domain';
 
 /**
  * Growth features (LAUNCH_PLAN §4): training packages, program templates,
@@ -409,7 +409,7 @@ async function planNotesOf(
   if (!dto.programWeek || !dto.programDay) return notes;
   const p = await prisma.clientProgram.findFirst({ where: { clientId, tenantId }, select: { plan: true } });
   const day = (p?.plan as ProgramWeek[] | undefined)?.find((w) => w.week === dto.programWeek)?.days[dto.programDay - 1];
-  for (const e of day?.exercises ?? []) notes.set(e.exerciseId, [...(notes.get(e.exerciseId) ?? []), e.note?.trim() || null]);
+  for (const e of day?.exercises ?? []) notes.set(e.exerciseId, [...(notes.get(e.exerciseId) ?? []), e.note?.trim() ? readableNote(e.note.trim()) : null]);
   return notes;
 }
 
