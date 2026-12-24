@@ -646,7 +646,7 @@ function schemeOf(zone: RepZone): ExpandedExercise['scheme'] {
   return zone === 'core' ? 'core' : zone === 'heavy' ? 'strength' : 'hyper';
 }
 
-const WARMUP_NOTE = 'Сначала 2–3 разминочных подхода: 50, 70 и 85 % рабочего веса';
+const WARMUP_NOTE = 'Разминка: 2–3 подхода, 50, 70 и 85 % рабочего веса';
 /** Подсказку программы видно в тренировке; в программах до 24.12.2026 сохранён прежний текст — показываем новый. */
 const OLD_WARMUP_NOTE = 'Разминка: 2–3 подхода по нарастающей (≈50 → 70 → 85 % рабочего)';
 export const readableNote = (note: string): string => note.replace(OLD_WARMUP_NOTE, WARMUP_NOTE);
