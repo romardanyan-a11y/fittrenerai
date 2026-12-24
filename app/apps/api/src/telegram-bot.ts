@@ -54,7 +54,8 @@ export interface TgReply { ok?: boolean; description?: string; error_code?: numb
  */
 export async function tgSendForm(token: string, method: string, form: FormData, timeoutMs = TG_FILE_TIMEOUT_MS): Promise<TgReply> {
   let refused = '';
-  for (const base of new Set([TG_API, TG_FILE_RESERVE])) {
+  // если основная дорога и есть воркер, это просто вторая попытка
+  for (const base of [TG_API, TG_FILE_RESERVE]) {
     const res = await fetch(`${base}/bot${token}/${method}`, { method: 'POST', body: form, signal: AbortSignal.timeout(timeoutMs) });
     const text = await res.text();
     try { return JSON.parse(text) as TgReply; } catch { /* отвечал не Telegram */ }
