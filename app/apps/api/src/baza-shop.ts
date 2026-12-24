@@ -21,8 +21,8 @@ import { bazaBookFile, bazaCall as call, bazaOwner, bazaSay as say, bazaSendFree
  * кнопка «Проверить оплату», час в /cron/tick.
  *
  * Ключи ЮKassa: YOOKASSA_SHOP_ID / YOOKASSA_SECRET_KEY в .env, иначе команда Ромы в чате с ботом
- * «/kassa <shopId> <секретный ключ>» (сообщение с ключом бот удаляет). У «Системы жима» Tribute в приоритете для
- * стандартных цен, ЮKassa — резерв. У планов на мышцы и жир наоборот: товары Tribute названы «Система жима».
+ * «/kassa <shopId> <секретный ключ>» (сообщение с ключом бот удаляет). У всех трёх планов при
+ * стандартных ценах ссылка ведёт в Tribute (24.12.2026 ЮKassa перестала принимать ключ), ЮKassa — резерв.
  */
 
 export const PLAN_PRICE: Record<BenchTier, number> = { low: 690, mid: 990, high: 1490 };
@@ -257,6 +257,7 @@ async function paymentStatus(id: string): Promise<{ status: string; orderId?: st
   const k = await kassa();
   if (!k) return null;
   const res = await fetch(`https://api.yookassa.ru/v3/payments/${encodeURIComponent(id)}`, { headers: { Authorization: auth(k) }, signal: AbortSignal.timeout(12_000) });
+  if (res.status === 401) return { status: 'denied' }; // ключ отозвали или заменили: платёж уже не проверить
   if (!res.ok) return null;
   const p = (await res.json()) as { status?: string; amount?: { value?: string }; metadata?: Record<string, string> };
   return { status: p.status ?? 'unknown', orderId: p.metadata?.orderId, amount: p.amount?.value ? Number(p.amount.value) : undefined };
@@ -279,6 +280,26 @@ export async function checkPlanPayment(paymentId: string): Promise<boolean> {
     await paidOrder(order);
   }
   return true;
+}
+
+/** Ссылка Tribute на план: только пока цена в боте та же, что у товара. */
+const tributeFor = async (tier: BenchTier, price: number | null) => (price === PLAN_PRICE[tier] ? (await tributeLinks())?.[tier] : undefined);
+
+/**
+ * Старая ссылка ЮKassa, по которой уже не заплатить (платёж отменён или ЮKassa не принимает ключ), меняется на ссылку
+ * Tribute. ЮKassa не ответила — ссылку не трогаем: человек мог по ней заплатить.
+ */
+async function withLivePayUrl(o: PlanRow): Promise<PlanRow> {
+  if (!o.paymentId || !o.payUrl || !o.tier || !['draft', 'pending', 'wait'].includes(o.status)) return o;
+  const status = (await paymentStatus(o.paymentId).catch(() => null))?.status;
+  if (status !== 'denied' && status !== 'canceled') return o;
+  const tribute = await tributeFor(o.tier as BenchTier, o.priceRub);
+  if (!tribute) return o;
+  await prisma.bazaPlan.updateMany({
+    where: { id: o.id, paymentId: o.paymentId, status: { in: ['draft', 'pending', 'wait'] }, tributePaidAt: null },
+    data: { status: 'draft', paymentId: null, payUrl: tribute, checkoutOpenedAt: null, remindedAt: null },
+  });
+  return prisma.bazaPlan.findUniqueOrThrow({ where: { id: o.id } });
 }
 
 /** Из вебхука ЮKassa (billing.ts): платёж с metadata.kind = baza_plan. */
@@ -660,6 +681,7 @@ export async function startPlan(chatId: number, from: { id: number; first_name?:
     await say(chatId, 'записал 🤝 с вечера пятницы до конца субботы я не продаю, у меня день отдыха\nв воскресенье напишу сам и соберём план. а пока начни с тренировки А из БАЗЫ');
     return;
   }
+  if (o.step === 'done') o = await withLivePayUrl(o);
   if (o.step === 'done' && o.payUrl && (o.paymentId || isTributeUrl(o.payUrl))) {
     await showOffer(chatId, o, false, o.paymentId ? undefined : o.payUrl);
     return;
@@ -736,12 +758,15 @@ export async function onPlanCallback(q: { id: string; from: { id: number; first_
   if (kind === 'checkout') {
     void answer();
     if (sabbath()) { await say(chatId, SABBATH_TEXT); return; }
-    const order = await prisma.bazaPlan.findFirst({
+    const found = await prisma.bazaPlan.findFirst({
       where: { id: value, tgId: String(q.from.id), step: 'done', status: { in: ['draft', 'pending', 'wait'] }, tributePaidAt: null },
     });
+    const order = found && await withLivePayUrl(found);
     if (!order?.payUrl) { await say(chatId, 'Эта ссылка уже недоступна. Открой /plan, чтобы вернуться к программе.'); return; }
     const auto = Boolean(order.paymentId) || await tributeAuto();
-    const result = await say(chatId, `Вот ссылка на оплату, ${rub(order.priceRub)} ₽. ${auto ? 'Файл придёт сюда сразу после оплаты.' : ''}`, checkoutButtons(order, order.payUrl));
+    // товары в Tribute заведены под жим, а оплачивают ими любой план
+    const other = !order.paymentId && goalOf(order) !== 'bench' ? '\n\nв Tribute может быть написано «Система жима», так и надо: придёт план, который ты собрал здесь' : '';
+    const result = await say(chatId, `Вот ссылка на оплату, ${rub(order.priceRub)} ₽. ${auto ? 'Файл придёт сюда сразу после оплаты.' : ''}${other}`, checkoutButtons(order, order.payUrl));
     if (result.ok) {
       await prisma.bazaPlan.updateMany({
         where: { id: order.id, payUrl: order.payUrl, checkoutOpenedAt: null, tributePaidAt: null },
@@ -803,6 +828,11 @@ export async function onPlanCallback(q: { id: string; from: { id: number; first_
       orderBy: { updatedAt: 'desc' },
     });
     if (order?.status === 'paid' || order?.status === 'sent') return;
+    const live = order && await withLivePayUrl(order);
+    if (live?.payUrl && !live.paymentId) {
+      await say(chatId, `оплату не вижу, а прошлая ссылка больше не работает. вот новая, ${rub(live.priceRub)} ₽\n\nесли по прошлой ссылке деньги уже списались, новую не оплачивай, напиши сюда, разберусь сам`, checkoutButtons(live, live.payUrl));
+      return;
+    }
     const paid = order?.paymentId ? await checkPlanPayment(order.paymentId).catch(() => false) : false;
     if (!paid) await say(chatId, 'оплату пока не вижу. если только что оплатил, подожди минуту и нажми ещё раз', {
       inline_keyboard: [[{ text: 'Проверить оплату', callback_data: value ? `p:check:${value}` : 'p:check' }]],
@@ -919,10 +949,8 @@ async function finish(chatId: number | string, o: PlanRow, paymentOnly = false):
   }
   let tributeUrl: string | undefined;
   if (!order.paymentId || !order.payUrl) {
-    const tribute = price === PLAN_PRICE[tier] ? (await tributeLinks())?.[tier] : undefined;
-    if (goalOf(order) === 'bench') tributeUrl = tribute;
+    tributeUrl = await tributeFor(tier, price);
     const pay = tributeUrl ? null : await createPayment(order).catch((e: unknown) => { void tellRoma(`⚠️ ЮKassa не создала платёж, ${PRODUCT[goalOf(order)]} (Telegram ID ${order.tgId}): ${String(e).slice(0, 240)}`); return null; });
-    if (!pay) tributeUrl = tribute;
     if (pay || tributeUrl) {
       const moved = await prisma.bazaPlan.updateMany({
         where: { id: order.id, status: { in: ['draft', 'pending', 'wait'] }, paymentId: order.paymentId, tributePaidAt: null },

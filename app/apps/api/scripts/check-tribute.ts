@@ -20,6 +20,8 @@ delete process.env.YOOKASSA_SECRET_KEY;
 
 type Json = Record<string, unknown>;
 const KEY = 'proverka-klyucha';
+const ykCalls: string[] = [];
+let ykStatus: 'denied' | 'pending' | 'canceled' | 'silent' = 'denied';
 const tg: Array<{ method: string; body: Json }> = [];
 const realFetch = globalThis.fetch;
 globalThis.fetch = (async (url: Parameters<typeof realFetch>[0], init?: RequestInit) => {
@@ -37,6 +39,12 @@ globalThis.fetch = (async (url: Parameters<typeof realFetch>[0], init?: RequestI
     if (new Headers(init?.headers).get('api-key') !== KEY) return new Response('{}', { status: 401 });
     const row = (id: number, name: string, amount: number, code: string) => ({ id, name, amount, currency: 'rub', link: `https://t.me/tribute_bot/app?startapp=p${code}`, webLink: `https://web.tribute.tg/p/${code}` });
     return Response.json({ rows: [row(1, 'Книга РОСТ', 139000, 'kn'), row(11, 'Система жима: новичок', 69000, 'aa'), row(12, 'Система жима: средний', 99000, 'bb'), row(13, 'Система жима: сильный', 149000, 'cc')] });
+  }
+  if (u.startsWith('https://api.yookassa.ru/')) {
+    ykCalls.push(`${init?.method ?? 'GET'} ${u}`);
+    if (ykStatus === 'silent') throw new Error('нет ответа');
+    if (ykStatus === 'denied') return new Response('{"type":"error","code":"invalid_credentials"}', { status: 401 });
+    return Response.json({ id: 'old', status: ykStatus, amount: { value: '690.00' }, metadata: {} });
   }
   return realFetch(url, init);
 }) as typeof fetch;
@@ -56,8 +64,8 @@ registerBaza(app);
 registerTribute(app);
 await app.ready();
 
-const OWNER = 900000001, [A, B, C, D, E] = [900000121, 900000122, 900000123, 900000124, 900000125] as const;
-const ids = [OWNER, A, B, C, D, E].map(String);
+const OWNER = 900000001, [A, B, C, D, E, F, G, H] = [900000121, 900000122, 900000123, 900000124, 900000125, 900000126, 900000127, 900000128] as const;
+const ids = [OWNER, A, B, C, D, E, F, G, H].map(String);
 async function clean() {
   await prisma.bazaPlan.deleteMany({ where: { tgId: { in: ids } } });
   await prisma.bazaLead.deleteMany({ where: { tgId: { in: ids } } });
@@ -151,6 +159,43 @@ try {
   check('D: оплачен уровень дешевле — решает Рома, сказали один раз', (await order(D)).status === 'wait' && files(D) === 0 && roma(/оплачен уровень/) === 1 && /Проверю оплату/.test(lastText(D)), lastText(D));
   await text(OWNER, `/give ${D}`);
   check('D: /give отправляет', await until(async () => (await order(D)).status === 'sent') && files(D) === 1);
+
+  // ЮKassa подключена, но ключ больше не принимает: планы на мышцы и жир тоже покупают в Tribute
+  process.env.YOOKASSA_SHOP_ID = 'shop'; process.env.YOOKASSA_SECRET_KEY = 'staryi';
+  for (const [id, goal, purchase] of [[F, 'mass', 201], [G, 'fat', 202]] as const) {
+    await text(id, '/plan'); await tap(id, `p:goal:${goal}`); await tap(id, 'p:psex:m'); await tap(id, 'p:exp:lt1'); await tap(id, 'p:days:3'); await text(id, '80 60');
+    check(`${goal}: предложение с кнопкой, ЮKassa не трогаем, Рому не пугаем`, await offered(id) && !ykCalls.length && !roma(/ЮKassa не создала/), [lastText(id), ykCalls]);
+    const o = await order(id);
+    await tap(id, `p:checkout:${o.id}`);
+    check(`${goal}: ссылка в Tribute и пояснение про название товара`, kbOf(id).includes('startapp=paa') && /придёт план, который ты собрал здесь/.test(lastText(id)), [lastText(id), kbOf(id)]);
+    await buy(id, 11, purchase);
+    check(`${goal}: файл пришёл сам`, await until(async () => (await order(id)).status === 'sent') && files(id) === 1, lastText(id));
+  }
+  // раньше бот дал ссылку ЮKassa: пока она живая, не трогаем, а мёртвую меняем на Tribute
+  await answers(H);
+  await offered(H);
+  const old = () => prisma.bazaPlan.updateMany({ where: { tgId: String(H) }, data: { status: 'pending', paymentId: 'old', payUrl: 'https://yoomoney.ru/checkout/old' } });
+  const h = await order(H);
+  for (const st of ['pending', 'silent'] as const) {
+    await old(); ykStatus = st;
+    await tap(H, `p:checkout:${h.id}`);
+    check(`старая ссылка ЮKassa, ${st}: остаётся`, kbOf(H).includes('checkout/old') && (await order(H)).paymentId === 'old', kbOf(H));
+  }
+  for (const st of ['denied', 'canceled'] as const) {
+    await old(); ykStatus = st;
+    await tap(H, `p:checkout:${h.id}`);
+    check(`старая ссылка ЮKassa, ${st}: вместо неё Tribute`, kbOf(H).includes('startapp=paa') && !(await order(H)).paymentId, kbOf(H));
+    await old();
+    await tap(H, `p:check:${h.id}`);
+    check(`«проверить оплату», ${st}: новая ссылка и просьба не платить второй раз`, kbOf(H).includes('startapp=paa') && /новую не оплачивай/.test(lastText(H)), [lastText(H), kbOf(H)]);
+  }
+  await old(); ykStatus = 'denied';
+  await text(H, '/plan');
+  await sleep(400);
+  check('/plan со старой ссылкой: предложение ведёт в Tribute', (await order(H)).payUrl === 'https://t.me/tribute/app?startapp=paa' && kbOf(H).includes(`p:checkout:${h.id}`), kbOf(H));
+  await buy(H, 11, 203);
+  check('после замены ссылки файл приходит сам', await until(async () => (await order(H)).status === 'sent') && files(H) === 1, lastText(H));
+  delete process.env.YOOKASSA_SHOP_ID; delete process.env.YOOKASSA_SECRET_KEY;
 
   await answers(E);
   await offered(E);
