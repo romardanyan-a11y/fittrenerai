@@ -198,6 +198,9 @@ export const haptics = {
       /* no-op */
     }
   },
+  light() { haptics.impact('light'); },
+  medium() { haptics.impact('medium'); },
+  heavy() { haptics.impact('heavy'); },
   success() {
     try {
       WebApp.HapticFeedback.notificationOccurred('success');

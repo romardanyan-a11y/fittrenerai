@@ -1482,7 +1482,7 @@ export const mockApi: Api = {
       secondaryMuscles: [],
       category: input.category,
       mediaId: null,
-    } as Exercise;
+    } as unknown as Exercise;
   },
   async getFavoriteExerciseIds() {
     await delay(60);
