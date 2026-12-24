@@ -12,6 +12,7 @@
 import { createHmac } from 'node:crypto';
 import Fastify from 'fastify';
 import { prisma } from '@fit/db';
+import { badHtml, readable } from './tg-html.js';
 
 process.env.BAZA_BOT_TOKEN = '123456789:AAEchkchkchkchkchkchkchkchkchkchkchk';
 process.env.ADMIN_TELEGRAM_IDS = '900000001';
@@ -31,6 +32,7 @@ globalThis.fetch = (async (url: Parameters<typeof realFetch>[0], init?: RequestI
     let body: Json = {};
     if (typeof init?.body === 'string') body = JSON.parse(init.body) as Json;
     else if (init?.body instanceof FormData) body = Object.fromEntries([...init.body.entries()].map(([k, v]) => [k, typeof v === 'string' ? v : `<file ${(v as File).name} ${(v as File).size}>`]));
+    body = readable(body);
     if (method === 'sendPhoto' && body.reply_markup) tg.push({ method: 'sendMessage', body: { chat_id: body.chat_id, text: body.caption, reply_markup: JSON.parse(String(body.reply_markup)) } });
     else tg.push({ method, body });
     return Response.json({ ok: true, result: { message_id: 77, username: 'roma_baza_bot' } });
@@ -122,7 +124,7 @@ try {
   check('подпись чужим ключом — 401', (await buy(A, 11, 1, 'chuzhoy')).statusCode === 401 && (await order(A)).status === 'draft');
   check('донат: приняли и ничего не выдали', (await hook('new_donation', { telegram_user_id: A, amount: 100 })).statusCode === 200 && (await order(A)).status === 'draft');
   await tap(A, `p:checkout:${(await order(A)).id}`);
-  check('после первого уведомления обещаем файл сразу', /Файл придёт сюда сразу/.test(lastText(A)), lastText(A));
+  check('после первого уведомления обещаем файл сразу', /файл придёт сюда сразу/.test(lastText(A)), lastText(A));
   check('другой товар (книга): заказ не трогаем', (await buy(A, 1, 900)).statusCode === 200 && (await order(A)).status === 'draft');
   const t0 = Date.now();
   const first = await buy(A, 11, 101);
@@ -193,8 +195,15 @@ try {
   await text(H, '/plan');
   await sleep(400);
   check('/plan со старой ссылкой: предложение ведёт в Tribute', (await order(H)).payUrl === 'https://t.me/tribute/app?startapp=paa' && kbOf(H).includes(`p:checkout:${h.id}`), kbOf(H));
+  // из приложения: «Открыть весь план» → сразу ссылка на оплату, без вопросов и картинок недели
+  const albums = sent('sendMediaGroup', H).length;
+  await text(H, '/start app_pay');
+  await until(() => /startapp=paa/.test(kbOf(H)), 5_000);
+  check('?start=app_pay: предложение и ссылка на оплату без повторной недели', /Весь план 690 ₽/.test(lastText(H)) && kbOf(H).includes('startapp=paa') && sent('sendMediaGroup', H).length === albums, [lastText(H), kbOf(H)]);
   await buy(H, 11, 203);
   check('после замены ссылки файл приходит сам', await until(async () => (await order(H)).status === 'sent') && files(H) === 1, lastText(H));
+  await text(H, '/start app_pay');
+  check('?start=app_pay после оплаты: план уже его', /Этот план уже твой/.test(lastText(H)), lastText(H));
   delete process.env.YOOKASSA_SHOP_ID; delete process.env.YOOKASSA_SECRET_KEY;
 
   await answers(E);
@@ -216,6 +225,7 @@ try {
   check('/stats: бот выдаёт сам и когда было последнее уведомление', sent('sendMessage', OWNER).some((x) => /бот отправляет программу сам, последнее уведомление/.test(String(x.body.text))));
   await text(OWNER, '/tribute_key -');
   check('ключ убрали: уведомления больше не принимаем', (await buy(A, 11, 106)).statusCode === 401 && /Ключ Tribute удалил/.test(lastText(OWNER)));
+  check('разметка всех сообщений годится для Telegram', badHtml.length === 0, badHtml.slice(0, 5));
 } finally {
   await clean();
   await app.close();
