@@ -52,7 +52,7 @@ if (!fs.existsSync(path.join(DIST, 'index.html'))) {
  * белый лист без шанса поймать ошибку. Ищем это в собранном коде.
  */
 {
-  const assets = path.join(DIST, 'assets');
+  const assets = path.join(DIST, 'build');
   const bad = [];
   for (const f of fs.readdirSync(assets).filter((n) => n.endsWith('.js'))) {
     const code = fs.readFileSync(path.join(assets, f), 'utf8');

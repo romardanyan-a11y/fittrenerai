@@ -18,9 +18,9 @@
 		root * /srv
 		# хешированные файлы сборки — навсегда; оболочку index.html — никогда:
 		# иначе webview Telegram держит старый index.html и с ним старую сборку
-		@assets path /assets/*
+		@assets path /build/*
 		header @assets Cache-Control "public, max-age=31536000, immutable"
-		@shell not path /assets/*
+		@shell not path /build/*
 		header @shell Cache-Control "no-store, must-revalidate"
 		try_files {path} /index.html
 		file_server
