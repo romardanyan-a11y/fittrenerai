@@ -63,6 +63,7 @@ import { registerImport } from './import.js';
 import { registerWeeklyReports } from './weekly-reports.js';
 import { registerExmedia } from './exmedia.js';
 import { registerRostSite } from './rost-site.js';
+import { registerTribute } from './baza-tribute.js';
 import { registerWebStatic, rewriteRequestUrl } from './web-static.js';
 import { registerPrograms, programCandidates, resolveStrength, applyStrengthWeights, normalizeWorkoutDose, levelOf, legacyBaseWeight, baselinesSummary } from './programs.js';
 import { APP_NAME, isTimedExercise, timedSeconds } from '@fit/shared';
@@ -1605,6 +1606,8 @@ registerReminders(app);
 registerBaza(app);
 // страница плана «РОСТ»: setlyfit.ru/rost
 registerRostSite(app);
+// Tribute сообщает об оплате «Системы жима» → файл сразу (baza-tribute.ts)
+registerTribute(app);
 registerInvoices(app);
 registerCalendar(app);
 registerPrograms(app);
