@@ -8,6 +8,7 @@ import { BOOK_INSIDE, sendBookWithPlan } from './baza-book.js';
 import { renderOfferCard } from './baza-offer-card.js';
 import { plural } from './rost-doc.js';
 import { parseLevelData, parseWidgetData, type SiteAnswers, type WidgetAnswers } from './baza-widget.js';
+import { tributeCode, tributeProducts, tributeWebhookUrl, type TributeProduct, type TributePurchase } from './baza-tribute.js';
 import { bazaBookFile, bazaCall as call, bazaOwner, bazaSay as say, bazaSendFree, bazaTellRoma as tellRoma, bazaToken, restTime } from './baza-bot.js';
 
 /**
@@ -98,7 +99,114 @@ function tributeStatus(links: Awaited<ReturnType<typeof tributeLinks>>): string 
 }
 
 export async function planTributeStatus(): Promise<string> {
-  return tributeStatus(await tributeLinks());
+  return `${tributeStatus(await tributeLinks())}\n${await tributeAutoStatus()}`;
+}
+
+/* ---- Tribute сам сообщает об оплате (baza-tribute.ts) ---- */
+
+const setting = async (key: string) => (await prisma.bazaSetting.findUnique({ where: { key } }).catch(() => null))?.value;
+const saveSetting = (key: string, value: string) => prisma.bazaSetting.upsert({ where: { key }, create: { key, value }, update: { value } });
+
+export const tributeKey = () => setting('tribute_key');
+/** Пришло настоящее уведомление: ключ и адрес на месте, можно обещать файл сразу после оплаты. */
+export const tributeSeen = () => saveSetting('tribute_seen', new Date().toISOString());
+const tributeAuto = async () => Boolean(await tributeKey() && await setting('tribute_seen'));
+
+async function tributeAutoStatus(): Promise<string> {
+  if (!await tributeKey()) return 'После оплаты в Tribute программу отправляешь ты (/give). Чтобы бот отправлял сам: /tribute_key ключ';
+  const seen = await setting('tribute_seen');
+  return seen
+    ? `После оплаты в Tribute бот отправляет программу сам, последнее уведомление ${new Date(seen).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}`
+    : `Ключ Tribute есть, уведомлений ещё не было. Проверь адрес в Tribute (⋯ → Настройки → API-ключи → URL вебхука): ${tributeWebhookUrl()}`;
+}
+
+/** Какой товар Tribute какому уровню соответствует: по ссылке, а если вид ссылки незнакомый — по цене. */
+function matchProducts(rows: TributeProduct[], links: Record<BenchTier, string>): Partial<Record<BenchTier, TributeProduct>> {
+  const out: Partial<Record<BenchTier, TributeProduct>> = {};
+  for (const tier of ['low', 'mid', 'high'] as const) {
+    const code = tributeCode(links[tier]);
+    const own = (r: TributeProduct) => [r.link, r.webLink].some((l) => l && (l === links[tier] || (code && tributeCode(l) === code)));
+    const priced = rows.filter((r) => r.currency.toLowerCase() === 'rub' && r.amount === PLAN_PRICE[tier] * 100);
+    const found = rows.find(own) ?? (priced.length === 1 ? priced[0] : undefined);
+    if (found) out[tier] = found;
+  }
+  return out;
+}
+
+/** Обновить список товаров по ключу и ссылкам. null — Tribute не ответил или ссылок нет. */
+async function syncTributeProducts(rows?: TributeProduct[]) {
+  const [key, links] = [await tributeKey(), await tributeLinks()];
+  const list = rows ?? (key ? await tributeProducts(key) : null);
+  if (!links || !Array.isArray(list)) return null;
+  const found = matchProducts(list, links);
+  await saveSetting('tribute_products', Object.entries(found).map(([tier, p]) => `${p.id}:${tier}`).join(' '));
+  return found;
+}
+
+async function tierOfProduct(id: number): Promise<BenchTier | null> {
+  const read = async () => (await setting('tribute_products') ?? '').split(' ').map((x) => x.split(':')).find(([p]) => p === String(id))?.[1] as BenchTier | undefined;
+  return await read() ?? (await syncTributeProducts() ? await read() : undefined) ?? null;
+}
+
+const TIER_RANK: Record<BenchTier, number> = { low: 0, mid: 1, high: 2 };
+
+/** Оплата плана в Tribute подтверждена самим Tribute: отмечаем заказ и отправляем файл. */
+export async function onTributePurchase(p: TributePurchase): Promise<void> {
+  if (!p.product_id || !p.purchase_id || !p.telegram_user_id) return;
+  const paymentId = `tribute_${p.purchase_id}`;
+  if (await prisma.bazaPlan.count({ where: { paymentId } })) return; // то же событие ещё раз
+  const tier = await tierOfProduct(p.product_id);
+  if (!tier) return; // другой товар: книга, донат
+  const tgId = String(p.telegram_user_id);
+  const orders = await prisma.bazaPlan.findMany({
+    where: { tgId, status: { in: ['draft', 'pending', 'wait'] } },
+    orderBy: [{ tributePaidAt: { sort: 'desc', nulls: 'last' } }, { updatedAt: 'desc' }],
+  });
+  const ready = (o: PlanRow) => Boolean(planDoc({ ...o, tier: o.tier ?? 'mid' }));
+  const order = orders.find((o) => o.payUrl && ready(o)) ?? orders.find(ready);
+  if (order) { await applyTribute(order, p.purchase_id, tier); return; }
+  // открыл товар в Tribute мимо анкеты: запоминаем оплату, программа уйдёт сразу после ответов (finish)
+  if (await setting(prepaidKey(tgId))) return;
+  await saveSetting(prepaidKey(tgId), `${p.purchase_id}:${tier}`);
+  void tellRoma(`💳 Оплата в Tribute: «${p.product_name ?? 'Система жима'}», id ${tgId}. Анкеты ещё нет, попросил ответить на вопросы. Ответит, и программа уйдёт сама`);
+  await say(tgId, 'оплата прошла ✅ осталось ответить на вопросы, чтобы я посчитал веса под тебя. файл придёт сразу после них 👇', { inline_keyboard: [[{ text: 'Ответить на вопросы', callback_data: 'p:start' }]] }).catch(() => undefined);
+}
+
+const prepaidKey = (tgId: string) => `tribute_prepaid_${tgId}`;
+
+/** Привязать покупку к заказу и отправить файл. Анкета заказа заполнена. */
+async function applyTribute(order: PlanRow, purchaseId: number | string, tier: BenchTier): Promise<void> {
+  const paymentId = `tribute_${purchaseId}`;
+  const need = tierOf(order);
+  const priceRub = order.priceRub ?? (await prices())[need];
+  if (TIER_RANK[tier] < TIER_RANK[need]) {
+    // оплатил по старой ссылке программу дешевле той, что собрана сейчас: решает Рома
+    if (await setting(paymentId)) return;
+    await saveSetting(paymentId, 'оплачен другой уровень');
+    await prisma.bazaPlan.updateMany({ where: { id: order.id, tributePaidAt: null }, data: { status: 'wait', tributePaidAt: new Date() } });
+    void tellRoma(`💳 Оплата в Tribute, id ${order.tgId}: оплачен уровень «${TIER_NAME[tier]}», а собрана программа «${TIER_NAME[need]}» за ${rub(priceRub)} ₽. Отправить её: /give ${order.tgId}`);
+    await say(order.tgId, TRIBUTE_CONFIRMATION).catch(() => undefined);
+    return;
+  }
+  const moved = await prisma.bazaPlan.updateMany({
+    where: { id: order.id, status: { in: ['draft', 'pending', 'wait'] } },
+    data: { status: 'paid', paidAt: new Date(), paymentId, tier: need, priceRub },
+  }).catch(() => ({ count: 0 })); // paymentId уникален: два одинаковых события сразу отметят заказ один раз
+  if (moved.count) await paidOrder({ ...order, tier: need, priceRub });
+}
+
+export async function onTributeRefund(p: TributePurchase): Promise<void> {
+  if (await prisma.bazaPlan.count({ where: { paymentId: `tribute_${p.purchase_id}` } })) {
+    void tellRoma(`↩️ Tribute вернул деньги: «${p.product_name ?? 'Система жима'}», id ${p.telegram_user_id}`);
+  }
+}
+
+/** Деньги пришли: сказать Роме и отправить файл (в субботу — в воскресенье утром). Файл собирается до минуты, его не ждём. */
+async function paidOrder(order: PlanRow): Promise<void> {
+  void tellRoma(`💳 оплата, ${PRODUCT[goalOf(order)]}: ${order.firstName ?? 'без имени'} (id ${order.tgId}) · ${rub(order.priceRub)} ₽ · ${TIER_NAME[order.tier as BenchTier] ?? ''}`);
+  if (sabbath()) { await say(order.tgId, 'оплата прошла ✅\nсегодня у меня день отдыха, файл пришлю в воскресенье утром 🙏').catch(() => undefined); return; }
+  await say(order.tgId, 'оплата прошла ✅ собираю твой файл, это до минуты ⏳').catch(() => undefined);
+  void deliver(order.id);
 }
 
 /* ------------------------------ ЮKassa ------------------------------ */
@@ -168,9 +276,7 @@ export async function checkPlanPayment(paymentId: string): Promise<boolean> {
   if (order.priceRub && p.amount != null && p.amount + 0.001 < order.priceRub) return false;
   const moved = await prisma.bazaPlan.updateMany({ where: { id: order.id, status: { in: ['pending', 'draft', 'wait'] } }, data: { status: 'paid', paidAt: new Date() } });
   if (moved.count) {
-    void tellRoma(`💳 оплата, ${PRODUCT[goalOf(order)]}: ${order.firstName ?? 'без имени'} (id ${order.tgId}) · ${rub(order.priceRub)} ₽ · ${TIER_NAME[order.tier as BenchTier] ?? ''}`);
-    if (sabbath()) await say(order.tgId, 'оплата прошла ✅\nсегодня у меня день отдыха, файл пришлю в воскресенье утром 🙏');
-    else await deliver(order.id);
+    await paidOrder(order);
   }
   return true;
 }
@@ -634,7 +740,8 @@ export async function onPlanCallback(q: { id: string; from: { id: number; first_
       where: { id: value, tgId: String(q.from.id), step: 'done', status: { in: ['draft', 'pending', 'wait'] }, tributePaidAt: null },
     });
     if (!order?.payUrl) { await say(chatId, 'Эта ссылка уже недоступна. Открой /plan, чтобы вернуться к программе.'); return; }
-    const result = await say(chatId, `Вот ссылка на оплату, ${rub(order.priceRub)} ₽. ${order.paymentId ? 'Файл придёт сюда сразу после оплаты.' : ''}`, checkoutButtons(order, order.payUrl));
+    const auto = Boolean(order.paymentId) || await tributeAuto();
+    const result = await say(chatId, `Вот ссылка на оплату, ${rub(order.priceRub)} ₽. ${auto ? 'Файл придёт сюда сразу после оплаты.' : ''}`, checkoutButtons(order, order.payUrl));
     if (result.ok) {
       await prisma.bazaPlan.updateMany({
         where: { id: order.id, payUrl: order.payUrl, checkoutOpenedAt: null, tributePaidAt: null },
@@ -656,8 +763,13 @@ export async function onPlanCallback(q: { id: string; from: { id: number; first_
     );
     return;
   }
-  if (kind === 'tribute_paid') {
+  if (kind === 'tribute_paid' || kind === 'tribute_late') {
     void answer();
+    const already = value ? await prisma.bazaPlan.findFirst({ where: { id: value, tgId: String(q.from.id), status: { in: ['paid', 'sent'] } } }) : null;
+    if (already) {
+      await say(chatId, already.status === 'sent' ? 'оплата прошла ✅ файл уже здесь, в этом чате 👆' : sabbath() ? 'оплата прошла ✅ файл пришлю в воскресенье утром 🙏' : 'оплата прошла ✅ собираю твой файл, сейчас пришлю сюда');
+      return;
+    }
     const order = await prisma.bazaPlan.findFirst({
       where: { ...(value ? { id: value } : {}), tgId: String(q.from.id), step: 'done', status: { in: ['draft', 'wait'] }, paymentId: null, payUrl: { not: null } },
       orderBy: { updatedAt: 'desc' },
@@ -665,6 +777,12 @@ export async function onPlanCallback(q: { id: string; from: { id: number; first_
     const offeredUrl = q.message?.reply_markup?.inline_keyboard[0]?.[0]?.url;
     if (!order?.payUrl || !isTributeUrl(order.payUrl) || (offeredUrl && offeredUrl !== order.payUrl)) {
       await say(chatId, 'Если оплатил через Tribute, напиши сюда, помогу найти заказ.');
+      return;
+    }
+    if (kind === 'tribute_paid' && !order.tributePaidAt && await tributeAuto()) {
+      await say(chatId, 'оплату пока не вижу. Tribute сообщает о ней за минуту, и файл сразу придёт сюда\n\nесли оплатил больше 10 минут назад, а файла нет, нажми кнопку, проверю сам', {
+        inline_keyboard: [[{ text: 'Оплатил, а файла нет', callback_data: `p:tribute_late:${order.id}` }]],
+      });
       return;
     }
     const moved = await prisma.bazaPlan.updateMany({
@@ -788,6 +906,13 @@ async function finish(chatId: number | string, o: PlanRow, paymentOnly = false):
     if (!paymentOnly) await askButtons(chatId, { ...order, step: firstStep(order) });
     return null;
   }
+  const prepaid = await setting(prepaidKey(order.tgId));
+  if (prepaid) {
+    const [purchase, paidTier] = prepaid.split(':');
+    await prisma.bazaSetting.deleteMany({ where: { key: prepaidKey(order.tgId) } });
+    await applyTribute(order, purchase!, paidTier as BenchTier);
+    return null;
+  }
   // ответы поменялись после ссылки (уровень и цена другие) — старую ссылку не показываем
   if (order.paymentId && o.priceRub !== price) {
     order = await prisma.bazaPlan.update({ where: { id: order.id }, data: { paymentId: null, payUrl: null, checkoutOpenedAt: null, remindedAt: null, status: 'draft' } });
@@ -859,7 +984,7 @@ async function showOffer(chatId: number | string, o: PlanRow, previews = false, 
   if (previews && payUrl && proof.video) {
     await call('sendVideoNote', { chat_id: chatId, video_note: proof.video }).catch(() => undefined);
   }
-  const payHint = o.paymentId && payUrl
+  const payHint = payUrl && (o.paymentId || await tributeAuto())
     ? 'файл придёт в этот чат сразу после оплаты'
     : payUrl ? 'после оплаты нажми «Я оплатил в Tribute». Проверю платёж и пришлю файл сюда'
       : 'ссылка на оплату сейчас недоступна, можешь оставить заявку';
@@ -979,10 +1104,32 @@ export async function onPlanOwner(chatId: number, text: string, messageId?: numb
     } else if (links.length === 3 && links.every(isTributeUrl) && new Set(links).size === 3) {
       const stored = links.join(' ');
       await prisma.bazaSetting.upsert({ where: { key: TRIBUTE_KEY }, create: { key: TRIBUTE_KEY, value: stored }, update: { value: stored } });
+      await syncTributeProducts();
       await say(chatId, `${await planTributeStatus()}\nTribute в приоритете для стандартных цен; ЮKassa — резерв. Ждущим ссылку можно написать через /plan_notify.`);
     } else {
       await say(chatId, 'Укажи три разные HTTPS-ссылки Tribute по порядку: /set_plan_tribute новичок средний сильный. Отключить: /set_plan_tribute -');
     }
+    return true;
+  }
+  const tk = /^\/tribute_key(?:@\w+)?\s+(\S+)/.exec(text);
+  if (tk?.[1]) {
+    if (messageId) await call('deleteMessage', { chat_id: chatId, message_id: messageId }).catch(() => undefined);
+    if (tk[1] === '-') {
+      await prisma.bazaSetting.deleteMany({ where: { key: { in: ['tribute_key', 'tribute_seen', 'tribute_products'] } } });
+      await say(chatId, 'Ключ Tribute удалил. После оплаты в Tribute программу отправляешь ты: /give id');
+      return true;
+    }
+    const rows = await tributeProducts(tk[1]);
+    if (rows === 'denied') { await say(chatId, 'Tribute не принял ключ. Он лежит в Tribute: ⋯ → Настройки → API-ключи. Сообщение с ключом я удалил, пришли ещё раз.'); return true; }
+    await saveSetting('tribute_key', tk[1]);
+    const found = rows ? await syncTributeProducts(rows) : null;
+    const seen = (['low', 'mid', 'high'] as const).map((t) => `${TIER_NAME[t]}: ${found?.[t] ? `«${found[t].name}», ${rub(found[t].amount / 100)} ₽ ✅` : 'товар не нашёл ❗️'}`);
+    await say(chatId, [
+      rows ? 'Ключ Tribute подошёл ✅ сообщение с ним удалил' : 'Ключ сохранил, но Tribute сейчас не ответил. Список товаров проверю при первой оплате. Сообщение с ключом удалил',
+      ...(rows ? [found ? seen.join('\n') : 'Сначала дай ссылки на товары: /set_plan_tribute новичок средний сильный'] : []),
+      `Осталось вставить адрес в Tribute: ⋯ → Настройки → API-ключи → URL вебхука\n${tributeWebhookUrl()}`,
+      'После этого программа приходит человеку сама, сразу после оплаты.',
+    ].join('\n\n'));
     return true;
   }
   const k = /^\/kassa(?:@\w+)?\s+(\S+)\s+(\S+)/.exec(text);
@@ -1081,6 +1228,7 @@ export async function planStats(): Promise<string> {
     'Выдано PDF без оплаты: ' + giftSent,
     'ЮKassa: ' + (paymentConfig ? 'ключи заданы' : 'ключи отсутствуют (/kassa shopId ключ)'),
     tributeStatus(tribute),
+    await tributeAutoStatus(),
     'Сообщили об оплате Tribute, ждут проверки: ' + tributeWait,
   ].join('\n');
 }
