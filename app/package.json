@@ -47,6 +47,7 @@
     "check:program": "pnpm --filter @fit/api exec tsx scripts/check-program-ai.ts && pnpm --filter @fit/api exec tsx scripts/check-program-ai-llm.ts",
     "check:import": "pnpm --filter @fit/api exec tsx scripts/check-import.ts",
     "check:two-bots": "pnpm --filter @fit/api exec tsx scripts/check-two-bots.ts",
+    "check:baza-app": "pnpm --filter @fit/api exec tsx scripts/check-baza-app.ts",
     "check:weekly": "pnpm --filter @fit/api exec tsx scripts/check-weekly-reports.ts",
     "check:strength": "pnpm --filter @fit/api exec tsx scripts/check-strength-index.ts",
     "check:program-add": "pnpm --filter @fit/api exec tsx scripts/check-program-add.ts",

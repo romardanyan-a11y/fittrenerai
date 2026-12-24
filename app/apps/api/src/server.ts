@@ -26,14 +26,15 @@ import {
 import { ok, fail, ctx, canAccessClient, ownClientId } from './http.js';
 import { checkAndCountUsage, countWithLimit, refundUsage, entitlement, startTrialIfNew } from './entitlements.js';
 import { registerBilling } from './billing.js';
-import { registerTelegram, requestAttach, promptCoachSwitch, tellInviteTaken, INVITE_TAKEN_TEXT, inviteCodeFull, setupTelegramWebhook, tgCall, openAppKeyboard, verifyInitData, markMainBotChat, telegramConfigured } from './telegram-bot.js';
+import { acceptBazaLogin, registerTelegram, requestAttach, promptCoachSwitch, tellInviteTaken, INVITE_TAKEN_TEXT, inviteCodeFull, setupTelegramWebhook, tgCall, openAppKeyboard, verifyInitData, markMainBotChat, telegramConfigured } from './telegram-bot.js';
 import { registerReferral, attachCoachByReferral } from './referral.js';
 import { registerWeekReview } from './week-review.js';
 import { registerFeatures, onWorkoutCompleted, saveReadinessAfterWorkout, mediaIdFor, GIFS_ON, anketaOf, fillPrev, loadWorkout, workoutDto } from './features.js';
 import { lockWorkoutRun, liveWorkoutOf } from './workout-run.js';
 import { registerMedia, migrateTelegramMedia, sweepUnusedMedia } from './media.js';
 import { registerReminders } from './reminders.js';
-import { registerBaza, setupBazaWebhook } from './baza-bot.js';
+import { bazaToken, registerBaza, setupBazaWebhook } from './baza-bot.js';
+import { hasBazaProgram, registerBazaPlanApp } from './baza-plan-app.js';
 import { noteFriendInvite } from './referral.js';
 import { transcribe } from './stt.js';
 import { registerInvoices } from './invoices.js';
@@ -143,6 +144,7 @@ app.post('/auth/telegram', AUTH_RATE, async (req) => {
   let isDevFallback = false;
 
   let viaMainBot = false;
+  let viaBaza = false;
   let allowsWrite = false;
   if (initData && telegramConfigured) {
     // открыть приложение можно из чата прежнего бота и нового — подпись любого из них
@@ -150,6 +152,7 @@ app.post('/auth/telegram', AUTH_RATE, async (req) => {
     if (!v) return fail('AUTH_INVALID', 'initData invalid or expired');
     const u = v.user;
     viaMainBot = v.viaMain;
+    viaBaza = v.viaBaza === true;
     allowsWrite = u.allowsWriteToPm === true;
     tgId = u.id;
     displayName = [u.firstName, u.lastName].filter(Boolean).join(' ') || u.username || 'Тренер';
@@ -163,7 +166,7 @@ app.post('/auth/telegram', AUTH_RATE, async (req) => {
   } else {
     return fail('AUTH_REQUIRED', 'initData required');
   }
-  return ok(await telegramSession({ tgId, displayName, startParam, photoUrl, username, isDevFallback, viaMainBot, allowsWrite }));
+  return ok(await telegramSession({ tgId, displayName, startParam, photoUrl, username, isDevFallback, viaMainBot, viaBaza, allowsWrite }));
 });
 
 /**
@@ -172,9 +175,9 @@ app.post('/auth/telegram', AUTH_RATE, async (req) => {
  */
 async function telegramSession(o: {
   tgId: string; displayName: string; startParam?: string; photoUrl?: string; username?: string;
-  isDevFallback?: boolean; viaMainBot?: boolean; allowsWrite?: boolean;
+  isDevFallback?: boolean; viaMainBot?: boolean; viaBaza?: boolean; allowsWrite?: boolean;
 }) {
-  const { tgId, displayName, startParam, photoUrl, username, isDevFallback = false, viaMainBot = false, allowsWrite = false } = o;
+  const { tgId, displayName, startParam, photoUrl, username, isDevFallback = false, viaMainBot = false, viaBaza = false, allowsWrite = false } = o;
   // приглашённый клиент: t.me/<bot>/app?startapp=inv_… → HMAC-проверка + привязка к тенанту тренера
   let invitedTenantId: string | null = null;
   let coachSwitch: { code: string; coachName: string; leaving: string | null } | undefined;
@@ -199,7 +202,7 @@ async function telegramSession(o: {
   if (viaMainBot && allowsWrite) await markMainBotChat(tgId);
   const isNewUser = found.created;
   // статистика: откуда пришёл (метка ссылки из ролика — один раз) и что открыл приложение
-  const source = startParam?.startsWith('src_') || startParam?.startsWith('ref_') || startParam?.startsWith('fr_') || startParam?.startsWith('rost_') ? sourceFrom(startParam) : null;
+  const source = startParam?.startsWith('src_') || startParam?.startsWith('ref_') || startParam?.startsWith('fr_') || startParam?.startsWith('rost_') ? sourceFrom(startParam) : viaBaza ? 'baza' : null;
   await setSourceOnce(user.id, source);
   // «Позови друга»: новому — запомнить, кто позвал; месяц Setly Pro обоим — после первой тренировки
   if (isNewUser && startParam?.startsWith('fr_')) await noteFriendInvite(startParam, user.id).catch(() => undefined);
@@ -235,6 +238,11 @@ async function telegramSession(o: {
     ?? clientM
     ?? memberships.find((m) => m.tenant.type === SELF_TENANT)
     ?? memberships[0] ?? null;
+  // из бота «БАЗА» открывают свою тренировку: у тренера и у клиента это их пространство «занимаюсь сам»
+  if (viaBaza && !invitedTenantId) {
+    const own = memberships.find((m) => m.tenant.type === SELF_TENANT);
+    if (own && await hasBazaProgram(own.tenantId)) membership = own;
+  }
   let createdOwnerTenant = false;
 
   // кому сразу заводим тренерский тенант, а кому показываем экран выбора роли:
@@ -352,10 +360,9 @@ app.post('/auth/become-coach', AUTH_RATE, async (req) => {
  * Владельцем — чтобы ему были доступны все инструменты тренера над собой (программа
  * с ИИ, расписание, замена упражнений) без отдельной ветки прав на сервере.
  */
-app.post('/auth/become-self', AUTH_RATE, async (req) => {
-  const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
-  const user = await prisma.user.findUnique({ where: { id: c.userId } });
-  if (!user) return fail('AUTH_REQUIRED', 'login');
+async function ensureSelf(userId: string) {
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+  let created = false;
   const membership = await prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('become-self'), hashtext(${user.id}))`;
     const existing = await tx.tenantMembership.findFirst({
@@ -374,17 +381,30 @@ app.post('/auth/become-self', AUTH_RATE, async (req) => {
     await tx.client.create({
       data: { tenantId: tenant.id, coachId: coach.id, userId: user.id, fullName: displayName, status: 'active' },
     });
+    created = true;
     return m;
   });
-  // 14 дней Setly Pro (когда оплата подключена; до этого и так всё открыто)
-  await startTrialIfNew(membership.tenantId).catch(() => undefined);
-  track('role_self', { userId: user.id, tenantId: membership.tenantId });
+  if (created) {
+    // 14 дней Setly Pro (когда оплата подключена; до этого и так всё открыто)
+    await startTrialIfNew(membership.tenantId).catch(() => undefined);
+    track('role_self', { userId: user.id, tenantId: membership.tenantId });
+  }
+  return membership;
+}
+async function selfSession(userId: string) {
+  const membership = await ensureSelf(userId);
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
   const token = await issueToken({ userId: user.id, tenantId: membership.tenantId, role: membership.role });
-  return ok({
+  return {
     user: { id: user.id, displayName: user.displayName ?? 'Спортсмен', telegramUserId: user.telegramUserId, avatarFileId: user.avatarFileId, telegramPhotoUrl: user.telegramPhotoUrl },
     tenant: { id: membership.tenant.id, name: membership.tenant.name, type: membership.tenant.type },
     role: membership.role, sessionToken: token,
-  });
+  };
+}
+app.post('/auth/become-self', AUTH_RATE, async (req) => {
+  const c = await ctx(req); if (!c) return fail('AUTH_REQUIRED', 'login');
+  if (!(await prisma.user.count({ where: { id: c.userId } }))) return fail('AUTH_REQUIRED', 'login');
+  return ok(await selfSession(c.userId));
 });
 
 app.post('/auth/redeem-invite', AUTH_RATE, async (req) => {
@@ -1604,6 +1624,8 @@ registerExmedia(app);
 registerWebStatic(app);
 registerReminders(app);
 registerBaza(app);
+// кнопка «Начать тренировку» открывает приложение в чате бота «БАЗА» — вход с подписью его токеном
+acceptBazaLogin(bazaToken);
 // страница плана «РОСТ»: setlyfit.ru/rost
 registerRostSite(app);
 // Tribute сообщает об оплате «Системы жима» → файл сразу (baza-tribute.ts)
@@ -1611,6 +1633,8 @@ registerTribute(app);
 registerInvoices(app);
 registerCalendar(app);
 registerPrograms(app);
+// план из бота @roma_baza_bot сразу программой в приложении (baza-plan-app.ts)
+registerBazaPlanApp(app, { ensureSelf, selfSession });
 registerImport(app);
 registerWeeklyReports(app);
 registerBooking(app);

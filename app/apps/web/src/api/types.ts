@@ -278,6 +278,34 @@ export interface WeekReviewData {
   pro: boolean;
 }
 
+/** План из бота «БАЗА» (сервер: baza-plan-app.ts): первая неделя открыта, остальные — после оплаты в боте. */
+export interface BotPlan {
+  orderId: string;
+  goal: 'bench' | 'mass' | 'fat';
+  title: string;
+  name: string | null;
+  /** уже стоит программой */
+  installed: boolean;
+  /** остальные недели дописались этим самым запросом */
+  unlockedNow: boolean;
+  paid: boolean;
+  /** оплачен другой план — с новыми ответами */
+  paidOrderId: string | null;
+  consent: boolean;
+  /** название своей программы, которую план заменит */
+  replaces: string | null;
+  weeks: number;
+  openWeeks: number;
+  workouts: number;
+  perWeek: number;
+  week: { days: Array<{ title: string; exercises: Array<{ name: string; exerciseId: string; mediaId: string | null; sets: number; reps: number; repsMin: number | null; repsMax: number | null; weightKg: number | null }> }> };
+  locked: Array<{ week: number; phase: string | null; days: string[]; sets: number }>;
+  /** null — оплачено или день отдыха: тогда ни цены, ни кнопки */
+  price: number | null;
+  payUrl: string | null;
+  rest: boolean;
+}
+
 export interface AdaptRequest { weekdays: number[]; optionalDays: number[]; time?: string; tz?: string; weights?: string[] }
 
 export interface Api {
@@ -287,6 +315,10 @@ export interface Api {
   becomeCoach(): Promise<Session>;
   /** guest выбрал «занимаюсь сам» — своё пространство, где он и владелец, и клиент */
   becomeSelf(): Promise<Session>;
+  /** план из бота: с номером заказа — по кнопке из бота, без — тот, что уже стоит программой */
+  getBotPlan(orderId?: string): Promise<BotPlan | null>;
+  /** поставить план программой (и завести «занимаюсь сам», если ещё не заведено) */
+  installBotPlan(orderId: string, health: boolean): Promise<{ session: Session; clientId: string }>;
   /** guest ввёл код/ссылку приглашения — привязка к тренеру, возвращает клиентскую сессию */
   /** consented — только из формы ввода кода и кнопки «Перейти». Без него при риске ответ несёт coachSwitch. */
   redeemInvite(code: string, opts?: { consented?: boolean }): Promise<Session>;

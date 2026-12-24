@@ -20,6 +20,7 @@ import { ProgramScheduleCard } from '../components/ProgramScheduleCard.js';
 import { DayPreview } from '../components/DayPreview.js';
 import { dayMinutes, useWorkoutPace } from '../lib/timeBox.js';
 import { useCheckInGate } from '../components/CheckIn.js';
+import { BotPlanCard, useBotPlan } from '../components/BotPlanCard.js';
 import { MissedSessionCard } from '../components/MissedSession.js';
 import { PlanHero, WeekMuscles, WorkoutHistory, dayGroups } from '../components/PlanParts.js';
 
@@ -49,6 +50,7 @@ function MyProgramScreenInner() {
   // «Изменить программу» — одна строка и шторка с тремя путями, а не три кнопки
   const [editOpen, setEditOpen] = useState(false);
 
+  const botPlan = useBotPlan(program);
   const { week: nowWeek, round } = programProgress(program);
   const shownWeek = picked ?? nowWeek;
   const week = program?.weeks.find((w) => w.week === shownWeek) ?? program?.weeks[0];
@@ -200,6 +202,8 @@ function MyProgramScreenInner() {
                 />
               ))}
             </div>
+
+            {botPlan && <div style={{ marginTop: 12 }}><BotPlanCard plan={botPlan} main={doneSet.size >= botPlan.week.days.length} /></div>}
 
             <WeekMuscles program={program} week={shownWeek} sex={me?.sex ?? null} />
 

@@ -324,7 +324,7 @@ function watch(paymentId: string) {
 
 /* ------------------------------ выдача файла ------------------------------ */
 
-function benchInputOf(o: PlanRow): BenchPlanInput | null {
+export function benchInputOf(o: PlanRow): BenchPlanInput | null {
   if (!o.bw || !o.weight || !o.reps || !o.days || !o.exp || !o.weak || !o.pain || !o.tier) return null;
   return {
     bw: o.bw, weight: o.weight, reps: o.reps, days: o.days as 2 | 3 | 4,
@@ -335,7 +335,7 @@ function benchInputOf(o: PlanRow): BenchPlanInput | null {
   };
 }
 
-function programInputOf(o: PlanRow): RostProgramInput | null {
+export function programInputOf(o: PlanRow): RostProgramInput | null {
   const goal = goalOf(o);
   if (goal === 'bench' || !o.bw || !o.days || !o.exp) return null;
   const exp = o.exp as BenchPlanInput['exp'];

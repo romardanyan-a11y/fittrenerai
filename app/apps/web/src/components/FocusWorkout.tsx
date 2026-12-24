@@ -541,6 +541,8 @@ export function FocusWorkout({ title, onExit, onMenu, onList, onAdd, onFinish, f
               </div>
 
               {/* план из программы: запас и темп — словами; мышцы и зал — только у активного */}
+              {/* подсказка программы: пауза, стоп над грудью, три попытки — без неё это был бы обычный жим */}
+              {e.planNote && <p style={{ margin: '8px 2px 0', fontSize: 14, fontWeight: 600, lineHeight: 1.4, overflowWrap: 'anywhere' }}>{e.planNote}</p>}
               {active && how && <p style={{ margin: '8px 2px 0', fontSize: 14, color: 'var(--text-dim)', lineHeight: 1.4 }}>{how}</p>}
               {active && deloadWeek && <p style={{ margin: '4px 2px 0', fontSize: 14, color: 'var(--text-dim)', lineHeight: 1.4 }}>Лёгкая неделя: вес ниже обычного специально.</p>}
               {gymHint(e) && (

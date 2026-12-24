@@ -208,6 +208,8 @@ export const WorkoutExerciseSchema = z.object({
   prev: z.object({ weight: z.number(), reps: z.number() }).nullable().optional(),
   /** комментарий к упражнению («сиденье на 4») */
   note: z.string().nullable().optional(),
+  /** подсказка программы к упражнению дня: «С паузой 2 с на груди» */
+  planNote: z.string().nullable().optional(),
   /** не в основном зале, тренажёр: новый ли он здесь и что было на нём в основном зале */
   gym: z.object({ newHere: z.boolean(), home: z.object({ weight: z.number(), reps: z.number() }).nullable() }).nullable().optional(),
   sets: z.array(WorkoutSetSchema),

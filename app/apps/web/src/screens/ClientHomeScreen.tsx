@@ -45,6 +45,7 @@ import { Odometer } from '../components/Odometer.js';
 import { MissedSessionCard } from '../components/MissedSession.js';
 import { MonthRecapCard } from '../components/MonthRecap.js';
 import { WeekReviewCard } from '../components/WeekReview.js';
+import { BotPlanCard, useBotPlan } from '../components/BotPlanCard.js';
 import { Notices } from '../components/Notices.js';
 import { UsualSlotCard } from '../components/UsualSlot.js';
 import { MeasureNudge } from '../components/MeasureNudge.js';
@@ -351,6 +352,9 @@ function ClientHomeInner() {
   const freeWorkout = { label: 'Свободная тренировка', icon: 'play' as const, onClick: () => go(`/clients/${clientId}/workout`) };
   const toPlan = () => { haptics.selection(); go('/me/program', 'tab'); };
   const weekProps = { week: momentum ?? null, onWeek: toPlan };
+  // план из бота: открыта первая неделя. Прошёл её — главным становится продолжение, а не «Начать» по второму кругу
+  const botPlan = useBotPlan(program);
+  const weekPassed = !!botPlan && botPlan.locked.length > 0 && !botPlan.paid && (program?.doneDays?.length ?? 0) >= botPlan.week.days.length;
   let hero: React.ReactNode = null;
   if (doneToday) {
     hero = (
@@ -378,11 +382,11 @@ function ClientHomeInner() {
       <GymCard
         {...weekProps}
         ariaLabel="Тренировка на сегодня"
-        tag={pickedTag ?? ['Тренировка дня', booked ? `в ${timeOf(booked.scheduledAt)}` : ((m) => (m ? `~${m} мин` : null))(dayMinutes(pickedPlan ?? todayDay, pace, minutes))].filter(Boolean).join(' · ')}
+        tag={pickedTag ?? (weekPassed ? 'Первая неделя ещё раз' : null) ?? ['Тренировка дня', booked ? `в ${timeOf(booked.scheduledAt)}` : ((m) => (m ? `~${m} мин` : null))(dayMinutes(pickedPlan ?? todayDay, pace, minutes))].filter(Boolean).join(' · ')}
         title={(pickedPlan ?? todayDay).title.split(':')[0]!.trim()}
         sub={daySummary(pickedPlan ?? todayDay)}
         barKg={firstBarKg(pickedPlan ?? todayDay)}
-        action={{ label: sameAsRunning((pickedPlan ?? todayDay).title) ? 'Вернуться к тренировке' : 'Начать', icon: 'play', onClick: () => { if (pickedDay) pickDay(pickedDay); else void startToday(); } }}
+        action={{ label: sameAsRunning((pickedPlan ?? todayDay).title) ? 'Вернуться к тренировке' : weekPassed ? 'Повторить тренировку' : 'Начать', icon: 'play', ghost: weekPassed, onClick: () => { if (pickedDay) pickDay(pickedDay); else void startToday(); } }}
         days={dayChips}
         onOpen={() => setDayPreview(true)}
       />
@@ -470,7 +474,9 @@ function ClientHomeInner() {
       <>
         {/* якорь экскурсии — только когда программа есть: иначе она рассказывала бы про
             тренировку дня, которой на экране нет */}
+        {weekPassed && <BotPlanCard plan={botPlan} main />}
         <div data-tour={program ? 'today-hero' : undefined}>{hero}</div>
+        {!weekPassed && <BotPlanCard plan={botPlan} />}
         {/* «Добить» — недоделанное с прошлой тренировки */}
         {carry.map((a) => (
           <Card key={a.id} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
